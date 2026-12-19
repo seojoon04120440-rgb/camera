@@ -15,12 +15,14 @@ loader_version=0.15.11
 loom_version=1.5.4
 
 # Mod Properties
-mod_version=1.1.0
+mod_version=1.2.0
 maven_group=com.shutter_rig
 archives_base_name=shutter_rig
 
 # Dependencies
 fabric_version=0.92.2+1.20.1
+# playerAnimator (KosmX) 1.20/1.20.1 — 모드 jar 안에 포함
+player_animator_version=1.0.2-rc1+1.20
 ```
 
 ## `build.gradle`
@@ -40,6 +42,12 @@ base {
 
 repositories {
 	// Fabric / Minecraft 저장소는 Loom 이 자동으로 추가합니다.
+	maven {
+		// playerAnimator (KosmX) — 3인칭 카메라 자세
+		name = 'KosmX'
+		url = 'https://maven.kosmx.dev/'
+		content { includeGroup 'dev.kosmx.player-anim' }
+	}
 	mavenCentral()
 }
 
@@ -61,6 +69,9 @@ dependencies {
 	mappings "net.fabricmc:yarn:${project.yarn_mappings}:v2"
 	modImplementation "net.fabricmc:fabric-loader:${project.loader_version}"
 	modImplementation "net.fabricmc.fabric-api:fabric-api:${project.fabric_version}"
+
+	// jar 안에 포함 (jar-in-jar): 따로 설치하지 않아도 됨
+	include modImplementation("dev.kosmx.player-anim:player-animation-lib-fabric:${project.player_animator_version}")
 }
 
 processResources {
@@ -141,7 +152,8 @@ rootProject.name = 'shutter_rig'
     "fabricloader": ">=${loader_version}",
     "minecraft": "~${minecraft_version}",
     "java": ">=17",
-    "fabric-api": "*"
+    "fabric-api": "*",
+    "player-animator": "*"
   },
   "recommends": {
     "create": "*"
@@ -915,7 +927,7 @@ import net.minecraft.world.World;
  *
  * <ul>
  *   <li>좌클릭 / R : 프레임 촬영 (클라이언트 믹스인이 가로채 shutter_capture 패킷 전송)</li>
- *   <li>우클릭 홀드 : 뷰파인더 줌 & 프레임 가이드 (사용 동작 = 스파이글래스 자세)</li>
+ *   <li>우클릭 홀드 : 뷰파인더 줌 & 프레임 가이드 (3인칭 자세는 playerAnimator 레이어)</li>
  *   <li>Shift + 우클릭 홀드 → 떼기 : 벌브 장노출 (서버에서 바로 처리)</li>
  * </ul>
  */
@@ -936,7 +948,7 @@ public class CameraBodyItem extends Item implements FabricItem {
 
 	@Override
 	public UseAction getUseAction(ItemStack stack) {
-		return UseAction.SPYGLASS;
+		return UseAction.NONE;   // 팔 자세는 playerAnimator 레이어(CameraPoseAnimation)가 담당
 	}
 
 	@Override
@@ -1835,6 +1847,7 @@ import com.shutter_rig.ModSounds;
 import com.shutter_rig.RigState;
 import com.shutter_rig.ShutterCaptureHandler;
 import com.shutter_rig.ShutterRigMod;
+import com.shutter_rig.client.anim.CameraAnimations;
 
 /**
  * 클라이언트 진입점: 키 입력, 패킷 수신, 모델 로딩, 렌더러/HUD/파티클 등록.
@@ -1873,6 +1886,7 @@ public final class ShutterRigClient implements ClientModInitializer {
 		BuiltinItemRendererRegistry.INSTANCE.register(ModItems.CAMERA_BODY, new CameraBodyRenderer());
 		ParticleFactoryRegistry.getInstance().register(ShutterRigMod.FOCUS_BRACKET, FocusBracketParticle.Factory::new);
 
+		CameraAnimations.init();   // playerAnimator: 카메라 든 자세·조준·벌브·반동
 		HudRenderCallback.EVENT.register(ClientRigHud::render);
 		ClientTickEvents.END_CLIENT_TICK.register(ShutterRigClient::tick);
 		WorldRenderEvents.END.register(context -> PhotoCapture.onWorldRenderEnd());
@@ -1914,6 +1928,7 @@ public final class ShutterRigClient implements ClientModInitializer {
 	private static void tick(MinecraftClient client) {
 		ClientPlayerEntity player = client.player;
 		ClientRigState.ticks++;
+		CameraAnimations.tick(client);
 		if (player == null) {
 			return;
 		}
@@ -3526,6 +3541,7 @@ import net.minecraft.util.math.Vec3d;
 
 import com.shutter_rig.ModPackets;
 import com.shutter_rig.ShutterRigMod;
+import com.shutter_rig.client.anim.CameraAnimations;
 
 /** S2C capture_fx 연출: 초점 브라켓 파티클, 화이트 플래시 오버레이, 피격자 눈부심. */
 public final class CaptureEffects {
@@ -3553,6 +3569,9 @@ public final class CaptureEffects {
 			}
 		}
 
+		if (!mine) {
+			CameraAnimations.onShot(fx.shooterId);
+		}
 		if (mine) {
 			if (bulb) {
 				ClientRigState.flash(1.0f, 220);
@@ -3652,6 +3671,383 @@ public class FocusBracketParticle extends SpriteBillboardParticle {
 				double vx, double vy, double vz) {
 			return new FocusBracketParticle(world, x, y, z, vx, vy, vz, this.sprites);
 		}
+	}
+}
+```
+
+## `src/client/java/com/shutter_rig/client/anim/CameraAnimations.java`
+
+```java
+package com.shutter_rig.client.anim;
+
+import java.util.HashMap;
+import java.util.Map;
+
+import dev.kosmx.playerAnim.api.layered.IAnimation;
+import dev.kosmx.playerAnim.minecraftApi.PlayerAnimationAccess;
+import dev.kosmx.playerAnim.minecraftApi.PlayerAnimationFactory;
+import net.minecraft.client.MinecraftClient;
+import net.minecraft.client.network.AbstractClientPlayerEntity;
+import net.minecraft.util.Identifier;
+
+import com.shutter_rig.ShutterRigMod;
+import com.shutter_rig.client.ClientRigState;
+
+/** playerAnimator 연결: 플레이어마다 {@link CameraPoseAnimation} 레이어 하나 (우선순위 1000). */
+public final class CameraAnimations {
+	public static final Identifier LAYER = ShutterRigMod.id("camera_pose");
+	private static final Map<Integer, Long> SHOTS = new HashMap<>();
+
+	private CameraAnimations() {
+	}
+
+	public static void init() {
+		PlayerAnimationFactory.ANIMATION_DATA_FACTORY.registerFactory(LAYER, 1000, CameraPoseAnimation::new);
+	}
+
+	/** 활성 여부와 상관없이 모든 플레이어의 가중치를 갱신 (IAnimation.tick 은 활성일 때만 불리므로). */
+	public static void tick(MinecraftClient mc) {
+		if (mc.world == null) {
+			SHOTS.clear();
+			return;
+		}
+		for (AbstractClientPlayerEntity p : mc.world.getPlayers()) {
+			CameraPoseAnimation anim = get(p);
+			if (anim != null) {
+				anim.update();
+			}
+		}
+		if (mc.world.getTime() % 200 == 0) {
+			long now = System.nanoTime();
+			SHOTS.values().removeIf(t -> now - t > 2_000_000_000L);
+		}
+	}
+
+	private static CameraPoseAnimation get(AbstractClientPlayerEntity p) {
+		try {
+			IAnimation a = PlayerAnimationAccess.getPlayerAssociatedData(p).get(LAYER);
+			return a instanceof CameraPoseAnimation c ? c : null;
+		} catch (RuntimeException e) {
+			return null;
+		}
+	}
+
+	/** capture_fx 를 받았을 때 (다른 플레이어의 셔터 반동). */
+	public static void onShot(int entityId) {
+		SHOTS.put(entityId, System.nanoTime());
+	}
+
+	/** 반동 세기 1 → 0 (0.22초). */
+	static float recoil(AbstractClientPlayerEntity p) {
+		long t = p == MinecraftClient.getInstance().player ? ClientRigState.lastShotNanos : SHOTS.getOrDefault(p.getId(), 0L);
+		double dt = (System.nanoTime() - t) / 1.0E9;
+		if (t == 0L || dt < 0.0 || dt > 0.22) {
+			return 0.0f;
+		}
+		float k = (float) (1.0 - dt / 0.22);
+		return k * k;
+	}
+}
+```
+
+## `src/client/java/com/shutter_rig/client/anim/CameraPoseAnimation.java`
+
+```java
+package com.shutter_rig.client.anim;
+
+import dev.kosmx.playerAnim.api.TransformType;
+import dev.kosmx.playerAnim.api.layered.IAnimation;
+import dev.kosmx.playerAnim.core.util.Vec3f;
+import net.minecraft.client.MinecraftClient;
+import net.minecraft.client.network.AbstractClientPlayerEntity;
+import net.minecraft.entity.EntityPose;
+import net.minecraft.util.math.MathHelper;
+
+import com.shutter_rig.CameraBodyItem;
+import com.shutter_rig.client.ClientRigState;
+
+/**
+ * 카메라를 든 플레이어의 상체 자세 (playerAnimator 커스텀 레이어).
+ *
+ * <p>키프레임 파일 대신 {@link CameraPoses} 표(tools/gen_poses.py 가 양팔 IK 로 푼 값)를 섞어 씁니다.
+ * <ul>
+ *   <li>들고 있기: 양손으로 배 앞에, 렌즈는 약간 아래. 천천히 숨 고르기</li>
+ *   <li>조준(우클릭): 오른쪽 눈에 EVF, 오른손 그립, 왼손 받침. 시선 피치·고개 돌림을 따라감</li>
+ *   <li>벌브(Shift+우클릭 / G): 가슴 높이로 팔을 뻗어 시선 방향으로</li>
+ *   <li>셔터: 짧은 반동</li>
+ * </ul>
+ * 몸통·양팔·손 아이템만 바꾸고 머리·다리는 바닐라 그대로 둡니다(걷기 다리, 고개 따라보기 유지).
+ * 팔 위치는 "바닐라 값 + (자세 - 서 있는 기본 어깨)" 로 더해서, 웅크려도 어깨가 튀어 오르지 않습니다.
+ */
+public class CameraPoseAnimation implements IAnimation {
+	private static final int N = CameraPoses.PARTS * 6;
+
+	private final AbstractClientPlayerEntity player;
+	private float hold, prevHold, aim, prevAim, bulb, prevBulb;
+	private int age;
+	private final float[] cur = new float[N];
+	private float curWeight;
+	private boolean sneaking;
+
+	public CameraPoseAnimation(AbstractClientPlayerEntity player) {
+		this.player = player;
+	}
+
+	// ------------------------------------------------------------------------------------------
+	// 매 틱 (CameraAnimations.tick 이 활성 여부와 무관하게 호출)
+
+	public void update() {
+		this.prevHold = this.hold;
+		this.prevAim = this.aim;
+		this.prevBulb = this.bulb;
+		boolean holding = this.player.getMainHandStack().getItem() instanceof CameraBodyItem && allowed();
+		boolean using = holding && this.player.isUsingItem() && this.player.getActiveItem().getItem() instanceof CameraBodyItem;
+		boolean local = this.player == MinecraftClient.getInstance().player;
+		boolean bulbing = holding && ((using && this.player.isSneaking()) || (local && ClientRigState.bulbCharge >= 0.0f));
+		boolean aiming = using && !bulbing;
+		this.hold = approach(this.hold, holding ? 1.0f : 0.0f, 0.2f);
+		this.aim = approach(this.aim, aiming ? 1.0f : 0.0f, 0.25f);
+		this.bulb = approach(this.bulb, bulbing ? 1.0f : 0.0f, 0.2f);
+		this.age++;
+	}
+
+	private boolean allowed() {
+		EntityPose pose = this.player.getPose();
+		return !this.player.isSpectator() && !this.player.isSleeping() && !this.player.isFallFlying()
+				&& !this.player.isInSwimmingPose() && (pose == EntityPose.STANDING || pose == EntityPose.CROUCHING);
+	}
+
+	private static float approach(float v, float target, float step) {
+		return v < target ? Math.min(target, v + step) : Math.max(target, v - step);
+	}
+
+	@Override
+	public boolean isActive() {
+		return this.hold > 0.0f || this.prevHold > 0.0f;
+	}
+
+	// ------------------------------------------------------------------------------------------
+	// 렌더 직전: 이번 프레임 자세 계산
+
+	@Override
+	public void setupAnim(float tickDelta) {
+		this.curWeight = smooth(MathHelper.lerp(tickDelta, this.prevHold, this.hold));
+		if (this.curWeight <= 0.0f) {
+			return;
+		}
+		this.sneaking = this.player.isInSneakingPose();
+		float a = smooth(MathHelper.lerp(tickDelta, this.prevAim, this.aim));
+		float b = smooth(MathHelper.lerp(tickDelta, this.prevBulb, this.bulb));
+		float pitch = MathHelper.clamp(this.player.getPitch(tickDelta), -75.0f, 75.0f);
+		float breath = 0.5f - 0.5f * MathHelper.cos((this.age + tickDelta) / 80.0f * MathHelper.TAU);
+
+		float[] holdA = CameraPoses.HOLD[0];
+		float[] holdB = CameraPoses.HOLD[1];
+		float[] aimRow = new float[N];
+		float[] bulbRow = new float[N];
+		sample(CameraPoses.AIM, pitch, aimRow);
+		sample(CameraPoses.BULB, pitch, bulbRow);
+		for (int i = 0; i < N; i++) {
+			float v = MathHelper.lerp(breath, holdA[i], holdB[i]);
+			v = lerpComponent(i, v, aimRow[i], a);
+			v = lerpComponent(i, v, bulbRow[i], b);
+			this.cur[i] = v;
+		}
+
+		// 셔터 반동: 양팔을 살짝 들어 올렸다가 내려놓음
+		float k = CameraAnimations.recoil(this.player);
+		if (k > 0.0f) {
+			this.cur[CameraPoses.RIGHT_ARM * 6 + 3] -= 0.16f * k;
+			this.cur[CameraPoses.LEFT_ARM * 6 + 3] -= 0.16f * k;
+		}
+
+		// 조준·벌브는 고개 돌림(머리-몸 yaw 차이)을 따라 상체 전체를 돌림
+		float follow = Math.max(a, b);
+		if (follow > 0.0f) {
+			float headYaw = MathHelper.lerpAngleDegrees(tickDelta, this.player.prevHeadYaw, this.player.headYaw);
+			float bodyYaw = MathHelper.lerpAngleDegrees(tickDelta, this.player.prevBodyYaw, this.player.bodyYaw);
+			float rel = MathHelper.clamp(MathHelper.wrapDegrees(headYaw - bodyYaw), -60.0f, 60.0f) * follow;
+			if (Math.abs(rel) > 0.01f) {
+				double r = Math.toRadians(rel);
+				turnAroundNeck(CameraPoses.TORSO, r);
+				turnAroundNeck(CameraPoses.RIGHT_ARM, r);
+				turnAroundNeck(CameraPoses.LEFT_ARM, r);
+			}
+		}
+	}
+
+	private static float smooth(float t) {
+		return t * t * (3.0f - 2.0f * t);
+	}
+
+	/** 위치 성분은 선형, 각도 성분은 최단 경로로 섞기. */
+	private static float lerpComponent(int i, float from, float to, float t) {
+		if (t <= 0.0f) {
+			return from;
+		}
+		if (i % 6 < 3) {
+			return MathHelper.lerp(t, from, to);
+		}
+		return from + wrap(to - from) * t;
+	}
+
+	private static float wrap(float rad) {
+		while (rad > Math.PI) {
+			rad -= (float) (Math.PI * 2);
+		}
+		while (rad < -Math.PI) {
+			rad += (float) (Math.PI * 2);
+		}
+		return rad;
+	}
+
+	/** 피치 표 보간 (행 사이 선형). */
+	private static void sample(float[][] table, float pitch, float[] out) {
+		float f = (pitch - CameraPoses.PITCH_MIN) / CameraPoses.PITCH_STEP;
+		int i0 = MathHelper.clamp((int) Math.floor(f), 0, table.length - 1);
+		int i1 = Math.min(table.length - 1, i0 + 1);
+		float t = MathHelper.clamp(f - i0, 0.0f, 1.0f);
+		for (int i = 0; i < N; i++) {
+			out[i] = lerpComponent(i, table[i0][i], table[i1][i], t);
+		}
+	}
+
+	/** 목(원점)을 축으로 부위를 yaw 만큼 돌림: 위치 = Ry·p, 회전 = Ry·R(zyx). */
+	private void turnAroundNeck(int part, double yaw) {
+		int o = part * 6;
+		double c = Math.cos(yaw), s = Math.sin(yaw);
+		double x = this.cur[o], z = this.cur[o + 2];
+		this.cur[o] = (float) (c * x + s * z);
+		this.cur[o + 2] = (float) (-s * x + c * z);
+		double[][] r = zyx(this.cur[o + 3], this.cur[o + 4], this.cur[o + 5]);
+		double[][] ry = {{c, 0, s}, {0, 1, 0}, {-s, 0, c}};
+		double[] e = eulerZyx(mul(ry, r));
+		this.cur[o + 3] = (float) e[0];
+		this.cur[o + 4] = (float) e[1];
+		this.cur[o + 5] = (float) e[2];
+	}
+
+	/** ModelPart 회전 = Rz(roll)·Ry(yaw)·Rx(pitch). */
+	private static double[][] zyx(double p, double y, double r) {
+		double cp = Math.cos(p), sp = Math.sin(p), cy = Math.cos(y), sy = Math.sin(y), cr = Math.cos(r), sr = Math.sin(r);
+		double[][] rx = {{1, 0, 0}, {0, cp, -sp}, {0, sp, cp}};
+		double[][] ryM = {{cy, 0, sy}, {0, 1, 0}, {-sy, 0, cy}};
+		double[][] rz = {{cr, -sr, 0}, {sr, cr, 0}, {0, 0, 1}};
+		return mul(rz, mul(ryM, rx));
+	}
+
+	private static double[] eulerZyx(double[][] m) {
+		double sy = MathHelper.clamp(-m[2][0], -1.0, 1.0);
+		double yaw = Math.asin(sy);
+		if (Math.abs(sy) < 0.9999) {
+			return new double[] {Math.atan2(m[2][1], m[2][2]), yaw, Math.atan2(m[1][0], m[0][0])};
+		}
+		return new double[] {Math.atan2(-m[1][2], m[1][1]), yaw, 0.0};
+	}
+
+	private static double[][] mul(double[][] a, double[][] b) {
+		double[][] o = new double[3][3];
+		for (int i = 0; i < 3; i++) {
+			for (int j = 0; j < 3; j++) {
+				o[i][j] = a[i][0] * b[0][j] + a[i][1] * b[1][j] + a[i][2] * b[2][j];
+			}
+		}
+		return o;
+	}
+
+	// ------------------------------------------------------------------------------------------
+	// 부위별 적용
+
+	@Override
+	public Vec3f get3DTransform(String modelName, TransformType type, float tickDelta, Vec3f value0) {
+		float w = this.curWeight;
+		if (w <= 0.0f || type == TransformType.BEND) {
+			return value0;
+		}
+		int part;
+		switch (modelName) {
+			case "torso" -> part = CameraPoses.TORSO;
+			case "rightArm" -> part = CameraPoses.RIGHT_ARM;
+			case "leftArm" -> part = CameraPoses.LEFT_ARM;
+			case "rightItem" -> part = CameraPoses.RIGHT_ITEM;
+			default -> {
+				return value0;
+			}
+		}
+		if (part == CameraPoses.TORSO && this.sneaking) {
+			return value0;   // 웅크리기: 바닐라 몸통 숙임 유지
+		}
+		int o = part * 6;
+		float x0 = value0.getX(), y0 = value0.getY(), z0 = value0.getZ();
+		if (type == TransformType.POSITION) {
+			if (part == CameraPoses.RIGHT_ARM || part == CameraPoses.LEFT_ARM) {
+				float[] rest = CameraPoses.REST_ARM[part == CameraPoses.RIGHT_ARM ? 0 : 1];
+				return new Vec3f(x0 + (this.cur[o] - rest[0]) * w, y0 + (this.cur[o + 1] - rest[1]) * w, z0 + (this.cur[o + 2] - rest[2]) * w);
+			}
+			return new Vec3f(MathHelper.lerp(w, x0, this.cur[o]), MathHelper.lerp(w, y0, this.cur[o + 1]), MathHelper.lerp(w, z0, this.cur[o + 2]));
+		}
+		return new Vec3f(x0 + wrap(this.cur[o + 3] - x0) * w, y0 + wrap(this.cur[o + 4] - y0) * w, z0 + wrap(this.cur[o + 5] - z0) * w);
+	}
+}
+```
+
+## `src/client/java/com/shutter_rig/client/anim/CameraPoses.java`
+
+```java
+package com.shutter_rig.client.anim;
+
+/**
+ * tools/gen_poses.py 가 IK 로 풀어 만든 자세표 (손으로 고치지 말고 생성기를 다시 돌리세요).
+ *
+ * <p>행 = {torso, rightArm, leftArm, rightItem} × {x, y, z, pitch, yaw, roll} (px, 라디안,
+ * playerAnimator 모델 공간: Y 아래, 앞 -Z, 플레이어 오른쪽 -X). 팔 위치는 서 있을 때 기준 어깨 위치입니다.
+ * 최대 손 어긋남: 0.66px
+ */
+public final class CameraPoses {
+	public static final int PARTS = 4;
+	public static final int TORSO = 0, RIGHT_ARM = 1, LEFT_ARM = 2, RIGHT_ITEM = 3;
+	/** 서 있을 때 바닐라 어깨 위치 (오른팔, 왼팔). */
+	public static final float[][] REST_ARM = {{-5.0f, 2.0f, 0.0f}, {5.0f, 2.0f, 0.0f}};
+	/** 조준·벌브 표의 시선 피치 (도, 아래가 +). */
+	public static final float PITCH_MIN = -75f, PITCH_STEP = 15f;
+
+	/** 들고 있기: 숨 고르기 2키 (들숨/날숨). */
+	public static final float[][] HOLD = {
+		{0.00000f, 0.00000f, 0.00000f, 0.00000f, 0.00000f, 0.00000f, -5.03366f, 1.93131f, 0.13347f, -0.90373f, -0.38752f, 0.00000f, 4.67816f, 2.42149f, -0.55321f, -0.76475f, 0.68603f, 0.00000f, 0.67830f, -2.01813f, -1.12792f, -1.04050f, -0.30143f, -0.24735f},
+		{0.00000f, 0.00000f, 0.00000f, 0.00000f, 0.00000f, 0.00000f, -4.98568f, 2.03154f, -0.05656f, -0.86426f, -0.39295f, -0.00000f, 4.59657f, 2.55986f, -0.68491f, -0.73079f, 0.69727f, -0.00000f, 0.66949f, -2.01206f, -1.13446f, -1.03435f, -0.29553f, -0.26287f}
+	};
+
+	/** 조준: 오른쪽 눈에 EVF, 오른손 그립, 왼손 렌즈 받침. */
+	public static final float[][] AIM = {
+		{0.00000f, 0.00000f, 0.00000f, 0.00000f, 0.00000f, 0.00000f, -5.28381f, 1.11235f, -0.02240f, -2.97171f, 0.91060f, -0.00000f, 2.80000f, 1.00000f, -1.28689f, -2.58602f, 1.71116f, 0.00002f, -0.97443f, -2.43244f, -0.98459f, -1.58816f, 0.13394f, -0.90357f},
+		{0.00000f, 0.00000f, 0.00000f, 0.00000f, 0.00000f, 0.00000f, -5.26211f, 1.20912f, -0.27088f, -2.86643f, 0.38074f, -0.00000f, 2.80000f, 1.00000f, -1.65214f, -2.52008f, 1.42858f, 0.00000f, -0.62097f, -3.09594f, -0.86517f, -1.69842f, 0.10114f, -0.36770f},
+		{0.00000f, 0.00000f, 0.00000f, 0.00000f, 0.00000f, 0.00000f, -5.20653f, 1.43619f, -0.39605f, -2.68462f, 0.23399f, 0.00000f, 3.11022f, 1.00000f, -1.27967f, -2.34385f, 1.12956f, 0.00000f, -0.46269f, -3.30882f, -0.76654f, -1.77044f, 0.10248f, -0.21072f},
+		{0.00000f, 0.00000f, 0.00000f, 0.00000f, 0.00000f, 0.00000f, -5.12537f, 1.71215f, -0.33488f, -2.47767f, 0.17983f, -0.00000f, 3.48382f, 1.16093f, -1.27690f, -2.15922f, 1.00364f, -0.00000f, -0.39109f, -3.42530f, -0.68582f, -1.82232f, 0.11044f, -0.14221f},
+		{0.00000f, 0.00000f, 0.00000f, 0.00000f, 0.00000f, 0.00000f, -5.02783f, 1.95111f, -0.09024f, -2.25598f, 0.15662f, -0.00000f, 3.72056f, 1.50691f, -1.21526f, -1.98515f, 0.93191f, 0.00000f, -0.34790f, -3.50282f, -0.62033f, -1.86059f, 0.12107f, -0.09960f},
+		{0.00000f, 0.00000f, 0.00000f, 0.00000f, 0.00000f, 0.00000f, -4.91911f, 2.09355f, 0.29063f, -2.02497f, 0.14843f, -0.00000f, 3.96179f, 1.78397f, -1.03069f, -1.79898f, 0.90261f, 0.00000f, -0.31398f, -3.55964f, -0.56643f, -1.88971f, 0.13329f, -0.06551f},
+		{0.00000f, 0.00000f, 0.00000f, 0.00000f, 0.00000f, 0.00000f, -4.26768f, 2.36320f, 0.50000f, -1.81836f, 0.21588f, 0.00000f, 4.19827f, 1.97309f, -0.77609f, -1.60869f, 0.91239f, -0.00000f, -0.40276f, -3.64471f, -0.42787f, -1.94617f, 0.20920f, -0.05369f},
+		{0.00000f, 0.00000f, 0.00000f, 0.00000f, 0.00000f, 0.00000f, -2.94854f, 1.91984f, 0.50000f, -1.54242f, 0.36981f, -0.00000f, 4.42607f, 2.07279f, -0.50351f, -1.42201f, 0.96255f, 0.00000f, -0.54178f, -3.63671f, -0.36289f, -1.92433f, 0.36965f, 0.01100f},
+		{0.00000f, 0.00000f, 0.00000f, 0.00000f, 0.00000f, 0.00000f, -2.80000f, 1.00000f, 0.50000f, -1.22007f, 0.42380f, -0.00000f, 4.64111f, 2.09441f, -0.26085f, -1.24778f, 1.05894f, 0.00000f, -0.42843f, -3.56877f, -0.36687f, -1.83490f, 0.39650f, 0.15378f},
+		{0.00000f, 0.00000f, 0.00000f, 0.00000f, 0.00000f, 0.00000f, -2.80000f, 1.00000f, 0.50000f, -1.00220f, 0.50044f, -0.00000f, 4.83198f, 2.06167f, -0.08851f, -1.09810f, 1.21011f, 0.00000f, -0.25975f, -3.63753f, -0.08266f, -1.84889f, 0.41623f, 0.28637f},
+		{0.00000f, 0.00000f, 0.00000f, 0.00000f, 0.00000f, 0.00000f, -2.80000f, 1.00000f, 0.50000f, -0.79848f, 0.63826f, -0.00000f, 4.97460f, 2.01101f, -0.00739f, -0.99018f, 1.41987f, -0.00000f, 0.00960f, -3.67659f, 0.18387f, -1.85883f, 0.44091f, 0.47767f}
+	};
+
+	/** 벌브 장노출: 가슴 높이로 팔을 뻗어 시선 방향으로. */
+	public static final float[][] BULB = {
+		{0.00000f, 0.00000f, 0.00000f, 0.00000f, 0.00000f, 0.00000f, -3.94399f, 1.00000f, -2.00000f, -2.85406f, -0.46138f, -0.00000f, 2.80000f, 1.00000f, -2.00000f, -2.64778f, 0.60137f, 0.00000f, 0.61362f, -2.53345f, -1.66884f, -1.43410f, -0.12659f, 0.44488f},
+		{0.00000f, 0.00000f, 0.00000f, 0.00000f, 0.00000f, 0.00000f, -4.62396f, 1.00000f, -1.96376f, -2.57298f, -0.39268f, 0.00000f, 3.10020f, 1.00000f, -2.00000f, -2.37547f, 0.47638f, 0.00000f, 0.64736f, -2.50859f, -1.13305f, -1.42146f, -0.20754f, 0.33580f},
+		{0.00000f, 0.00000f, 0.00000f, 0.00000f, 0.00000f, 0.00000f, -4.77037f, 1.20755f, -1.45866f, -2.27378f, -0.30077f, 0.00000f, 4.16587f, 1.21515f, -1.97933f, -2.09308f, 0.52633f, 0.00000f, 0.59626f, -2.47719f, -1.12993f, -1.37148f, -0.22799f, 0.19790f},
+		{0.00000f, 0.00000f, 0.00000f, 0.00000f, 0.00000f, 0.00000f, -4.83539f, 1.63722f, -1.16028f, -2.02430f, -0.26391f, -0.00000f, 4.33501f, 1.67624f, -1.66947f, -1.84694f, 0.49402f, 0.00000f, 0.57377f, -2.52877f, -1.11459f, -1.37510f, -0.23669f, 0.11784f},
+		{0.00000f, 0.00000f, 0.00000f, 0.00000f, 0.00000f, 0.00000f, -4.90098f, 1.90856f, -0.71937f, -1.76627f, -0.24957f, 0.00000f, 4.49617f, 1.98059f, -1.24805f, -1.59347f, 0.49437f, -0.00000f, 0.55236f, -2.55674f, -1.10480f, -1.37093f, -0.24472f, 0.04947f},
+		{0.00000f, 0.00000f, 0.00000f, 0.00000f, 0.00000f, 0.00000f, -4.96862f, 2.00957f, -0.21920f, -1.50294f, -0.25308f, -0.00000f, 4.65146f, 2.13096f, -0.79289f, -1.33734f, 0.52788f, 0.00000f, 0.53105f, -2.57144f, -1.09872f, -1.36109f, -0.25249f, -0.01753f},
+		{0.00000f, 0.00000f, 0.00000f, 0.00000f, 0.00000f, 0.00000f, -5.04313f, 1.93964f, 0.26876f, -1.23511f, -0.27626f, 0.00000f, 4.80647f, 2.14126f, -0.37110f, -1.08224f, 0.60587f, 0.00000f, 0.50768f, -2.57706f, -1.09546f, -1.34507f, -0.26047f, -0.09312f},
+		{0.00000f, 0.00000f, 0.00000f, 0.00000f, 0.00000f, 0.00000f, -5.21846f, 1.51219f, 0.50000f, -0.93412f, -0.34882f, 0.00000f, 4.96296f, 2.03713f, -0.05295f, -0.83371f, 0.75934f, 0.00000f, 0.50360f, -2.52146f, -1.09622f, -1.28814f, -0.27840f, -0.21294f},
+		{0.00000f, 0.00000f, 0.00000f, 0.00000f, 0.00000f, 0.00000f, -5.32267f, 1.08414f, 0.50000f, -0.63034f, -0.49487f, -0.00000f, 5.10584f, 1.87522f, 0.08935f, -0.60896f, 1.06155f, -0.00000f, 0.46976f, -2.47278f, -1.10817f, -1.21658f, -0.28372f, -0.41111f},
+		{0.00000f, 0.00000f, 0.00000f, 0.00000f, 0.00000f, 0.00000f, -5.50000f, 1.00000f, 0.50000f, -0.37003f, -0.87018f, -0.00000f, 5.19007f, 1.76117f, 0.03825f, -0.46718f, 1.61409f, -0.00000f, 0.32159f, -2.52634f, -0.99333f, -1.15262f, -0.28010f, -0.83546f},
+		{0.00000f, 0.00000f, 0.00000f, 0.00000f, 0.00000f, 0.00000f, -5.50000f, 1.00000f, -1.79044f, 0.28194f, 1.12899f, 0.00000f, 5.16810f, 1.79190f, -0.07655f, 0.50567f, -1.36893f, -0.00000f, 0.11293f, -1.43636f, -1.04256f, -1.04615f, -0.25424f, 1.11322f}
+	};
+
+	private CameraPoses() {
 	}
 }
 ```
@@ -3903,19 +4299,19 @@ public abstract class MouseMixin {
     },
     "thirdperson_righthand": {
       "rotation": [
-        90,
-        0,
-        0
+        82.0,
+        0.0,
+        0.0
       ],
       "translation": [
-        -2.8,
-        -0.4,
-        -0.4
+        -2.688,
+        -3.254,
+        1.431
       ],
       "scale": [
-        0.5,
-        0.5,
-        0.5
+        0.42,
+        0.42,
+        0.42
       ]
     },
     "firstperson_righthand": {
@@ -6663,6 +7059,354 @@ public abstract class MouseMixin {
 }
 ```
 
+## `tools/gen_poses.py`
+
+```python
+#!/usr/bin/env python3
+"""
+ShutterRig 플레이어 자세 생성기 (playerAnimator 1.0.2 / emotecraft 좌표계).
+
+  python3 tools/gen_poses.py            # CameraPoses.java + build/preview/pose_*.png
+
+키프레임을 손으로 찍는 대신, 카메라를 어디에 둘지(눈·가슴·배)만 정하고
+  1) 오른손 주먹이 그립을, 왼손 주먹이 렌즈 아래를 받치도록 양팔을 IK 로 풀고
+  2) 카메라가 정확히 그 자리·방향에 오도록 playerAnimator "rightItem" 변환을 역산합니다.
+조준·벌브 자세는 시선 피치(-75°~75°)마다 따로 풀어 표로 만들고, Java 의 CameraPoseAnimation 이
+현재 시선에 맞춰 보간합니다. 그래서 위·아래를 봐도 카메라가 오른쪽 눈(EVF)에 붙어 따라옵니다.
+
+좌표 (playerAnimator 모델 공간, px): Y 아래, 앞 = -Z, 플레이어 오른쪽 = -X, 목 = 원점.
+아이템 변환 체인 (playerAnimator HeldItemMixin + 바닐라 HeldItemFeatureRenderer):
+  arm pivot · Rz Ry Rx(arm) · Rx(-90) · Ry(180) · T(1,2,-10) · T(rightItem) · Rz Ry Rx(rightItem)
+  · T(display) · Rx Ry Rz(display) · S(display) · T(-8,-8,-8)
+"""
+import json, math, os, sys
+import numpy as np
+from scipy.optimize import least_squares
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+D2R = math.pi / 180.0
+MODEL = os.path.join(ROOT, "src/main/resources/assets/shutter_rig/models/item/camera_body.json")
+JAVA = os.path.join(ROOT, "src/client/java/com/shutter_rig/client/anim/CameraPoses.java")
+
+
+def Rx(a):
+    c, s = math.cos(a), math.sin(a)
+    return np.array([[1, 0, 0, 0], [0, c, -s, 0], [0, s, c, 0], [0, 0, 0, 1]], float)
+
+
+def Ry(a):
+    c, s = math.cos(a), math.sin(a)
+    return np.array([[c, 0, s, 0], [0, 1, 0, 0], [-s, 0, c, 0], [0, 0, 0, 1]], float)
+
+
+def Rz(a):
+    c, s = math.cos(a), math.sin(a)
+    return np.array([[c, -s, 0, 0], [s, c, 0, 0], [0, 0, 1, 0], [0, 0, 0, 1]], float)
+
+
+def T(x, y, z):
+    m = np.eye(4); m[:3, 3] = (x, y, z); return m
+
+
+def S(s):
+    return np.diag([s, s, s, 1.0])
+
+
+def zyx(p, y, r):
+    return Rz(r) @ Ry(y) @ Rx(p)
+
+
+def euler_zyx(R):
+    R = R[:3, :3]
+    sy = max(-1.0, min(1.0, -R[2, 0]))
+    yaw = math.asin(sy)
+    if abs(sy) < 0.9999:
+        return math.atan2(R[2, 1], R[2, 2]), yaw, math.atan2(R[1, 0], R[0, 0])
+    return math.atan2(-R[1, 2], R[1, 1]), yaw, 0.0
+
+
+def euler_xyz(R):
+    R = R[:3, :3]
+    b = math.asin(max(-1.0, min(1.0, R[0, 2])))
+    return math.atan2(-R[1, 2], R[2, 2]), b, math.atan2(-R[0, 1], R[0, 0])
+
+
+REST = {"rightArm": np.array([-5.0, 2.0, 0.0]), "leftArm": np.array([5.0, 2.0, 0.0])}
+FIST = {"rightArm": np.array([-1.0, 9.0, 0.0]), "leftArm": np.array([1.0, 9.0, 0.0])}
+EYE_R = np.array([-2.0, -3.6, -4.0])                       # 오른쪽 눈 (머리 앞면)
+
+# 카메라 모델 좌표 (px, Y 위, 렌즈 -Z, 그립 +X) 의 기준점
+CAM_CENTRE = np.array([8.0, 8.4, 7.2])
+CAM_EVF = np.array([2.25, 11.56, 11.7])                  # 접안부 뒤
+CAM_GRIP = np.array([14.4, 7.4, 4.9])                    # 오른손이 감싸는 그립 가운데
+CAM_LENS_SUPPORT = np.array([3.0, 3.6, 5.6])             # 바디 왼쪽 아래 (왼손으로 받침)
+B = np.diag([-1.0, -1.0, 1.0, 1.0])                      # 카메라 → 모델 공간 (Y·X 뒤집힘, 렌즈는 앞 -Z)
+
+TP_SCALE = 0.42
+
+
+def load_display():
+    d = json.load(open(MODEL))["display"]["thirdperson_righthand"]
+    return d["rotation"], d["translation"], d["scale"][0]
+
+
+def display_matrix(rot, trans, scale):
+    return T(*trans) @ Rx(rot[0] * D2R) @ Ry(rot[1] * D2R) @ Rz(rot[2] * D2R) @ S(scale) @ T(-8, -8, -8)
+
+
+def arm_matrix(pivot, ang):
+    return T(*pivot) @ zyx(*ang)
+
+
+def item_frame(pivot, ang):
+    return arm_matrix(pivot, ang) @ Rx(-90 * D2R) @ Ry(180 * D2R) @ T(1, 2, -10)
+
+
+def fist(arm, pivot, ang):
+    return (arm_matrix(pivot, ang) @ np.append(FIST[arm], 1))[:3]
+
+
+def cam_matrix(anchor_cam, target, R):
+    """camera model px -> player model px; anchor_cam lands on target."""
+    return T(*target) @ R @ S(TP_SCALE) @ T(*(-anchor_cam))
+
+
+def ik(arm, pivot, target, guess, prefer_roll=0.0):
+    """주먹을 target 에. 어깨(피벗)도 조금 움직일 수 있게 함: 안쪽 2.2px, 앞 2px, 위아래 1px 까지 (벌칙 있음)."""
+    inward = 1.0 if arm == "rightArm" else -1.0     # 오른팔은 +X 가 안쪽, 왼팔은 -X 가 안쪽
+
+    def unpack(a):
+        piv = np.array(pivot) + np.array([inward * a[3], a[4], a[5]])
+        return piv, a[:3]
+
+    def err(a):
+        piv, ang = unpack(a)
+        f = fist(arm, piv, ang)
+        return np.concatenate([f - target, [(a[2] - prefer_roll) * 0.25, a[3] * 0.12, a[4] * 0.15, a[5] * 0.12]])
+    best = None
+    seeds = [guess, (-1.4, 0.3, 0.0), (-2.0, -0.4, 0.2), (-1.0, 0.8, -0.2), (-2.6, 0.2, 0.0), (-0.6, -0.6, 0.3)]
+    for g in seeds:
+        r = least_squares(err, list(g) + [0.0, 0.0, 0.0],
+                          bounds=([-3.6, -2.2, -1.6, -0.5, -1.0, -2.0], [1.0, 2.2, 1.6, 2.2, 1.0, 0.5]))
+        if best is None or r.cost < best.cost:
+            best = r
+    piv, ang = unpack(best.x)
+    miss = float(np.linalg.norm(fist(arm, piv, ang) - target))
+    return piv, ang, miss
+
+
+def solve(kind, pitch_deg, breath=0.0):
+    th = pitch_deg * D2R
+    P = Rx(th)
+    if kind == "hold":
+        torso = (0.0, 0.0, 0.0)
+        R = Rx((18 + breath * 2.0) * D2R) @ B
+        target = np.array([-0.6, 6.8 + breath * 0.35, -6.0])
+        anchor = CAM_CENTRE
+    elif kind == "aim":
+        torso = (0.0, 0.0, 0.0)
+        R = P @ B
+        target = (P @ np.append(EYE_R + np.array([0.0, 0.0, -0.7]), 1))[:3]
+        anchor = CAM_EVF
+    else:  # bulb: 가슴 높이에서 팔을 뻗어 시선 방향으로 내밀기
+        torso = (0.0, 0.0, 0.0)
+        R = P @ B
+        target = (P @ np.array([-1.0, 2.2, -8.2, 1]))[:3]
+        anchor = CAM_CENTRE
+    C = cam_matrix(anchor, target, R)
+    grip = (C @ np.append(CAM_GRIP, 1))[:3]
+    support = (C @ np.append(CAM_LENS_SUPPORT, 1))[:3]
+    rp, ra, rmiss = ik("rightArm", REST["rightArm"], grip, (-1.5, -0.2, 0.1))
+    lp, la, lmiss = ik("leftArm", REST["leftArm"], support, (-1.5, 0.4, -0.1))
+    disp = display_matrix(*load_display())
+    RI = np.linalg.inv(item_frame(rp, ra)) @ C @ np.linalg.inv(disp)
+    ip, iy, ir = euler_zyx(RI)
+    item_pos = RI[:3, 3]
+    # 강체인지 확인 (스케일이 남으면 표시 스케일과 TP_SCALE 이 다른 것)
+    sv = np.linalg.svd(RI[:3, :3], compute_uv=False)
+    assert np.allclose(sv, 1.0, atol=1e-3), sv
+    pose = {
+        "torso": (0.0, 0.0, 0.0, *[a * D2R for a in torso]),
+        "rightArm": (*rp, *ra),
+        "leftArm": (*lp, *la),
+        "rightItem": (*item_pos, ip, iy, ir),
+    }
+    return pose, rmiss, lmiss, C
+
+
+PARTS = ("torso", "rightArm", "leftArm", "rightItem")
+PITCHES = list(range(-75, 76, 15))
+
+
+def unwrap_rows(rows):
+    """인접 행의 각도가 2π 건너뛰지 않게."""
+    for i in range(1, len(rows)):
+        for j in range(len(rows[i])):
+            if j % 6 >= 3:
+                while rows[i][j] - rows[i - 1][j] > math.pi:
+                    rows[i][j] -= 2 * math.pi
+                while rows[i][j] - rows[i - 1][j] < -math.pi:
+                    rows[i][j] += 2 * math.pi
+    return rows
+
+
+def flat(pose):
+    return [float(v) for p in PARTS for v in pose[p]]
+
+
+def fallback_display():
+    """애니메이션이 꺼졌을 때(헤엄·겉날개 등) 바닐라 '아이템 든 팔' 자세에서 그립이 주먹에, 렌즈가 앞을 보게."""
+    pivot = REST["rightArm"]
+    ang = (-18 * D2R, 0.0, 0.0)
+    F = item_frame(pivot, ang)
+    f = fist("rightArm", pivot, ang)
+    C = cam_matrix(CAM_GRIP, f, Rx(-10 * D2R) @ B)
+    D = np.linalg.inv(F) @ C               # = T(t) R S T(-8)
+    Rm = D[:3, :3] / TP_SCALE
+    rx, ry, rz = [round(a / D2R, 3) for a in euler_xyz(Rm)]
+    Rr = (Rx(rx * D2R) @ Ry(ry * D2R) @ Rz(rz * D2R))[:3, :3]
+    t = D[:3, 3] + Rr @ (np.array([8.0, 8.0, 8.0]) * TP_SCALE)
+    return [rx, ry, rz], [round(float(v), 3) for v in t], TP_SCALE
+
+
+def write_java(hold, aim, bulb, misses):
+    def arr(rows, indent="\t\t"):
+        return (",\n" + indent).join("{" + ", ".join(f"{v:.5f}f" for v in r) + "}" for r in rows)
+    src = f"""package com.shutter_rig.client.anim;
+
+/**
+ * tools/gen_poses.py 가 IK 로 풀어 만든 자세표 (손으로 고치지 말고 생성기를 다시 돌리세요).
+ *
+ * <p>행 = {{torso, rightArm, leftArm, rightItem}} × {{x, y, z, pitch, yaw, roll}} (px, 라디안,
+ * playerAnimator 모델 공간: Y 아래, 앞 -Z, 플레이어 오른쪽 -X). 팔 위치는 서 있을 때 기준 어깨 위치입니다.
+ * 최대 손 어긋남: {misses}
+ */
+public final class CameraPoses {{
+	public static final int PARTS = 4;
+	public static final int TORSO = 0, RIGHT_ARM = 1, LEFT_ARM = 2, RIGHT_ITEM = 3;
+	/** 서 있을 때 바닐라 어깨 위치 (오른팔, 왼팔). */
+	public static final float[][] REST_ARM = {{{{-5.0f, 2.0f, 0.0f}}, {{5.0f, 2.0f, 0.0f}}}};
+	/** 조준·벌브 표의 시선 피치 (도, 아래가 +). */
+	public static final float PITCH_MIN = {PITCHES[0]}f, PITCH_STEP = {PITCHES[1] - PITCHES[0]}f;
+
+	/** 들고 있기: 숨 고르기 2키 (들숨/날숨). */
+	public static final float[][] HOLD = {{
+		{arr(hold)}
+	}};
+
+	/** 조준: 오른쪽 눈에 EVF, 오른손 그립, 왼손 렌즈 받침. */
+	public static final float[][] AIM = {{
+		{arr(aim)}
+	}};
+
+	/** 벌브 장노출: 가슴 높이로 팔을 뻗어 시선 방향으로. */
+	public static final float[][] BULB = {{
+		{arr(bulb)}
+	}};
+
+	private CameraPoses() {{
+	}}
+}}
+"""
+    os.makedirs(os.path.dirname(JAVA), exist_ok=True)
+    with open(JAVA, "w") as f:
+        f.write(src)
+
+
+# ---------------------------------------------------------------------------------------------
+# 미리보기 (플레이어 상자 + 카메라 면 평균색, 정사영)
+def preview(path, poses, titles):
+    import cv2
+    sys.path.insert(0, os.path.dirname(__file__))
+    import gen_assets as G
+    G.make_textures()
+    body = G.build_body()
+    lens = G.build_lens_std()
+    lens_off = np.array(G.offset("lens", G.LA))
+    cam_faces = []
+    for m, off in ((body, np.zeros(3)), (lens, lens_off)):
+        for el in m.elements:
+            for fn, pts, face in G.element_faces(el):
+                key = m.textures[face["texture"][1:]].split("/")[-1]
+                col = np.asarray(G.TEXTURES[key], float)[..., :3].mean((0, 1))
+                cam_faces.append((pts + off, col))
+    cubes = {"head": ((-4, -8, -4), (4, 0, 4), (200, 170, 140)), "torso": ((-4, 0, -2), (4, 12, 2), (70, 110, 160)),
+             "rightArm": ((-3, -2, -2), (1, 10, 2), (200, 170, 140)), "leftArm": ((-1, -2, -2), (3, 10, 2), (200, 170, 140)),
+             "rightLeg": ((-2, 0, -2), (2, 12, 2), (60, 60, 90)), "leftLeg": ((-2, 0, -2), (2, 12, 2), (60, 60, 90))}
+
+    def box_faces(a, b):
+        x0, y0, z0 = a; x1, y1, z1 = b
+        v = lambda x, y, z: np.array([x, y, z], float)
+        return [[v(x0, y0, z0), v(x1, y0, z0), v(x1, y1, z0), v(x0, y1, z0)], [v(x0, y0, z1), v(x0, y1, z1), v(x1, y1, z1), v(x1, y0, z1)],
+                [v(x0, y0, z0), v(x0, y1, z0), v(x0, y1, z1), v(x0, y0, z1)], [v(x1, y0, z0), v(x1, y0, z1), v(x1, y1, z1), v(x1, y1, z0)],
+                [v(x0, y0, z0), v(x0, y0, z1), v(x1, y0, z1), v(x1, y0, z0)], [v(x0, y1, z0), v(x1, y1, z0), v(x1, y1, z1), v(x0, y1, z1)]]
+
+    tiles = []
+    for (pose, pitch, C), title in zip(poses, titles):
+        row = []
+        for view_yaw in (200, 270, 135):
+            img = np.full((300, 240, 3), (34, 36, 42), np.uint8)
+            V = Rx(-10 * D2R) @ Ry(view_yaw * D2R) @ np.diag([-1.0, -1.0, 1.0, 1.0])   # 모델(Y 아래) → 화면(Y 위)
+            polys = []
+
+            def add(pts, col, M):
+                w = [(M @ np.append(p, 1))[:3] for p in pts]
+                s = [(V @ np.append(p, 1))[:3] for p in w]
+                n = np.cross(s[1] - s[0], s[3] - s[0])
+                if np.linalg.norm(n) < 1e-9:
+                    return
+                n /= np.linalg.norm(n)
+                sh = 0.5 + 0.5 * abs(n[2])
+                polys.append((np.mean([q[2] for q in s]), [(int(120 + q[0] * 7), int(170 - q[1] * 7)) for q in s],
+                              tuple(int(c * sh) for c in col)))
+            parts = {k: dict(zip(("x", "y", "z", "pitch", "yaw", "roll"), v)) for k, v in pose.items()}
+            mats = {"head": Rx(pitch * D2R), "torso": np.eye(4),
+                    "rightArm": arm_matrix(pose["rightArm"][:3], pose["rightArm"][3:]),
+                    "leftArm": arm_matrix(pose["leftArm"][:3], pose["leftArm"][3:]),
+                    "rightLeg": T(-1.9, 12, 0.1), "leftLeg": T(1.9, 12, 0.1)}
+            for k, (a, b, col) in cubes.items():
+                for f in box_faces(a, b):
+                    add(f, col, mats[k])
+            for pts, col in cam_faces:
+                add(pts, col, C)
+            for _, pp, col in sorted(polys, key=lambda q: q[0]):
+                cv2.fillPoly(img, [np.array(pp, np.int32)], col[::-1])
+            row.append(img)
+        tile = np.concatenate(row, 1)
+        cv2.putText(tile, title, (6, 16), cv2.FONT_HERSHEY_SIMPLEX, 0.45, (230, 230, 230), 1, cv2.LINE_AA)
+        tiles.append(tile)
+    cv2.imwrite(path, np.concatenate(tiles, 0))
+
+
+def main():
+    hold, aim, bulb, misses, prev = [], [], [], [], []
+    for b in (0.0, 1.0):
+        p, rm, lm, C = solve("hold", 0.0, b)
+        hold.append(flat(p)); misses.append(max(rm, lm))
+        if b == 0.0:
+            prev.append(((p, 10, C), "hold"))
+    for kind, table in (("aim", aim), ("bulb", bulb)):
+        for pitch in PITCHES:
+            p, rm, lm, C = solve(kind, pitch)
+            table.append(flat(p)); misses.append(max(rm, lm))
+            if pitch in (-45, 0, 45):
+                prev.append(((p, pitch, C), f"{kind} pitch {pitch}"))
+            if max(rm, lm) > 1.0:
+                print(f"  ! {kind} {pitch}: hand miss R {rm:.2f}px L {lm:.2f}px")
+    unwrap_rows(aim); unwrap_rows(bulb); unwrap_rows(hold)
+    write_java(hold, aim, bulb, f"{max(misses):.2f}px")
+    print("max hand miss", round(max(misses), 3), "px ->", os.path.relpath(JAVA, ROOT))
+    if "--no-preview" not in sys.argv:
+        out = os.path.join(ROOT, "build/preview"); os.makedirs(out, exist_ok=True)
+        preview(os.path.join(out, "poses.png"), [q[0] for q in prev], [q[1] for q in prev])
+    if "--fallback" in sys.argv:
+        print("fallback thirdperson_righthand:", fallback_display())
+
+
+if __name__ == "__main__":
+    main()
+```
+
 ## `tools/gen_recipes.py`
 
 ```python
@@ -7817,7 +8561,9 @@ def camera_display():
         "ground": disp([0, 0, 0], 0.32, c, (0, 2, 0)),
         "fixed": disp([0, 180, 0], 0.62, c),
         "head": disp([0, 180, 0], 0.7, c, (0, 5, 0)),
-        "thirdperson_righthand": disp([90, 0, 0], 0.5, (13.6, 8.0, 5.2), (0, 1.0, -0.4)),
+        # 애니메이션이 꺼졌을 때의 기본값 (tools/gen_poses.py --fallback 로 계산: 그립이 주먹에, 렌즈는 앞).
+        # 평소엔 CameraPoseAnimation 이 rightItem 으로 카메라를 양손 자세에 맞춰 옮깁니다.
+        "thirdperson_righthand": {"rotation": [82.0, 0.0, 0.0], "translation": [-2.688, -3.254, 1.431], "scale": [0.42] * 3},
         "firstperson_righthand": disp([0, -6, 0], 0.42, c, (-3.6, 3.2, -1.6)),
         "firstperson_lefthand": disp([0, -6, 0], 0.42, c, (-3.6, 3.2, -1.6)),
     }

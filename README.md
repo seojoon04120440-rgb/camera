@@ -10,6 +10,7 @@ J 키로 **사진 모드**로 바꾸면 실제 스크린샷이 찍혀 저장됩�
 | Loader | Fabric Loader ≥ 0.15.11 + Fabric API 0.92.2+1.20.1 |
 | Mappings | Yarn 1.20.1+build.10 |
 | Java | 17 (Loom 1.5.4 / Gradle 8.5) |
+| 포함 라이브러리 | playerAnimator 1.0.2-rc1+1.20 (jar 안에 포함, 따로 설치 불필요) |
 | 모드 ID | `shutter_rig` (패키지 `com.shutter_rig`) |
 
 ## 조작
@@ -23,6 +24,14 @@ J 키로 **사진 모드**로 바꾸면 실제 스크린샷이 찍혀 저장됩�
 | **J** | 공격 / 사진 모드 전환 |
 
 키는 *설정 → 조작 → ShutterRig* 에서 바꿀 수 있습니다. C 는 바닐라 "툴바 저장"(크리에이티브)과 겹칩니다.
+
+### 3인칭 자세 (playerAnimator)
+- 들고 있을 때: 양손으로 가슴 앞에 (오른손 그립, 왼손 바디 받침), 렌즈는 살짝 아래, 천천히 숨 고르기
+- 우클릭 조준: 오른쪽 눈에 뷰파인더를 대고 양손으로 받침. 위·아래를 보면 그 각도대로, 고개를 돌리면 상체가 따라감
+- 벌브: 가슴 높이로 팔을 뻗어 시선 방향으로 내밂
+- 셔터를 누르면 짧은 반동 (다른 플레이어에게도 보임)
+- 머리·다리는 바닐라 그대로라 걸으면서도 자연스럽고, 웅크려도 어깨가 뜨지 않음
+- 자세는 `tools/gen_poses.py` 가 양팔 IK 로 풀어 `CameraPoses.java` 표를 만듭니다
 
 ### 사진 모드
 - 셔터 = HUD 프레임 영역(렌즈 화각, 3:2)을 그대로 잘라 `.minecraft/screenshots/shutter_rig/SR_날짜_번호.png` 로 저장
@@ -113,6 +122,9 @@ src/client/java/com/shutter_rig/client/
   PhotoCapture         사진 모드 스크린샷 현상·저장
   CaptureEffects       capture_fx 연출
   FocusBracketParticle "[ + ]" 파티클
+  anim/CameraAnimations  playerAnimator 레이어 등록·갱신
+  anim/CameraPoseAnimation 들기·조준·벌브·반동 자세 (머리·다리는 바닐라)
+  anim/CameraPoses       IK 로 푼 자세표 (생성 파일)
 src/client/java/com/shutter_rig/mixin/client/
   GameRendererMixin    렌즈 화각 줌
   MinecraftClientMixin 좌클릭 → 셔터, 블록 부수기 차단
@@ -120,6 +132,7 @@ src/client/java/com/shutter_rig/mixin/client/
 tools/gen_assets.py    3D 모델(JSON)·텍스처·파티클·아이콘 생성 (--preview 로 미리보기 렌더)
 tools/gen_sounds.py    사운드 합성 (numpy + ffmpeg)
 tools/gen_recipes.py   레시피 (Create 기계식 조합·가공 라인 + 바닐라 대체)
+tools/gen_poses.py     3인칭 자세표 (양팔 IK + rightItem 역산, 미리보기 build/preview/poses.png)
 ```
 
 ### 3D 모델 / 소켓 분리

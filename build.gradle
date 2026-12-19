@@ -12,6 +12,12 @@ base {
 
 repositories {
 	// Fabric / Minecraft 저장소는 Loom 이 자동으로 추가합니다.
+	maven {
+		// playerAnimator (KosmX) — 3인칭 카메라 자세
+		name = 'KosmX'
+		url = 'https://maven.kosmx.dev/'
+		content { includeGroup 'dev.kosmx.player-anim' }
+	}
 	mavenCentral()
 }
 
@@ -33,6 +39,9 @@ dependencies {
 	mappings "net.fabricmc:yarn:${project.yarn_mappings}:v2"
 	modImplementation "net.fabricmc:fabric-loader:${project.loader_version}"
 	modImplementation "net.fabricmc.fabric-api:fabric-api:${project.fabric_version}"
+
+	// jar 안에 포함 (jar-in-jar): 따로 설치하지 않아도 됨
+	include modImplementation("dev.kosmx.player-anim:player-animation-lib-fabric:${project.player_animator_version}")
 }
 
 processResources {

@@ -956,7 +956,9 @@ def camera_display():
         "ground": disp([0, 0, 0], 0.32, c, (0, 2, 0)),
         "fixed": disp([0, 180, 0], 0.62, c),
         "head": disp([0, 180, 0], 0.7, c, (0, 5, 0)),
-        "thirdperson_righthand": disp([90, 0, 0], 0.5, (13.6, 8.0, 5.2), (0, 1.0, -0.4)),
+        # 애니메이션이 꺼졌을 때의 기본값 (tools/gen_poses.py --fallback 로 계산: 그립이 주먹에, 렌즈는 앞).
+        # 평소엔 CameraPoseAnimation 이 rightItem 으로 카메라를 양손 자세에 맞춰 옮깁니다.
+        "thirdperson_righthand": {"rotation": [82.0, 0.0, 0.0], "translation": [-2.688, -3.254, 1.431], "scale": [0.42] * 3},
         "firstperson_righthand": disp([0, -6, 0], 0.42, c, (-3.6, 3.2, -1.6)),
         "firstperson_lefthand": disp([0, -6, 0], 0.42, c, (-3.6, 3.2, -1.6)),
     }

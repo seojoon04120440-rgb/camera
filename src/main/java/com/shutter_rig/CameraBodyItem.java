@@ -28,7 +28,7 @@ import net.minecraft.world.World;
  *
  * <ul>
  *   <li>좌클릭 / R : 프레임 촬영 (클라이언트 믹스인이 가로채 shutter_capture 패킷 전송)</li>
- *   <li>우클릭 홀드 : 뷰파인더 줌 & 프레임 가이드 (사용 동작 = 스파이글래스 자세)</li>
+ *   <li>우클릭 홀드 : 뷰파인더 줌 & 프레임 가이드 (3인칭 자세는 playerAnimator 레이어)</li>
  *   <li>Shift + 우클릭 홀드 → 떼기 : 벌브 장노출 (서버에서 바로 처리)</li>
  * </ul>
  */
@@ -49,7 +49,7 @@ public class CameraBodyItem extends Item implements FabricItem {
 
 	@Override
 	public UseAction getUseAction(ItemStack stack) {
-		return UseAction.SPYGLASS;
+		return UseAction.NONE;   // 팔 자세는 playerAnimator 레이어(CameraPoseAnimation)가 담당
 	}
 
 	@Override

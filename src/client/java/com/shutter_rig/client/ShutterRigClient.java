@@ -35,6 +35,7 @@ import com.shutter_rig.ModSounds;
 import com.shutter_rig.RigState;
 import com.shutter_rig.ShutterCaptureHandler;
 import com.shutter_rig.ShutterRigMod;
+import com.shutter_rig.client.anim.CameraAnimations;
 
 /**
  * 클라이언트 진입점: 키 입력, 패킷 수신, 모델 로딩, 렌더러/HUD/파티클 등록.
@@ -73,6 +74,7 @@ public final class ShutterRigClient implements ClientModInitializer {
 		BuiltinItemRendererRegistry.INSTANCE.register(ModItems.CAMERA_BODY, new CameraBodyRenderer());
 		ParticleFactoryRegistry.getInstance().register(ShutterRigMod.FOCUS_BRACKET, FocusBracketParticle.Factory::new);
 
+		CameraAnimations.init();   // playerAnimator: 카메라 든 자세·조준·벌브·반동
 		HudRenderCallback.EVENT.register(ClientRigHud::render);
 		ClientTickEvents.END_CLIENT_TICK.register(ShutterRigClient::tick);
 		WorldRenderEvents.END.register(context -> PhotoCapture.onWorldRenderEnd());
@@ -114,6 +116,7 @@ public final class ShutterRigClient implements ClientModInitializer {
 	private static void tick(MinecraftClient client) {
 		ClientPlayerEntity player = client.player;
 		ClientRigState.ticks++;
+		CameraAnimations.tick(client);
 		if (player == null) {
 			return;
 		}

@@ -7,6 +7,7 @@ import net.minecraft.util.math.Vec3d;
 
 import com.shutter_rig.ModPackets;
 import com.shutter_rig.ShutterRigMod;
+import com.shutter_rig.client.anim.CameraAnimations;
 
 /** S2C capture_fx 연출: 초점 브라켓 파티클, 화이트 플래시 오버레이, 피격자 눈부심. */
 public final class CaptureEffects {
@@ -34,6 +35,9 @@ public final class CaptureEffects {
 			}
 		}
 
+		if (!mine) {
+			CameraAnimations.onShot(fx.shooterId);
+		}
 		if (mine) {
 			if (bulb) {
 				ClientRigState.flash(1.0f, 220);
