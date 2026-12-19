@@ -5,6 +5,14 @@
       {
         "name": "shutter_rig:shutter_click",
         "stream": false
+      },
+      {
+        "name": "shutter_rig:shutter_click_2",
+        "stream": false
+      },
+      {
+        "name": "shutter_rig:shutter_click_3",
+        "stream": false
       }
     ]
   },
@@ -49,6 +57,14 @@
     "sounds": [
       {
         "name": "shutter_rig:attachment_snap",
+        "stream": false
+      },
+      {
+        "name": "shutter_rig:attachment_snap_2",
+        "stream": false
+      },
+      {
+        "name": "shutter_rig:attachment_snap_3",
         "stream": false
       }
     ]
