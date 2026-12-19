@@ -102,6 +102,12 @@ public class AttachmentItem extends Item {
 		public float offsetX;
 		public float offsetY;
 		public float offsetZ;
+		/** 바디에 붙는 지점(소켓, 바디 모델 픽셀). 크기 조절의 중심. */
+		public float pivotX;
+		public float pivotY;
+		public float pivotZ;
+		/** 파츠 표시 크기 (pivot 기준). */
+		public float partScale = 1.0f;
 
 		public static Spec lens(float focalMin, float focalMax) {
 			Spec s = new Spec();
@@ -135,6 +141,13 @@ public class AttachmentItem extends Item {
 		public Spec magnify(float mult) { this.aimMagnification = mult; return this; }
 		public Spec afAssist() { this.afAssist = true; return this; }
 		public Spec offset(float x, float y, float z) { this.offsetX = x; this.offsetY = y; this.offsetZ = z; return this; }
+		public Spec pivot(float x, float y, float z) { this.pivotX = x; this.pivotY = y; this.pivotZ = z; return this; }
+		public Spec scale(float s) { this.partScale = s; return this; }
+
+		/** 파츠 모델 좌표 → 바디 모델 좌표 (오프셋 + pivot 기준 크기). */
+		public float placeX(float x) { return this.pivotX + this.partScale * (x + this.offsetX - this.pivotX); }
+		public float placeY(float y) { return this.pivotY + this.partScale * (y + this.offsetY - this.pivotY); }
+		public float placeZ(float z) { return this.pivotZ + this.partScale * (z + this.offsetZ - this.pivotZ); }
 
 		public boolean isZoom() {
 			return this.focalMax > this.focalMin + 0.01f;

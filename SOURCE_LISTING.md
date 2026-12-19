@@ -15,7 +15,7 @@ loader_version=0.15.11
 loom_version=1.5.4
 
 # Mod Properties
-mod_version=1.2.0
+mod_version=1.2.1
 maven_group=com.shutter_rig
 archives_base_name=shutter_rig
 
@@ -282,7 +282,8 @@ import net.minecraft.util.Rarity;
  * 아이템 등록 + 부착물 밸런스 표.
  *
  * <p>offset(...) 값 = 바디 소켓 좌표 - 파츠 모델 앵커 (모델 픽셀). tools/gen_assets.py 의 SOCKETS 와 각
- * build_* 함수의 앵커에서 계산됩니다.
+ * build_* 함수의 앵커에서 계산됩니다. pivot = 바디에 붙는 지점(소켓), scale = 그 지점을 기준으로 줄인 크기
+ * (실측 비율 그대로면 스피드라이트·그립·망원이 바디보다 너무 커 보여서 게임용으로 줄임).
  */
 public final class ModItems {
 	// --- 베이스 바디 ------------------------------------------------------------------------------
@@ -294,52 +295,62 @@ public final class ModItems {
 	public static final AttachmentItem LENS_SIGMA_18_50 = attachment("lens_sigma_18_50", AttachmentSlot.LENS, Rarity.RARE,
 			AttachmentItem.Spec.lens(18, 50).aperture(2.8f, 2.8f).range(16, 30).center(0.26f, 1.8f).damage(7.0f, 2.5f)
 					.knockback(0.45f).stun(30).cooldown(14).bulb(9.0f, 1.0f).vignette(0.18f).length(13.7f)
-					.offset(-0.8f, 0.9f, -18.52f));
+					.offset(-0.8f, 0.9f, -18.52f)
+					.pivot(7.2f, 8.9f, 5.48f).scale(0.9f));
 	/** 망원 줌 70-350mm F4.5-6.3. 장거리 저격, 좁은 화각, 높은 중앙 배율. */
 	public static final AttachmentItem LENS_TELEPHOTO = attachment("lens_telephoto", AttachmentSlot.LENS, Rarity.EPIC,
 			AttachmentItem.Spec.lens(70, 350).aperture(4.5f, 6.3f).range(36, 72).center(0.30f, 2.4f).damage(8.0f, 1.5f)
 					.knockback(0.30f).stun(40).cooldown(22).bulb(7.0f, 0.8f).vignette(0.12f).length(22.9f)
-					.offset(-0.8f, 0.9f, -18.52f));
+					.offset(-0.8f, 0.9f, -18.52f)
+					.pivot(7.2f, 8.9f, 5.48f).scale(0.8f));
 	/** 초광각 줌 10-18mm F4. 넓은 화각으로 다수 제압, 외곽 넉백 강화. */
 	public static final AttachmentItem LENS_WIDE = attachment("lens_wide", AttachmentSlot.LENS, Rarity.RARE,
 			AttachmentItem.Spec.lens(10, 18).aperture(4.0f, 4.0f).range(10, 16).center(0.20f, 1.5f).damage(6.0f, 3.0f)
 					.knockback(0.70f).stun(20).cooldown(12).bulb(12.0f, 1.1f).vignette(0.32f).length(11.1f)
-					.offset(-0.8f, 0.9f, -18.52f));
+					.offset(-0.8f, 0.9f, -18.52f)
+					.pivot(7.2f, 8.9f, 5.48f).scale(0.9f));
 	/** 매크로 30mm F3.5 (단렌즈, 줌 없음). 초근접 일격, 최장 경직. */
 	public static final AttachmentItem LENS_MACRO = attachment("lens_macro", AttachmentSlot.LENS, Rarity.RARE,
 			AttachmentItem.Spec.lens(30, 30).aperture(3.5f, 3.5f).range(6, 6).center(0.34f, 3.0f).damage(9.0f, 2.0f)
 					.knockback(0.35f).stun(60).cooldown(18).bulb(6.0f, 1.3f).vignette(0.22f).length(7.4f)
-					.offset(-0.8f, 0.9f, -18.52f));
+					.offset(-0.8f, 0.9f, -18.52f)
+					.pivot(7.2f, 8.9f, 5.48f).scale(0.95f));
 
 	// --- 플래시 (앵커 8,2,8 → 핫슈 7.2,12.75,8) ------------------------------------------------
 	/** 소형 스피드라이트 (TT350 급). 강한 눈부심. */
 	public static final AttachmentItem FLASH_SPEEDLITE = attachment("flash_speedlite", AttachmentSlot.FLASH, Rarity.RARE,
 			AttachmentItem.Spec.mod().flash(50, 1.5f).cooldownMult(1.1f).bulbMods(1.25f, 0.0f).regen(0.9f)
-					.offset(-0.8f, 10.75f, 0.0f));
+					.offset(-0.8f, 10.75f, 0.0f)
+					.pivot(7.2f, 12.75f, 8.0f).scale(0.55f));
 	/** 클립온 미니 플래시. 가볍고 빠른 리사이클. */
 	public static final AttachmentItem FLASH_MINI = attachment("flash_mini", AttachmentSlot.FLASH, Rarity.UNCOMMON,
 			AttachmentItem.Spec.mod().flash(25, 1.0f).bulbMods(1.1f, 0.0f)
-					.offset(-0.8f, 10.75f, 0.0f));
+					.offset(-0.8f, 10.75f, 0.0f)
+					.pivot(7.2f, 12.75f, 8.0f).scale(0.7f));
 
 	// --- 그립 (삼각대 소켓 7.2,4,8) ------------------------------------------------------------
 	/** 슈팅 그립 (미니 삼각대 겸용). 안정성: 쿨다운 감소 + 중앙 영역 확대. */
 	public static final AttachmentItem GRIP_SHOOTING = attachment("grip_shooting", AttachmentSlot.GRIP, Rarity.UNCOMMON,
 			AttachmentItem.Spec.mod().cooldownMult(0.8f).centerBonus(0.04f, 0.0f).knockbackBonus(0.1f)
-					.offset(-0.8f, -24.0f, 0.0f));
+					.offset(-0.8f, -24.0f, 0.0f)
+					.pivot(7.2f, 4.0f, 8.0f).scale(0.6f));
 	/** 알루미늄 케이지 + 아르카 플레이트. 묵직함: 넉백·중앙 배율·벌브 반경 증가. */
 	public static final AttachmentItem GRIP_CAGE = attachment("grip_cage", AttachmentSlot.GRIP, Rarity.UNCOMMON,
 			AttachmentItem.Spec.mod().knockbackBonus(0.35f).centerBonus(0.0f, 0.2f).bulbMods(1.0f, 1.5f).cooldownMult(0.95f)
-					.offset(0.0f, 0.0f, 0.0f));
+					.offset(0.0f, 0.0f, 0.0f)
+					.pivot(7.2f, 4.0f, 8.0f).scale(1.0f));
 
 	// --- 뷰파인더 (EVF 접안부 / LCD) ----------------------------------------------------------
 	/** 3x LCD 루페. 사거리·중앙 영역 증가, 조준 확대 ×1.2, AF 보조 상시 표시. */
 	public static final AttachmentItem FINDER_LOUPE = attachment("finder_loupe", AttachmentSlot.VIEWFINDER, Rarity.RARE,
 			AttachmentItem.Spec.mod().rangeBonus(8.0f).centerBonus(0.05f, 0.0f).magnify(1.2f).afAssist()
-					.offset(-2.2f, -0.55f, 2.74f));
+					.offset(-2.2f, -0.55f, 2.74f)
+					.pivot(5.8f, 7.45f, 10.74f).scale(0.8f));
 	/** 대형 아이컵. 가벼운 사거리 보정 + 노출 회복 증가. */
 	public static final AttachmentItem FINDER_EYECUP = attachment("finder_eyecup", AttachmentSlot.VIEWFINDER, Rarity.UNCOMMON,
 			AttachmentItem.Spec.mod().rangeBonus(3.0f).centerBonus(0.02f, 0.0f).regen(1.15f)
-					.offset(-5.75f, 3.56f, 3.27f));
+					.offset(-5.75f, 3.56f, 3.27f)
+					.pivot(2.25f, 11.56f, 11.27f).scale(0.85f));
 
 	public static final List<AttachmentItem> ATTACHMENTS = List.of(
 			LENS_SIGMA_18_50, LENS_TELEPHOTO, LENS_WIDE, LENS_MACRO,
@@ -1137,6 +1148,12 @@ public class AttachmentItem extends Item {
 		public float offsetX;
 		public float offsetY;
 		public float offsetZ;
+		/** 바디에 붙는 지점(소켓, 바디 모델 픽셀). 크기 조절의 중심. */
+		public float pivotX;
+		public float pivotY;
+		public float pivotZ;
+		/** 파츠 표시 크기 (pivot 기준). */
+		public float partScale = 1.0f;
 
 		public static Spec lens(float focalMin, float focalMax) {
 			Spec s = new Spec();
@@ -1170,6 +1187,13 @@ public class AttachmentItem extends Item {
 		public Spec magnify(float mult) { this.aimMagnification = mult; return this; }
 		public Spec afAssist() { this.afAssist = true; return this; }
 		public Spec offset(float x, float y, float z) { this.offsetX = x; this.offsetY = y; this.offsetZ = z; return this; }
+		public Spec pivot(float x, float y, float z) { this.pivotX = x; this.pivotY = y; this.pivotZ = z; return this; }
+		public Spec scale(float s) { this.partScale = s; return this; }
+
+		/** 파츠 모델 좌표 → 바디 모델 좌표 (오프셋 + pivot 기준 크기). */
+		public float placeX(float x) { return this.pivotX + this.partScale * (x + this.offsetX - this.pivotX); }
+		public float placeY(float y) { return this.pivotY + this.partScale * (y + this.offsetY - this.pivotY); }
+		public float placeZ(float z) { return this.pivotZ + this.partScale * (z + this.offsetZ - this.pivotZ); }
 
 		public boolean isZoom() {
 			return this.focalMax > this.focalMin + 0.01f;
@@ -2684,7 +2708,7 @@ public class RigAttachmentScreen extends Screen {
 		}
 		float[] b = CameraBodyRenderer.bounds(mc.getBakedModelManager().getModel(att.getPartModel()));
 		AttachmentItem.Spec s = att.getSpec();
-		return new float[] {(b[0] + b[3]) * 0.5f + s.offsetX, (b[1] + b[4]) * 0.5f + s.offsetY, (b[2] + b[5]) * 0.5f + s.offsetZ};
+		return new float[] {s.placeX((b[0] + b[3]) * 0.5f), s.placeY((b[1] + b[4]) * 0.5f), s.placeZ((b[2] + b[5]) * 0.5f)};
 	}
 
 	/** 렌더러와 같은 변환으로 모델 픽셀 좌표를 화면 좌표로. */
@@ -3251,7 +3275,10 @@ public class CameraBodyRenderer implements BuiltinItemRendererRegistry.DynamicIt
 			}
 			AttachmentItem.Spec s = att.getSpec();
 			matrices.push();
-			matrices.translate(s.offsetX / 16.0f, s.offsetY / 16.0f, s.offsetZ / 16.0f);
+			// pivot 기준으로 크기 조절: world = pivot + scale * (p + offset - pivot)
+			matrices.translate(s.pivotX / 16.0f, s.pivotY / 16.0f, s.pivotZ / 16.0f);
+			matrices.scale(s.partScale, s.partScale, s.partScale);
+			matrices.translate((s.offsetX - s.pivotX) / 16.0f, (s.offsetY - s.pivotY) / 16.0f, (s.offsetZ - s.pivotZ) / 16.0f);
 			drawModel(model(mc, att.getPartModel()), matrices, vc, light, overlay);
 			matrices.pop();
 		}
@@ -3312,12 +3339,12 @@ public class CameraBodyRenderer implements BuiltinItemRendererRegistry.DynamicIt
 			}
 			float[] p = bounds(model(mc, att.getPartModel()));
 			AttachmentItem.Spec s = att.getSpec();
-			b[0] = Math.min(b[0], p[0] + s.offsetX);
-			b[1] = Math.min(b[1], p[1] + s.offsetY);
-			b[2] = Math.min(b[2], p[2] + s.offsetZ);
-			b[3] = Math.max(b[3], p[3] + s.offsetX);
-			b[4] = Math.max(b[4], p[4] + s.offsetY);
-			b[5] = Math.max(b[5], p[5] + s.offsetZ);
+			b[0] = Math.min(b[0], s.placeX(p[0]));
+			b[1] = Math.min(b[1], s.placeY(p[1]));
+			b[2] = Math.min(b[2], s.placeZ(p[2]));
+			b[3] = Math.max(b[3], s.placeX(p[3]));
+			b[4] = Math.max(b[4], s.placeY(p[4]));
+			b[5] = Math.max(b[5], s.placeZ(p[5]));
 		}
 		float ext = Math.max(b[3] - b[0], Math.max(b[4] - b[1], b[5] - b[2]));
 		float scale = ext <= 0.0f ? 1.0f : Math.min(1.0f, REFERENCE_EXTENT / ext);
@@ -4321,14 +4348,14 @@ public abstract class MouseMixin {
         0
       ],
       "translation": [
-        -3.635,
-        3.032,
-        -1.266
+        -3.428,
+        2.264,
+        -1.329
       ],
       "scale": [
-        0.42,
-        0.42,
-        0.42
+        0.34,
+        0.34,
+        0.34
       ]
     },
     "firstperson_lefthand": {
@@ -4338,14 +4365,14 @@ public abstract class MouseMixin {
         0
       ],
       "translation": [
-        -3.635,
-        3.032,
-        -1.266
+        -3.428,
+        2.264,
+        -1.329
       ],
       "scale": [
-        0.42,
-        0.42,
-        0.42
+        0.34,
+        0.34,
+        0.34
       ]
     }
   }
@@ -8564,8 +8591,8 @@ def camera_display():
         # 애니메이션이 꺼졌을 때의 기본값 (tools/gen_poses.py --fallback 로 계산: 그립이 주먹에, 렌즈는 앞).
         # 평소엔 CameraPoseAnimation 이 rightItem 으로 카메라를 양손 자세에 맞춰 옮깁니다.
         "thirdperson_righthand": {"rotation": [82.0, 0.0, 0.0], "translation": [-2.688, -3.254, 1.431], "scale": [0.42] * 3},
-        "firstperson_righthand": disp([0, -6, 0], 0.42, c, (-3.6, 3.2, -1.6)),
-        "firstperson_lefthand": disp([0, -6, 0], 0.42, c, (-3.6, 3.2, -1.6)),
+        "firstperson_righthand": disp([0, -6, 0], 0.34, c, (-3.4, 2.4, -1.6)),
+        "firstperson_lefthand": disp([0, -6, 0], 0.34, c, (-3.4, 2.4, -1.6)),
     }
 
 
@@ -8605,12 +8632,15 @@ def render(models, rotation, size=512, scale=None, centre=(8, 8, 8), bg=(238, 23
     """models: list of (Model, offset(dx,dy,dz)).  Orthographic, like the GUI."""
     Rv = rot_xyz(rotation)
     tris = []
-    for m, off in models:
+    for item in models:
+        m, off = item[0], item[1]
+        piv, sc = (np.array(item[2]), item[3]) if len(item) > 2 else (np.zeros(3), 1.0)
         for el in m.elements:
             for name, pts, face in element_faces(el):
                 key = m.textures[face["texture"][1:]].split("/")[-1]
                 tex = TEXTURES[key]
-                p = (pts + np.array(off) - np.array(centre)) @ Rv.T
+                q = piv + sc * (pts + np.array(off) - piv)
+                p = (q - np.array(centre)) @ Rv.T
                 tris.append((p, face, tex))
     allp = np.concatenate([t[0] for t in tris])
     if scale is None:

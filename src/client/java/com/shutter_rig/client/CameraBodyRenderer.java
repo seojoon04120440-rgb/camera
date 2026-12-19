@@ -66,7 +66,10 @@ public class CameraBodyRenderer implements BuiltinItemRendererRegistry.DynamicIt
 			}
 			AttachmentItem.Spec s = att.getSpec();
 			matrices.push();
-			matrices.translate(s.offsetX / 16.0f, s.offsetY / 16.0f, s.offsetZ / 16.0f);
+			// pivot 기준으로 크기 조절: world = pivot + scale * (p + offset - pivot)
+			matrices.translate(s.pivotX / 16.0f, s.pivotY / 16.0f, s.pivotZ / 16.0f);
+			matrices.scale(s.partScale, s.partScale, s.partScale);
+			matrices.translate((s.offsetX - s.pivotX) / 16.0f, (s.offsetY - s.pivotY) / 16.0f, (s.offsetZ - s.pivotZ) / 16.0f);
 			drawModel(model(mc, att.getPartModel()), matrices, vc, light, overlay);
 			matrices.pop();
 		}
@@ -127,12 +130,12 @@ public class CameraBodyRenderer implements BuiltinItemRendererRegistry.DynamicIt
 			}
 			float[] p = bounds(model(mc, att.getPartModel()));
 			AttachmentItem.Spec s = att.getSpec();
-			b[0] = Math.min(b[0], p[0] + s.offsetX);
-			b[1] = Math.min(b[1], p[1] + s.offsetY);
-			b[2] = Math.min(b[2], p[2] + s.offsetZ);
-			b[3] = Math.max(b[3], p[3] + s.offsetX);
-			b[4] = Math.max(b[4], p[4] + s.offsetY);
-			b[5] = Math.max(b[5], p[5] + s.offsetZ);
+			b[0] = Math.min(b[0], s.placeX(p[0]));
+			b[1] = Math.min(b[1], s.placeY(p[1]));
+			b[2] = Math.min(b[2], s.placeZ(p[2]));
+			b[3] = Math.max(b[3], s.placeX(p[3]));
+			b[4] = Math.max(b[4], s.placeY(p[4]));
+			b[5] = Math.max(b[5], s.placeZ(p[5]));
 		}
 		float ext = Math.max(b[3] - b[0], Math.max(b[4] - b[1], b[5] - b[2]));
 		float scale = ext <= 0.0f ? 1.0f : Math.min(1.0f, REFERENCE_EXTENT / ext);

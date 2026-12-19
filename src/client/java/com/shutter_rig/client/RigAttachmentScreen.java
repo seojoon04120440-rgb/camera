@@ -237,7 +237,7 @@ public class RigAttachmentScreen extends Screen {
 		}
 		float[] b = CameraBodyRenderer.bounds(mc.getBakedModelManager().getModel(att.getPartModel()));
 		AttachmentItem.Spec s = att.getSpec();
-		return new float[] {(b[0] + b[3]) * 0.5f + s.offsetX, (b[1] + b[4]) * 0.5f + s.offsetY, (b[2] + b[5]) * 0.5f + s.offsetZ};
+		return new float[] {s.placeX((b[0] + b[3]) * 0.5f), s.placeY((b[1] + b[4]) * 0.5f), s.placeZ((b[2] + b[5]) * 0.5f)};
 	}
 
 	/** 렌더러와 같은 변환으로 모델 픽셀 좌표를 화면 좌표로. */
