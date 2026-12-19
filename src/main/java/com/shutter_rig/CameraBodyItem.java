@@ -89,12 +89,14 @@ public class CameraBodyItem extends Item implements FabricItem {
 	public void inventoryTick(ItemStack stack, World world, Entity entity, int slot, boolean selected) {
 		if (!world.isClient) {
 			RigState.ensureInitialized(stack);
+			RigState.ensureId(stack);
 		}
 	}
 
 	@Override
 	public void onCraft(ItemStack stack, World world, PlayerEntity player) {
 		RigState.ensureInitialized(stack);
+		RigState.ensureId(stack);
 	}
 
 	/** 셔터 카운트·부착물 교체로 NBT 가 바뀌어도 손에 든 모델이 다시 올라오는 애니메이션을 막습니다. */

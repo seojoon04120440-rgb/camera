@@ -47,7 +47,11 @@ public final class ClientRigState {
 	}
 
 	// --- 줌 / 조준 ----------------------------------------------------------------------------
-	private static final Map<Item, Float> FOCAL = new HashMap<>();
+	/** 카메라 id + 렌즈 → 초점거리. 처음 볼 때는 카메라 NBT 에 저장된 값으로 시작. */
+	private static final Map<String, Float> FOCAL = new HashMap<>();
+	/** 서버에 저장할 줌 값 (스크롤이 멈추고 0.5초 뒤 전송). */
+	public static float pendingFocal = Float.NaN;
+	public static int pendingFocalAt;
 	public static float aim;
 	public static float prevAim;
 	public static boolean aimingNow;
@@ -112,8 +116,20 @@ public final class ClientRigState {
 		if (stats.lens == null) {
 			return 50.0f;
 		}
-		Float f = FOCAL.get(stats.lens);
-		return stats.clampFocal(f == null ? stats.focalMin : f);
+		ItemStack cam = heldCamera(MinecraftClient.getInstance().player);
+		String key = focalKey(cam, stats);
+		Float f = FOCAL.get(key);
+		if (f == null) {
+			float saved = cam.isEmpty() ? Float.NaN : RigState.savedFocal(cam, stats.lens);
+			f = Float.isNaN(saved) ? stats.focalMin : saved;
+			FOCAL.put(key, f);
+		}
+		return stats.clampFocal(f);
+	}
+
+	private static String focalKey(ItemStack cam, RigState.Stats stats) {
+		java.util.UUID id = cam.isEmpty() ? null : RigState.cameraId(cam);
+		return (id == null ? "?" : id.toString()) + "|" + net.minecraft.registry.Registries.ITEM.getId(stats.lens);
 	}
 
 	public static float zoomFactor(RigState.Stats stats) {
@@ -136,7 +152,9 @@ public final class ClientRigState {
 		float f = focal(stats);
 		float next = stats.clampFocal((float) (f * Math.pow(1.07, amount)));
 		if (Math.abs(next - f) > 0.01f) {
-			FOCAL.put(stats.lens, next);
+			FOCAL.put(focalKey(cam, stats), next);
+			pendingFocal = next;
+			pendingFocalAt = ticks + 10;
 			if (ticks - lastZoomSoundTick >= 3) {
 				lastZoomSoundTick = ticks;
 				mc.getSoundManager().play(PositionedSoundInstance.master(ModSounds.LENS_ZOOM, 0.9f + (next - stats.focalMin)

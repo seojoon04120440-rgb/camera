@@ -258,6 +258,9 @@ public final class WorkbenchRecipes {
 			player.getInventory().offerOrDrop(r.resultStack());
 			made++;
 		}
+		// 작업대 화면에는 인벤토리 칸이 없어서, 열려 있는 동안 서버의 인벤토리 변화가 클라이언트에 안 감
+		// → 재료가 줄지 않은 것처럼 보이고 계속 만들어지는 것처럼 보였음. 플레이어 인벤토리를 직접 동기화.
+		player.playerScreenHandler.sendContentUpdates();
 		if (made > 0) {
 			player.getInventory().markDirty();
 			player.getWorld().playSound(null, player.getX(), player.getY(), player.getZ(), ModSounds.ATTACHMENT_SNAP,

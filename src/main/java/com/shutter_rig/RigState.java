@@ -2,10 +2,13 @@ package com.shutter_rig;
 
 import java.util.EnumMap;
 import java.util.Map;
+import java.util.UUID;
 
 import org.jetbrains.annotations.Nullable;
 
+import net.minecraft.item.Item;
 import net.minecraft.item.ItemStack;
+import net.minecraft.registry.Registries;
 import net.minecraft.nbt.NbtCompound;
 import net.minecraft.nbt.NbtElement;
 import net.minecraft.util.math.MathHelper;
@@ -47,6 +50,39 @@ public final class RigState {
 	// NBT
 
 	@Nullable
+	/** 카메라마다 줌 위치를 따로 기억하기 위한 고유 id (서버가 처음 인벤토리에 들어올 때 붙임). */
+	public static void ensureId(ItemStack camera) {
+		if (camera.isEmpty()) {
+			return;
+		}
+		NbtCompound r = rootOrCreate(camera);
+		if (!r.containsUuid("Id")) {
+			r.putUuid("Id", UUID.randomUUID());
+		}
+	}
+
+	@Nullable
+	public static UUID cameraId(ItemStack camera) {
+		NbtCompound r = root(camera);
+		return r != null && r.containsUuid("Id") ? r.getUuid("Id") : null;
+	}
+
+	/** 저장된 초점거리 (그 렌즈일 때만). 없으면 NaN. */
+	public static float savedFocal(ItemStack camera, Item lens) {
+		NbtCompound r = root(camera);
+		if (r == null || lens == null || !r.contains("Focal", NbtElement.FLOAT_TYPE)
+				|| !Registries.ITEM.getId(lens).toString().equals(r.getString("FocalLens"))) {
+			return Float.NaN;
+		}
+		return r.getFloat("Focal");
+	}
+
+	public static void saveFocal(ItemStack camera, Item lens, float focal) {
+		NbtCompound r = rootOrCreate(camera);
+		r.putFloat("Focal", focal);
+		r.putString("FocalLens", Registries.ITEM.getId(lens).toString());
+	}
+
 	public static NbtCompound root(ItemStack camera) {
 		return camera.getSubNbt(ROOT);
 	}

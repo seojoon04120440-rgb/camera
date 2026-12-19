@@ -175,6 +175,14 @@ public final class ShutterRigClient implements ClientModInitializer {
 		}
 		ItemStack cam = ClientRigState.heldCamera(player);
 		boolean holding = !cam.isEmpty();
+		if (!Float.isNaN(ClientRigState.pendingFocal) && ClientRigState.ticks >= ClientRigState.pendingFocalAt) {
+			if (holding) {
+				PacketByteBuf fb = PacketByteBufs.create();
+				fb.writeFloat(ClientRigState.pendingFocal);
+				ClientPlayNetworking.send(ModPackets.SET_FOCAL, fb);
+			}
+			ClientRigState.pendingFocal = Float.NaN;
+		}
 		boolean free = client.currentScreen == null;
 
 		while (keyCapture.wasPressed()) {

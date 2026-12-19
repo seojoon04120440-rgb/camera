@@ -6,6 +6,7 @@ import java.util.List;
 import net.fabricmc.fabric.api.networking.v1.PacketByteBufs;
 import net.fabricmc.fabric.api.networking.v1.PlayerLookup;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
+import net.minecraft.item.ItemStack;
 import net.minecraft.network.PacketByteBuf;
 import net.minecraft.server.network.ServerPlayerEntity;
 import net.minecraft.server.world.ServerWorld;
@@ -35,6 +36,8 @@ public final class ModPackets {
 	public static final Identifier EQUIP_ATTACHMENT = ShutterRigMod.id("equip_attachment");
 	public static final Identifier TOGGLE_MODE = ShutterRigMod.id("toggle_mode");
 	public static final Identifier WORKBENCH_CRAFT = ShutterRigMod.id("workbench_craft");
+	/** C2S: 손에 든 카메라의 줌 위치 저장 (카메라마다 따로). */
+	public static final Identifier SET_FOCAL = ShutterRigMod.id("set_focal");
 	public static final Identifier SYNC_STATE = ShutterRigMod.id("sync_state");
 	public static final Identifier CAPTURE_FX = ShutterRigMod.id("capture_fx");
 
@@ -61,6 +64,16 @@ public final class ModPackets {
 		});
 		ServerPlayNetworking.registerGlobalReceiver(TOGGLE_MODE, (server, player, handler, buf, sender) ->
 				server.execute(() -> ShutterCaptureHandler.toggleMode(player)));
+		ServerPlayNetworking.registerGlobalReceiver(SET_FOCAL, (server, player, handler, buf, sender) -> {
+			float focal = buf.readFloat();
+			server.execute(() -> {
+				ItemStack camera = ShutterCaptureHandler.heldCamera(player);
+				RigState.Stats stats = RigState.stats(camera);
+				if (!camera.isEmpty() && stats.lens != null && Float.isFinite(focal)) {
+					RigState.saveFocal(camera, stats.lens, stats.clampFocal(focal));
+				}
+			});
+		});
 		ServerPlayNetworking.registerGlobalReceiver(WORKBENCH_CRAFT, (server, player, handler, buf, sender) -> {
 			String id = buf.readString(64);
 			int times = buf.readByte();
