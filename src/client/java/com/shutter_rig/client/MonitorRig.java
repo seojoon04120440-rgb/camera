@@ -136,12 +136,12 @@ final class MonitorRig {
 	static void drawCable(MinecraftClient mc, MatrixStack matrices, VertexConsumer vc, PartPlacement mon, int light, int overlay,
 			BodySpec body, AttachmentItem.Spec spec) {
 		float[] PLUG_TIP = Geo.of(spec).plugTip();
-		if (mon.placeX(PLUG_TIP[0]) < VIA[0][0] - 0.3f && VIA.length > 2) {
-			VIA = java.util.Arrays.copyOfRange(VIA, 1, VIA.length);   // 큰 모니터: 플러그가 이미 바깥이라 첫 경유점 생략
-		}
 		float[][] VIA = body.cableVia;
 		if (VIA == null || VIA.length == 0) {
 			return;
+		}
+		if (mon.placeX(PLUG_TIP[0]) < VIA[0][0] - 0.3f && VIA.length > 2) {
+			VIA = java.util.Arrays.copyOfRange(VIA, 1, VIA.length);   // 큰 모니터: 플러그가 이미 바깥이라 첫 경유점 생략
 		}
 		Sprite sprite = mc.getSpriteAtlas(PlayerScreenHandler.BLOCK_ATLAS_TEXTURE).apply(ShutterRigMod.id("item/rig/cable"));
 		MatrixStack.Entry e = matrices.peek();
