@@ -1,0 +1,1151 @@
+#!/usr/bin/env python3
+"""
+ShutterRig asset generator.
+
+  python3 tools/gen_assets.py            # textures + models + particle + lang-free json
+  python3 tools/gen_assets.py --preview  # also renders preview PNGs into build/preview/
+
+All geometry is authored in millimetres and converted with MM (1 model unit = 7.5 mm),
+using the measured sizes of the reference gear:
+  - body   : a6400-class APS-C mirrorless, 120 x 66.9 x 59.7 mm, rangefinder layout
+  - lens   : 18-50 F2.8 DC DN class standard zoom, dia ~65 x 74.5 mm + petal hood
+  - flash  : TT350-class mini speedlite, 62 x 140 x 38 mm (W x H x D)
+  - grip   : shooting-grip / mini tripod class, 49.5 x 173 x 42 mm
+  - finder : oversize semi-oval eyecup, 3" LCD loupe
+Cylinders are built from 8 overlapping strips (16-gon), hoods/eyecups from 16 thin panels so
+they stay hollow. No brand marks are painted anywhere.
+"""
+import json, math, os, sys
+import numpy as np
+from PIL import Image, ImageDraw
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+ASSETS = os.path.join(ROOT, "src/main/resources/assets/shutter_rig")
+TEX_DIR = os.path.join(ASSETS, "textures/item/rig")
+MODEL_DIR = os.path.join(ASSETS, "models/item")
+NS = "shutter_rig"
+MM = 1.0 / 7.5
+T16 = math.tan(math.radians(11.25))
+T8 = math.tan(math.radians(22.5))
+
+TEXTURES = {}   # name -> PIL image
+
+
+def rnd(seed):
+    return np.random.default_rng(seed)
+
+
+# ----------------------------------------------------------------------------------------------
+# tiny 3x5 pixel font for printed markings
+FONT = {
+    "0": ["111", "101", "101", "101", "111"], "1": ["010", "110", "010", "010", "111"],
+    "2": ["111", "001", "111", "100", "111"], "3": ["111", "001", "011", "001", "111"],
+    "4": ["101", "101", "111", "001", "001"], "5": ["111", "100", "111", "001", "111"],
+    "6": ["111", "100", "111", "101", "111"], "7": ["111", "001", "010", "010", "010"],
+    "8": ["111", "101", "111", "101", "111"], "9": ["111", "101", "111", "001", "111"],
+    "M": ["101", "111", "111", "101", "101"], "F": ["111", "100", "110", "100", "100"],
+    "A": ["010", "101", "111", "101", "101"], "O": ["111", "101", "101", "101", "111"],
+    "N": ["101", "111", "111", "111", "101"], "T": ["111", "010", "010", "010", "010"],
+    "W": ["101", "101", "111", "111", "101"], "X": ["101", "101", "010", "101", "101"],
+    "C": ["111", "100", "100", "100", "111"], "-": ["000", "000", "111", "000", "000"],
+    ".": ["000", "000", "000", "000", "010"], ":": ["000", "010", "000", "010", "000"],
+    " ": ["000", "000", "000", "000", "000"],
+}
+
+
+def draw_text(arr, x, y, text, color):
+    cx = x
+    for ch in text:
+        g = FONT.get(ch, FONT[" "])
+        for j, row in enumerate(g):
+            for i, c in enumerate(row):
+                if c == "1" and 0 <= y + j < arr.shape[0] and 0 <= cx + i < arr.shape[1]:
+                    arr[y + j, cx + i] = color
+        cx += 4
+
+
+def text_width(text):
+    return len(text) * 4 - 1
+
+
+# ----------------------------------------------------------------------------------------------
+# texture helpers (RGBA uint8 arrays)
+def solid(w, h, rgb, noise=0, seed=0, alpha=255):
+    a = np.zeros((h, w, 4), np.float32)
+    a[..., :3] = rgb
+    if noise:
+        n = rnd(seed).normal(0, noise, (h, w, 1))
+        a[..., :3] += n
+    a[..., 3] = alpha
+    return a
+
+
+def finish(a):
+    return np.clip(a, 0, 255).astype(np.uint8)
+
+
+def save_tex(name, a):
+    img = Image.fromarray(finish(a), "RGBA")
+    TEXTURES[name] = img
+    os.makedirs(TEX_DIR, exist_ok=True)
+    img.save(os.path.join(TEX_DIR, name + ".png"))
+
+
+def radial_tex(name, size, fn, ss=4):
+    """fn(r, theta) -> (r,g,b,a) arrays; r normalised so 1.0 = edge of the disc (inscribed)."""
+    n = size * ss
+    yy, xx = np.mgrid[0:n, 0:n].astype(np.float32)
+    cx = (n - 1) / 2.0
+    dx, dy = (xx - cx) / (n / 2.0), (yy - cx) / (n / 2.0)
+    r = np.sqrt(dx * dx + dy * dy)
+    th = np.arctan2(dy, dx)
+    rgba = fn(r, th)
+    img = np.stack(rgba, -1).astype(np.float32)
+    img = img.reshape(size, ss, size, ss, 4).mean(axis=(1, 3))
+    save_tex(name, img)
+
+
+def band(r, a, b):
+    return ((r >= a) & (r < b)).astype(np.float32)
+
+
+def mix(*pairs, base=(0, 0, 0)):
+    """pairs: (mask, (r,g,b)) painted in order."""
+    out = [np.full_like(pairs[0][0], base[i]) for i in range(3)]
+    for m, col in pairs:
+        for i in range(3):
+            c = col[i] if np.isscalar(col[i]) else col[i]
+            out[i] = out[i] * (1 - m) + m * c
+    return out
+
+
+def make_textures():
+    # --- body shell & trim --------------------------------------------------------------------
+    a = solid(32, 32, (40, 41, 45), noise=3.0, seed=1)
+    a[..., :3] += rnd(2).normal(0, 1.5, (32, 32, 1)) * (rnd(3).random((32, 32, 1)) > 0.85)
+    save_tex("body_matte", a)
+
+    # pebbled grip leather: voronoi edges
+    pts = rnd(4).random((40, 2)) * 32
+    yy, xx = np.mgrid[0:32, 0:32]
+    d = np.full((32, 32), 1e9); d2 = np.full((32, 32), 1e9)
+    for ox in (-32, 0, 32):
+        for oy in (-32, 0, 32):
+            for p in pts:
+                dd = (xx - p[0] - ox) ** 2 + (yy - p[1] - oy) ** 2
+                m = dd < d
+                d2 = np.where(m, d, np.minimum(d2, dd)); d = np.where(m, dd, d)
+    edge = np.clip((np.sqrt(d2) - np.sqrt(d)) / 2.2, 0, 1)
+    a = solid(32, 32, (24, 24, 26))
+    a[..., :3] += (edge[..., None] * 13.0) - 4 + rnd(5).normal(0, 1.2, (32, 32, 1))
+    save_tex("leather", a)
+
+    save_tex("rubber", solid(32, 32, (24, 23, 23), noise=1.6, seed=6))
+
+    a = solid(32, 32, (176, 180, 186))
+    a[..., :3] += rnd(7).normal(0, 9, (32, 1, 1)) + rnd(8).normal(0, 3, (32, 32, 1))
+    save_tex("metal_silver", a)
+    a = solid(32, 32, (58, 61, 66), noise=3, seed=9)
+    a[..., :3] += rnd(10).normal(0, 4, (32, 1, 1))
+    save_tex("metal_dark", a)
+    a = solid(32, 32, (40, 41, 45), noise=2, seed=11)
+    a[0, :, :3] += 18; a[:, 0, :3] += 10; a[-1, :, :3] -= 8
+    save_tex("button", a)
+
+    # knurl: vertical ridges (u = circumferential, ridges run along v)
+    a = solid(16, 16, (22, 23, 25))
+    for x in range(16):
+        a[:, x, :3] += [16, 7, -3, 7][x % 4]
+    save_tex("knurl", a)
+
+    # sensor: iridescent dichroic stack
+    yy, xx = np.mgrid[0:32, 0:48].astype(np.float32)
+    t = (xx / 47 + yy / 31) / 2
+    a = np.zeros((32, 48, 4), np.float32)
+    a[..., 0] = 70 + 60 * np.sin(t * 5.0 + 0.5) ** 2
+    a[..., 1] = 40 + 90 * np.sin(t * 4.0 + 2.1) ** 2
+    a[..., 2] = 110 + 90 * np.sin(t * 3.0 + 1.0) ** 2
+    a[..., :3] *= 0.85
+    a[(xx.astype(int) % 2 == 0) & (yy.astype(int) % 2 == 0), :3] *= 0.92
+    a[..., 3] = 255
+    a[:1, :, :3] = 18; a[-1:, :, :3] = 18; a[:, :1, :3] = 18; a[:, -1:, :3] = 18
+    save_tex("sensor", a)
+
+    # LCD: dark gloss with a diagonal reflection + faint guide lines
+    yy, xx = np.mgrid[0:40, 0:64].astype(np.float32)
+    a = solid(64, 40, (13, 15, 17))
+    refl = np.clip(1.0 - np.abs((xx * 0.55 + yy) - 26) / 14.0, 0, 1) ** 2
+    a[..., :3] += refl[..., None] * np.array([22, 25, 30])
+    a[..., :3] += (1 - yy[..., None] / 40.0) * 6
+    a[0, :, :3] = 34; a[-1, :, :3] = 34; a[:, 0, :3] = 34; a[:, -1, :3] = 34
+    save_tex("lcd", a)
+
+    yy, xx = np.mgrid[0:16, 0:16].astype(np.float32)
+    a = solid(16, 16, (9, 11, 16))
+    a[..., :3] += np.clip(1 - np.hypot(xx - 5, yy - 4) / 5, 0, 1)[..., None] * np.array([30, 48, 70])
+    save_tex("evf_glass", a)
+
+    a = solid(16, 16, (30, 31, 34), noise=1.5, seed=12)
+    for y in range(2, 15, 3):
+        for x in range(2, 15, 3):
+            a[y, x, :3] = 8
+    save_tex("grille", a)
+
+    a = solid(32, 16, (20, 21, 23), noise=1.5, seed=13)
+    for x in range(4, 29, 3):
+        a[5:11, x, :3] = (196, 158, 74)
+    save_tex("shoe_contacts", a)
+
+    a = solid(32, 32, (25, 24, 24), noise=1.4, seed=14)
+    a[3, 3:29, :3] -= 10; a[28, 3:29, :3] -= 10; a[3:29, 3, :3] -= 10; a[3:29, 28, :3] -= 10
+    save_tex("port_door", a)
+
+    a = solid(64, 32, (30, 31, 34), noise=2.5, seed=15)
+    yy, xx = np.mgrid[0:32, 0:64].astype(np.float32)
+    ring = np.abs(np.hypot(xx - 29, yy - 16) - 3.2) < 0.9
+    a[ring, :3] = (120, 124, 130)
+    a[np.hypot(xx - 29, yy - 16) < 2.2, :3] = (14, 14, 15)
+    a[4, 44:62, :3] -= 12; a[27, 44:62, :3] -= 12; a[4:28, 44, :3] -= 12; a[4:28, 61, :3] -= 12
+    save_tex("body_bottom", a)
+
+    yy, xx = np.mgrid[0:16, 0:16].astype(np.float32)
+    a = solid(16, 16, (120, 70, 20))
+    a[..., :3] += np.clip(1 - np.hypot(xx - 6, yy - 6) / 8, 0, 1)[..., None] * np.array([110, 90, 40])
+    save_tex("af_lamp", a)
+
+    # --- radial caps (16-fold symmetric so the 8 rotated strips line up) --------------------
+    def mount_face(r, th):
+        c = mix((band(r, 0.0, 0.74), (11, 11, 13)),
+                (band(r, 0.74, 0.79), (34, 35, 38)),
+                (band(r, 0.79, 0.97), (186, 190, 196)),
+                (band(r, 0.97, 9), (60, 62, 66)), base=(0, 0, 0))
+        chrome = band(r, 0.79, 0.97) * (20 * np.sin((r - 0.79) / 0.18 * math.pi * 2))
+        c = [c[0] + chrome, c[1] + chrome, c[2] + chrome]
+        deep = band(r, 0, 0.74) * (r / 0.74) * 10
+        c = [c[i] + deep for i in range(3)]
+        return c + [np.full_like(r, 255)]
+    radial_tex("mount_face", 64, mount_face)
+
+    def dial_cap(r, th):
+        lathe = np.sin(r * 90) * 5
+        c = mix((band(r, 0, 0.92), (44, 45, 49)), (band(r, 0.92, 9), (64, 66, 70)))
+        return [c[0] + lathe, c[1] + lathe, c[2] + lathe, np.full_like(r, 255)]
+    radial_tex("dial_cap", 32, dial_cap)
+
+    def wheel_face(r, th):
+        ridges = (np.sin(th * 48) > 0).astype(np.float32)
+        c = mix((band(r, 0, 0.55), (128, 131, 136)), (band(r, 0.55, 0.62), (14, 14, 16)),
+                (band(r, 0.62, 9), (30, 31, 34)))
+        k = band(r, 0.62, 9) * ridges * 16 + band(r, 0, 0.55) * np.sin(r * 70) * 6
+        return [c[0] + k, c[1] + k, c[2] + k, np.full_like(r, 255)]
+    radial_tex("wheel_face", 32, wheel_face)
+
+    def movie_btn(r, th):
+        c = mix((band(r, 0, 0.5), (36, 37, 40)), (band(r, 0.5, 0.82), (196, 36, 38)),
+                (band(r, 0.82, 9), (36, 37, 40)))
+        return c + [np.full_like(r, 255)]
+    radial_tex("movie_btn", 16, movie_btn)
+
+    def glass(r, core, rings, rim_r):
+        g = np.clip(1 - r / rim_r, 0, 1)
+        out = [np.full_like(r, core[i]) + g * 8 for i in range(3)]
+        for rr, w, col in rings:
+            m = np.exp(-((r - rr) / w) ** 2)
+            for i in range(3):
+                out[i] = out[i] + m * col[i]
+        return out
+
+    def lens_front_factory(glass_r, ring_cols, rim=(18, 18, 19), extra=None):
+        def fn(r, th):
+            gl = glass(r, (9, 12, 20), ring_cols, glass_r)
+            ridges = (np.sin(th * 96) > 0).astype(np.float32)
+            outer = [np.full_like(r, rim[i]) for i in range(3)]
+            knurl = band(r, 0.90, 0.97) * ridges * 10
+            outer = [outer[i] + knurl for i in range(3)]
+            thread = band(r, glass_r, glass_r + 0.06)
+            m_g = band(r, 0, glass_r)
+            out = [outer[i] * (1 - m_g) + gl[i] * m_g for i in range(3)]
+            out = [out[i] * (1 - thread) + thread * (26 + 10 * np.sin(r * 400)) for i in range(3)]
+            edge = band(r, 0.97, 9)
+            out = [out[i] * (1 - edge) + edge * 42 for i in range(3)]
+            if extra:
+                out = extra(r, th, out)
+            return out + [np.full_like(r, 255)]
+        return fn
+
+    radial_tex("lens_front", 64, lens_front_factory(0.72, [(0.58, 0.05, (30, 70, 55)), (0.36, 0.06, (70, 30, 80)),
+                                                         (0.12, 0.05, (60, 70, 90))]))
+    radial_tex("wide_front", 64, lens_front_factory(0.84, [(0.72, 0.05, (40, 80, 60)), (0.48, 0.07, (80, 40, 90)),
+                                                         (0.22, 0.06, (40, 60, 95))]))
+    radial_tex("tele_front", 64, lens_front_factory(0.86, [(0.70, 0.04, (30, 55, 80)), (0.45, 0.05, (55, 85, 60)),
+                                                         (0.18, 0.05, (90, 50, 80))]))
+
+    def macro_extra(r, th, out):
+        # deep recessed front: matte black well with a small glass core
+        well = band(r, 0.38, 0.90)
+        depth = 6 + (r - 0.38) * 18
+        return [out[i] * (1 - well) + well * depth for i in range(3)]
+    radial_tex("macro_front", 64, lens_front_factory(0.38, [(0.26, 0.04, (40, 80, 70)), (0.12, 0.04, (80, 40, 70))],
+                                                     rim=(150, 154, 160), extra=macro_extra))
+
+    def lens_rear(r, th):
+        c = mix((band(r, 0, 0.62), (10, 22, 18)), (band(r, 0.62, 0.8), (16, 16, 17)),
+                (band(r, 0.8, 9), (188, 192, 198)))
+        sh = band(r, 0, 0.62) * (np.exp(-((r - 0.35) / 0.06) ** 2) * 40)
+        return [c[0] + sh * 0.6, c[1] + sh, c[2] + sh * 0.8, np.full_like(r, 255)]
+    radial_tex("lens_rear", 32, lens_rear)
+
+    def loupe_glass(r, th):
+        c = glass(r, (8, 12, 18), [(0.5, 0.08, (30, 60, 90)), (0.2, 0.06, (40, 80, 60))], 1.0)
+        return c + [np.full_like(r, 255)]
+    radial_tex("loupe_glass", 32, loupe_glass)
+
+    def rubber_pad(r, th):
+        rings = (np.sin(r * 60) > 0.3).astype(np.float32) * 6
+        c = mix((band(r, 0, 0.22), (150, 154, 160)), (band(r, 0.22, 9), (26, 25, 25)))
+        return [c[0] + rings * band(r, 0.22, 9), c[1] + rings * band(r, 0.22, 9),
+                c[2] + rings * band(r, 0.22, 9), np.full_like(r, 255)]
+    radial_tex("rubber_pad", 32, rubber_pad)
+
+    # --- lens barrels ------------------------------------------------------------------------
+    save_tex("lens_barrel", solid(32, 32, (28, 28, 30), noise=1.4, seed=20))
+    a = solid(32, 32, (17, 17, 18))
+    for x in range(32):  # coarse ribs, vertical (run along the lens axis)
+        a[:, x, :3] += [20, 14, 2, -4][x % 4]
+    a[..., :3] += rnd(21).normal(0, 1, (32, 32, 1))
+    save_tex("lens_rib_coarse", a)
+    a = solid(32, 32, (17, 17, 18))
+    for x in range(32):
+        a[:, x, :3] += [14, -3][x % 2]
+    save_tex("lens_rib_fine", a)
+    a = solid(32, 32, (150, 154, 161))
+    a[..., :3] += rnd(22).normal(0, 6, (1, 32, 1)) + rnd(23).normal(0, 2, (32, 32, 1))
+    save_tex("macro_silver", a)
+    save_tex("hood_outer", solid(32, 32, (30, 30, 32), noise=1.2, seed=24))
+    save_tex("hood_inner", solid(32, 32, (9, 9, 10), noise=2.2, seed=25))
+    save_tex("badge_silver", solid(8, 8, (200, 204, 210), noise=6, seed=26))
+    save_tex("index_white", solid(8, 8, (236, 236, 232)))
+    save_tex("accent_orange", solid(8, 8, (232, 120, 32)))
+
+    def scale_tex(name, labels, rgb=(19, 19, 20)):
+        a = solid(16 * len(labels), 8, rgb, noise=1.2, seed=27)
+        for i, lab in enumerate(labels):
+            x0 = i * 16 + (16 - text_width(lab)) // 2
+            draw_text(a, x0, 1, lab, (225, 225, 220, 255))
+            a[7, i * 16 + 7: i * 16 + 9, :3] = 225
+        save_tex(name, a)
+    scale_tex("scale_std", ["18", "24", "35", "50"])
+    scale_tex("scale_tele", ["70", "135", "200", "350"])
+    scale_tex("scale_wide", ["10", "12", "14", "18"])
+
+    a = solid(32, 32, (20, 20, 21), noise=1.2, seed=28)
+    for k, y0 in enumerate((5, 18)):
+        a[y0:y0 + 9, 9:23, :3] = 10
+        a[y0 + 1:y0 + 8, (10 if k == 0 else 16):(16 if k == 0 else 22), :3] = (110, 112, 118)
+    draw_text(a, 2, 1, "AF", (210, 210, 205, 255))
+    draw_text(a, 2, 14, "ON", (210, 210, 205, 255))
+    save_tex("tele_switch", a)
+
+    # --- flash ---------------------------------------------------------------------------------
+    save_tex("flash_body", solid(32, 32, (27, 27, 29), noise=1.6, seed=30))
+    a = solid(32, 20, (228, 228, 222))
+    for y in range(20):
+        a[y, :, :3] -= (y % 3 == 0) * 16
+    a[:, :2, :3] -= 18; a[:, -2:, :3] -= 18
+    save_tex("flash_fresnel", a)
+    a = solid(16, 16, (110, 16, 18))
+    a[..., :3] += np.clip(1 - np.hypot(*(np.mgrid[0:16, 0:16] - 6)) / 9, 0, 1)[..., None] * np.array([80, 20, 20])
+    save_tex("flash_sensor", a)
+    a = solid(64, 64, (26, 26, 28), noise=1.2, seed=31)
+    a[4:22, 6:58, :3] = (12, 12, 13)
+    a[6:20, 8:56, :3] = (176, 120, 38)               # amber back-lit LCD
+    draw_text(a, 10, 8, "M 1-16", (60, 36, 8, 255))
+    draw_text(a, 10, 14, "24MM", (60, 36, 8, 255))
+    for i, x in enumerate((8, 22, 36, 50)):
+        a[27:33, x:x + 8, :3] = (48, 49, 53)
+    yy, xx = np.mgrid[0:64, 0:64]
+    dial = np.hypot(xx - 32, yy - 46)
+    a[dial < 10, :3] = (40, 41, 45)
+    a[(dial < 10) & (np.sin(np.arctan2(yy - 46, xx - 32) * 24) > 0), :3] += 10
+    a[dial < 4.5, :3] = (62, 64, 68)
+    a[42:50, 6:14, :3] = (168, 30, 30)              # test / power
+    save_tex("flash_panel", a)
+    a = solid(32, 32, (26, 26, 28), noise=1.2, seed=32)
+    a[5:12, 6:26, :3] = (170, 116, 36)
+    for x in (6, 14, 22):
+        a[18:23, x:x + 5, :3] = (50, 51, 55)
+    save_tex("flash_mini_panel", a)
+    a = solid(32, 32, (70, 73, 78), noise=2, seed=33)
+    for x in range(6, 27, 4):
+        a[10:22, x, :3] = (190, 150, 70)
+    save_tex("flash_foot", a)
+
+    # --- grip / cage / finder ------------------------------------------------------------------
+    a = solid(32, 32, (25, 25, 27), noise=1.4, seed=40)
+    a[:, 10, :3] -= 9; a[:, 21, :3] -= 9                # tripod leg seams
+    save_tex("grip_body", a)
+    a = solid(32, 32, (25, 25, 27), noise=1.2, seed=41)
+    a[3:9, 6:26, :3] = (46, 47, 51); draw_text(a, 8, 4, "T  W", (200, 200, 196, 255))
+    yy, xx = np.mgrid[0:32, 0:32]
+    a[np.hypot(xx - 10, yy - 17) < 3.4, :3] = (50, 51, 55)
+    a[np.hypot(xx - 22, yy - 17) < 3.4, :3] = (178, 34, 36)
+    a[np.hypot(xx - 16, yy - 26) < 2.4, :3] = (50, 51, 55)
+    save_tex("grip_panel", a)
+    a = solid(32, 32, (34, 35, 39), noise=2, seed=42)
+    for y in range(4, 32, 8):
+        for x in range(4, 32, 8):
+            d = np.hypot(xx - x, yy - y)
+            a[d < 2.0, :3] = 10
+            a[(d >= 2.0) & (d < 2.6), :3] += 18
+    save_tex("cage", a)
+    a = solid(32, 32, (34, 35, 39), noise=2, seed=43)
+    a[10:13, :, :3] = 14; a[20:23, :, :3] = 14; a[9, :, :3] += 22; a[19, :, :3] += 22
+    save_tex("cage_rail", a)
+    save_tex("loupe_body", solid(32, 32, (28, 28, 30), noise=1.5, seed=44))
+
+
+# ----------------------------------------------------------------------------------------------
+# model building
+FACE_DIRS = ("north", "south", "east", "west", "up", "down")
+
+
+class Model:
+    def __init__(self, name):
+        self.name = name
+        self.elements = []
+        self.textures = {}
+
+    def t(self, key):
+        self.textures[key] = f"{NS}:item/rig/{key}"
+        return "#" + key
+
+    def box(self, frm, to, mat, faces=None, skip=(), uv_scale=1.0, rot=None, over=None, name=None):
+        """mat: texture key for all faces; over: {face: key | (key, uv) | (key, uv, rotation)}"""
+        frm = [round(v, 4) for v in frm]; to = [round(v, 4) for v in to]
+        el = {"from": frm, "to": to, "faces": {}}
+        if name:
+            el["name"] = name
+        if rot:
+            el["rotation"] = rot
+        dims = {"north": (to[0] - frm[0], to[1] - frm[1]), "south": (to[0] - frm[0], to[1] - frm[1]),
+                "east": (to[2] - frm[2], to[1] - frm[1]), "west": (to[2] - frm[2], to[1] - frm[1]),
+                "up": (to[0] - frm[0], to[2] - frm[2]), "down": (to[0] - frm[0], to[2] - frm[2])}
+        use = faces if faces else FACE_DIRS
+        for f in use:
+            if f in skip:
+                continue
+            key, uv, frot = mat, None, 0
+            if over and f in over:
+                o = over[f]
+                if o is None:
+                    continue
+                if isinstance(o, str):
+                    key = o
+                else:
+                    key = o[0]; uv = o[1] if len(o) > 1 else None; frot = o[2] if len(o) > 2 else 0
+            if uv is None:
+                w, h = dims[f]
+                uv = [0, 0, round(min(16, max(0.01, w * uv_scale)), 3), round(min(16, max(0.01, h * uv_scale)), 3)]
+            face = {"uv": uv, "texture": self.t(key)}
+            if frot:
+                face["rotation"] = frot
+            el["faces"][f] = face
+        self.elements.append(el)
+        return el
+
+    def rbox(self, frm, to, b, mat, axis="z", over=None, skip=()):
+        """box with chamfered edges parallel to `axis` (union of two slabs)."""
+        x0, y0, z0 = frm; x1, y1, z1 = to
+        if axis == "z":
+            self.box([x0 + b, y0, z0], [x1 - b, y1, z1], mat, over=over, skip=skip)
+            self.box([x0, y0 + b, z0 + 0.002], [x1, y1 - b, z1 - 0.002], mat, over=over,
+                     skip=tuple(skip) + ("up", "down"))
+        elif axis == "y":
+            self.box([x0 + b, y0, z0], [x1 - b, y1, z1], mat, over=over, skip=skip)
+            self.box([x0, y0 + 0.002, z0 + b], [x1, y1 - 0.002, z1 - b], mat, over=over,
+                     skip=tuple(skip) + ("north", "south"))
+        else:
+            self.box([x0, y0 + b, z0], [x1, y1 - b, z1], mat, over=over, skip=skip)
+            self.box([x0 + 0.002, y0, z0 + b], [x1 - 0.002, y1, z1 - b], mat, over=over,
+                     skip=tuple(skip) + ("east", "west"))
+
+    # 16-gon solid cylinder along an axis, built from 8 strips
+    def cyl(self, axis, c1, c2, r, a0, a1, side, cap_lo=None, cap_hi=None, side_scale=(1.0, 1.0),
+            side_over=None, segs=16):
+        """axis 'z': c1=x c2=y, extent a0..a1 along z.  cap_lo = face at a0 side, cap_hi at a1 side.
+        side_over: {angle_deg: (key, uv)} overrides individual outer faces (angle measured from +first-axis
+        toward +second-axis, right-hand about the cylinder axis)."""
+        w = r * (T16 if segs == 16 else T8)
+        if segs == 16:
+            strips = [("A", 0), ("A", 22.5), ("A", 45), ("B", -22.5), ("B", 0), ("B", 22.5), ("B", 45), ("A", -22.5)]
+        else:
+            strips = [("A", 0), ("A", 45), ("B", 0), ("B", 45)]
+        su, sa = side_scale
+        circ = round(min(16, 2 * w * su * 2), 3)
+        ax_len = round(min(16, abs(a1 - a0) * sa), 3)
+        for k, (base, ang) in enumerate(strips):
+            e = k * 0.0025
+            lo, hi = a0 - e, a1 + e
+            if axis == "z":
+                if base == "A":
+                    frm, to = [c1 - r, c2 - w, lo], [c1 + r, c2 + w, hi]
+                    pos, neg, lo_f, hi_f, rot_side = "east", "west", "north", "south", 90
+                else:
+                    frm, to = [c1 - w, c2 - r, lo], [c1 + w, c2 + r, hi]
+                    pos, neg, lo_f, hi_f, rot_side = "up", "down", "north", "south", 0
+                origin = [c1, c2, (a0 + a1) / 2]
+            elif axis == "y":
+                # first axis x, second axis z.  rotation about +y maps +z -> +x, so angle sign flips
+                if base == "A":
+                    frm, to = [c1 - r, lo, c2 - w], [c1 + r, hi, c2 + w]
+                    pos, neg, lo_f, hi_f, rot_side = "east", "west", "down", "up", 0
+                else:
+                    frm, to = [c1 - w, lo, c2 - r], [c1 + w, hi, c2 + r]
+                    pos, neg, lo_f, hi_f, rot_side = "south", "north", "down", "up", 0
+                origin = [c1, (a0 + a1) / 2, c2]
+            else:  # axis x: first axis y, second axis z
+                if base == "A":
+                    frm, to = [lo, c1 - r, c2 - w], [hi, c1 + r, c2 + w]
+                    pos, neg, lo_f, hi_f, rot_side = "up", "down", "west", "east", 90
+                else:
+                    frm, to = [lo, c1 - w, c2 - r], [hi, c1 + w, c2 + r]
+                    pos, neg, lo_f, hi_f, rot_side = "south", "north", "west", "east", 0
+                origin = [(a0 + a1) / 2, c1, c2]
+            over = {}
+            base_ang = 0 if base == "A" else 90
+            for face, face_ang in ((pos, base_ang + ang), (neg, base_ang + ang + 180)):
+                fa = face_ang % 360
+                if side_over and round(fa, 1) in side_over:
+                    key, uv = side_over[round(fa, 1)]
+                    over[face] = (key, uv, 0)
+                else:
+                    over[face] = (side, [0, 0, circ, ax_len], rot_side)
+            capw = 8 * w / r
+            cap_uv = [0, 8 - capw, 16, 8 + capw] if base == "A" else [8 - capw, 0, 8 + capw, 16]
+            if axis == "x":
+                cap_uv = [8 - capw, 0, 8 + capw, 16] if base == "A" else [0, 8 - capw, 16, 8 + capw]
+            over[lo_f] = (cap_lo, cap_uv) if cap_lo else None
+            over[hi_f] = (cap_hi, cap_uv) if cap_hi else None
+            rot = None
+            if ang != 0:
+                rot = {"origin": [round(v, 4) for v in origin], "axis": axis, "angle": ang}
+            self.box(frm, to, side, faces=(pos, neg, lo_f, hi_f), over=over, rot=rot)
+
+    # hollow 16-panel tube along z
+    def tube_z(self, cx, cy, r, t, z_back, z_front_fn, outer, inner, edge, back_edge=None):
+        """z_front_fn(angle_deg) -> front z (smaller z = further forward). z_back = rear edge."""
+        hw = r * T16
+        table = {0: ("R", 0), 22.5: ("R", 22.5), 45: ("R", 45), 67.5: ("T", -22.5), 90: ("T", 0),
+                 112.5: ("T", 22.5), 135: ("T", 45), 157.5: ("L", -22.5), 180: ("L", 0), 202.5: ("L", 22.5),
+                 225: ("L", 45), 247.5: ("D", -22.5), 270: ("D", 0), 292.5: ("D", 22.5), 315: ("D", 45),
+                 337.5: ("R", -22.5)}
+        for k, (angle, (base, rot)) in enumerate(sorted(table.items())):
+            zf = z_front_fn(angle) - (k % 2) * 0.002
+            zb = z_back + (k % 2) * 0.002
+            if base == "R":
+                frm, to = [cx + r - t, cy - hw, zf], [cx + r, cy + hw, zb]; of, inf = "east", "west"
+            elif base == "L":
+                frm, to = [cx - r, cy - hw, zf], [cx - r + t, cy + hw, zb]; of, inf = "west", "east"
+            elif base == "T":
+                frm, to = [cx - hw, cy + r - t, zf], [cx + hw, cy + r, zb]; of, inf = "up", "down"
+            else:
+                frm, to = [cx - hw, cy - r, zf], [cx + hw, cy - r + t, zb]; of, inf = "down", "up"
+            over = {of: outer, inf: inner, "north": edge, "south": back_edge or edge}
+            r_ = None
+            if rot:
+                r_ = {"origin": [cx, cy, round((zf + zb) / 2, 4)], "axis": "z", "angle": rot}
+            self.box(frm, to, outer, faces=(of, inf, "north", "south"), over=over, rot=r_)
+
+    def bounds(self):
+        lo = np.array([1e9] * 3); hi = -lo
+        for el in self.elements:
+            lo = np.minimum(lo, el["from"]); hi = np.maximum(hi, el["to"])
+        return lo, hi
+
+    def json(self, parent=None, display=None, particle=None):
+        d = {}
+        if parent:
+            d["parent"] = parent
+        tex = dict(self.textures)
+        tex["particle"] = particle or next(iter(tex.values()))
+        d["textures"] = tex
+        if display:
+            d["display"] = display
+        d["elements"] = self.elements
+        return d
+
+    def save(self, path, **kw):
+        full = os.path.join(MODEL_DIR, path + ".json")
+        os.makedirs(os.path.dirname(full), exist_ok=True)
+        with open(full, "w") as f:
+            json.dump(self.json(**kw), f, indent=1)
+
+
+def zc(anchor_z, d_mm):
+    """distance in front of an anchor plane (lens mounts face -z)"""
+    return anchor_z - d_mm * MM
+
+
+# ----------------------------------------------------------------------------------------------
+# camera body (a6400-class)   x: 0..16 (grip at +x, viewed from behind)  y: 4..12.6  z: front 6 / back 10
+MOUNT_C = (7.2, 8.9)
+MOUNT_Z = 5.5
+
+
+def build_body():
+    m = Model("camera_body_base")
+    # shell
+    m.rbox([0.0, 4.0, 6.0], [16.0, 12.6, 10.0], 0.35, "body_matte", axis="z",
+           over={"down": ("body_bottom", [0, 0, 16, 16])})
+    m.box([0.35, 12.6, 6.25], [15.65, 12.68, 9.75], "body_matte", skip=("down",))           # top plate lip
+    # grip (leather) protruding forward
+    m.rbox([12.15, 4.3, 3.45], [15.7, 11.75, 6.0], 0.4, "leather", axis="y")
+    m.rbox([12.45, 4.55, 3.04], [15.4, 11.45, 3.45], 0.35, "leather", axis="y", skip=("south",))
+    m.box([11.8, 4.6, 3.9], [12.15, 11.4, 6.0], "leather", skip=("east",))                   # finger curve
+    m.box([12.3, 11.75, 3.6], [15.55, 12.15, 6.0], "body_matte", skip=("down",))            # grip top
+    # shutter release + power collar
+    m.cyl("y", 13.9, 4.55, 0.85, 12.15, 12.32, "knurl", cap_hi="dial_cap", cap_lo="dial_cap")
+    m.cyl("y", 13.9, 4.55, 0.55, 12.32, 12.58, "metal_silver", cap_hi="dial_cap")
+    m.box([13.55, 12.15, 3.25], [14.25, 12.3, 3.75], "metal_dark")                          # power lever
+    # top controls: C1, movie, mode dial, control dial
+    m.cyl("y", 12.3, 8.0, 0.38, 12.6, 12.78, "button", cap_hi="dial_cap", segs=8)
+    m.cyl("y", 11.0, 8.9, 0.34, 12.6, 12.74, "button", cap_hi="movie_btn", segs=8)
+    m.cyl("y", 13.65, 8.55, 1.15, 12.62, 13.38, "knurl", cap_hi="dial_cap")
+    m.cyl("y", 13.65, 9.45, 1.25, 12.1, 12.6, "knurl", cap_hi="dial_cap", cap_lo="dial_cap")
+    # multi-interface hot shoe
+    m.box([6.05, 12.6, 6.6], [8.35, 12.75, 9.45], "metal_dark", skip=("down",))
+    m.box([6.5, 12.75, 6.9], [7.9, 12.77, 8.1], "shoe_contacts", faces=("up",), over={"up": ("shoe_contacts", [0, 0, 16, 16])})
+    m.box([5.95, 12.75, 6.6], [6.3, 12.98, 9.45], "metal_silver")
+    m.box([8.1, 12.75, 6.6], [8.45, 12.98, 9.45], "metal_silver")
+    m.box([5.95, 12.98, 6.6], [6.6, 13.06, 9.45], "metal_silver")
+    m.box([7.8, 12.98, 6.6], [8.45, 13.06, 9.45], "metal_silver")
+    # mic / speaker grilles
+    m.box([4.0, 12.68, 6.7], [5.1, 12.7, 7.4], "grille", faces=("up",), over={"up": ("grille", [0, 0, 16, 16])})
+    m.box([9.3, 12.68, 6.7], [10.4, 12.7, 7.4], "grille", faces=("up",), over={"up": ("grille", [0, 0, 16, 16])})
+    m.box([1.2, 12.68, 8.6], [3.2, 12.7, 9.4], "grille", faces=("up",), over={"up": ("grille", [0, 0, 16, 16])})
+    # E-mount
+    mx, my = MOUNT_C
+    m.cyl("z", mx, my, 3.75, 5.86, 6.0, "body_matte", cap_lo="body_matte")
+    m.cyl("z", mx, my, 3.5, MOUNT_Z, 5.86, "metal_silver", cap_lo="mount_face")
+    m.box([mx - 1.8, my - 1.25, MOUNT_Z - 0.014], [mx + 1.8, my + 1.25, MOUNT_Z - 0.006], "body_matte",
+          faces=("north",), over={"north": ("rubber", [0, 0, 4, 4])})
+    m.box([mx - 1.565, my - 1.04, MOUNT_Z - 0.022], [mx + 1.565, my + 1.04, MOUNT_Z - 0.016], "sensor",
+          faces=("north",), over={"north": ("sensor", [0, 0, 16, 16])})
+    m.cyl("z", 11.15, 6.05, 0.42, 5.62, 6.0, "metal_silver", cap_lo="dial_cap", segs=8)       # lens release
+    m.box([10.9, 11.3, 5.94], [11.6, 11.95, 6.0], "af_lamp", faces=("north",), over={"north": ("af_lamp", [0, 0, 16, 16])})
+    # strap lugs + left port door
+    m.box([-0.32, 11.05, 7.6], [0.0, 11.75, 8.45], "metal_silver", skip=("east",))
+    m.box([16.0, 11.05, 7.6], [16.32, 11.75, 8.45], "metal_silver", skip=("west",))
+    m.box([-0.03, 5.3, 6.7], [0.0, 10.6, 9.3], "port_door", faces=("west",), over={"west": ("port_door", [0, 0, 16, 16])})
+    # rear: tilting LCD
+    m.box([0.85, 4.45, 10.0], [10.75, 10.45, 10.6], "body_matte", skip=("north",))
+    m.box([1.1, 4.7, 10.6], [10.5, 10.2, 10.74], "lcd", faces=("south", "east", "west", "up", "down"),
+          over={"south": ("lcd", [0, 0, 16, 16])})
+    m.box([1.3, 10.45, 10.0], [10.3, 10.72, 10.38], "metal_dark", skip=("north",))
+    # rear: EVF + eyecup
+    m.box([0.55, 10.72, 10.0], [3.95, 12.45, 10.55], "body_matte", skip=("north",))
+    m.rbox([0.45, 10.62, 10.55], [4.05, 12.52, 11.25], 0.25, "rubber", axis="z")
+    m.box([1.1, 11.0, 11.25], [3.4, 12.15, 11.27], "evf_glass", faces=("south",), over={"south": ("evf_glass", [0, 0, 16, 16])})
+    # rear: thumb rest, wheel and buttons
+    m.rbox([11.0, 10.3, 10.0], [15.65, 12.3, 10.45], 0.2, "leather", axis="z", skip=("north",))
+    m.cyl("z", 13.55, 6.75, 1.18, 10.0, 10.3, "knurl", cap_hi="wheel_face")
+    for (bx, by, r) in ((12.25, 4.95, 0.34), (14.85, 4.95, 0.34), (14.9, 8.75, 0.36), (12.2, 8.75, 0.36),
+                        (5.4, 11.75, 0.3), (14.95, 11.3, 0.32)):
+        m.cyl("z", bx, by, r, 10.0, 10.16, "button", cap_hi="dial_cap", segs=8)
+    m.box([11.6, 9.7, 10.0], [12.6, 10.1, 10.22], "metal_dark", skip=("north",))            # AF/MF lever
+    return m
+
+
+# ----------------------------------------------------------------------------------------------
+# lenses.  Local anchor = (8, 8, 24): flange plane centre, lens extends toward -z.
+LA = (8.0, 8.0, 24.0)
+
+
+def lens_common(m, mount_r=26.0):
+    cx, cy, az = LA
+    m.cyl("z", cx, cy, mount_r * MM, zc(az, 2.5), zc(az, -0.15), "metal_silver", cap_hi="lens_rear")
+
+
+def build_lens_std():
+    m = Model("lens_sigma_18_50")
+    cx, cy, az = LA
+    lens_common(m)
+    seg = lambda d0, d1, rmm, tex, **kw: m.cyl("z", cx, cy, rmm * MM, zc(az, d1), zc(az, d0), tex, **kw)
+    seg(2.5, 5.0, 30.0, "lens_barrel", cap_hi="lens_barrel")
+    seg(5.0, 20.0, 32.4, "lens_barrel", cap_hi="lens_barrel")
+    scale = {135.0: ("scale_std", [0, 0, 4, 16]), 112.5: ("scale_std", [4, 0, 8, 16]),
+             90.0: ("scale_std", [8, 0, 12, 16]), 67.5: ("scale_std", [12, 0, 16, 16])}
+    seg(20.0, 24.0, 32.6, "lens_barrel", side_over=scale)
+    seg(24.0, 42.0, 33.0, "lens_rib_coarse", cap_hi="lens_barrel", cap_lo="lens_barrel", side_scale=(2.0, 1.0))
+    seg(42.0, 47.0, 32.2, "lens_barrel")
+    seg(47.0, 62.0, 32.8, "lens_rib_fine", cap_hi="lens_barrel", cap_lo="lens_barrel", side_scale=(2.0, 1.0))
+    seg(62.0, 74.5, 31.6, "lens_barrel", cap_lo="lens_front")
+    # badge + index marks
+    r = 32.4 * MM; zb = zc(az, 12)
+    m.box([cx + r - 0.02, cy - 0.26, zb - 0.26], [cx + r + 0.05, cy + 0.26, zb + 0.26], "badge_silver", skip=("west",))
+    zi = zc(az, 17)
+    m.box([cx - 0.07, cy + r - 0.02, zi - 0.07], [cx + 0.07, cy + r + 0.03, zi + 0.07], "index_white", skip=("down",))
+    # petal hood
+    hz = lambda d: zc(az, d)
+    m.tube_z(cx, cy, 35.0 * MM, 2.4 * MM, hz(63), lambda a: hz(80), "hood_outer", "hood_inner", "hood_outer")
+    m.tube_z(cx, cy, 40.0 * MM, 7.4 * MM, hz(79), lambda a: hz(81.2), "hood_outer", "hood_inner", "hood_outer")
+    petal = {0: 92, 22.5: 94, 45: 98, 67.5: 101, 90: 102.5}
+
+    def pf(a):
+        a = a % 180
+        a = 180 - a if a > 90 else a
+        return hz(petal[min(petal, key=lambda k: abs(k - a))])
+    m.tube_z(cx, cy, 41.2 * MM, 1.6 * MM, hz(81), pf, "hood_outer", "hood_inner", "hood_outer")
+    zt = hz(70)
+    m.box([cx - 0.08, cy + 35.0 * MM - 0.02, zt - 0.3], [cx + 0.08, cy + 35.0 * MM + 0.03, zt + 0.3], "index_white", skip=("down",))
+    return m
+
+
+def build_lens_tele():
+    m = Model("lens_telephoto")
+    cx, cy, az = LA
+    lens_common(m)
+    seg = lambda d0, d1, rmm, tex, **kw: m.cyl("z", cx, cy, rmm * MM, zc(az, d1), zc(az, d0), tex, **kw)
+    seg(2.5, 10.0, 34.0, "lens_barrel", cap_hi="lens_barrel")
+    seg(10.0, 40.0, 38.5, "lens_barrel", cap_hi="lens_barrel")
+    scale = {135.0: ("scale_tele", [0, 0, 4, 16]), 112.5: ("scale_tele", [4, 0, 8, 16]),
+             90.0: ("scale_tele", [8, 0, 12, 16]), 67.5: ("scale_tele", [12, 0, 16, 16])}
+    seg(40.0, 45.0, 38.7, "lens_barrel", side_over=scale)
+    seg(45.0, 80.0, 39.0, "lens_rib_coarse", cap_hi="lens_barrel", cap_lo="lens_barrel", side_scale=(2.0, 1.0))
+    seg(80.0, 94.0, 38.2, "lens_barrel")
+    seg(94.0, 114.0, 38.8, "lens_rib_fine", cap_hi="lens_barrel", cap_lo="lens_barrel", side_scale=(2.0, 1.0))
+    seg(114.0, 142.0, 39.2, "lens_barrel", cap_lo="tele_front", cap_hi="lens_barrel")
+    # switch panel on the left side (-x)
+    r = 38.5 * MM
+    m.box([cx - r - 0.12, cy - 1.15, zc(az, 34)], [cx - r + 0.02, cy + 1.05, zc(az, 16)], "lens_barrel",
+          over={"west": ("tele_switch", [0, 0, 16, 16])}, skip=("east",))
+    # accent ring + index
+    m.cyl("z", cx, cy, 39.3 * MM, zc(az, 81.5), zc(az, 80.5), "accent_orange")
+    zi = zc(az, 86)
+    m.box([cx - 0.08, cy + 38.2 * MM - 0.02, zi - 0.08], [cx + 0.08, cy + 38.2 * MM + 0.03, zi + 0.08], "index_white", skip=("down",))
+    # round hood
+    hz = lambda d: zc(az, d)
+    m.tube_z(cx, cy, 42.6 * MM, 3.2 * MM, hz(130), lambda a: hz(134), "hood_outer", "hood_inner", "hood_outer")
+    m.tube_z(cx, cy, 43.4 * MM, 1.6 * MM, hz(133.5), lambda a: hz(172), "hood_outer", "hood_inner", "hood_outer")
+    return m
+
+
+def build_lens_wide():
+    m = Model("lens_wide")
+    cx, cy, az = LA
+    lens_common(m)
+    seg = lambda d0, d1, rmm, tex, **kw: m.cyl("z", cx, cy, rmm * MM, zc(az, d1), zc(az, d0), tex, **kw)
+    seg(2.5, 8.0, 31.0, "lens_barrel", cap_hi="lens_barrel")
+    scale = {135.0: ("scale_wide", [0, 0, 4, 16]), 112.5: ("scale_wide", [4, 0, 8, 16]),
+             90.0: ("scale_wide", [8, 0, 12, 16]), 67.5: ("scale_wide", [12, 0, 16, 16])}
+    seg(8.0, 12.0, 34.6, "lens_barrel", side_over=scale, cap_hi="lens_barrel")
+    seg(12.0, 28.0, 35.0, "lens_rib_coarse", cap_lo="lens_barrel", side_scale=(2.0, 1.0))
+    seg(28.0, 34.0, 34.4, "lens_barrel")
+    seg(34.0, 50.0, 35.0, "lens_rib_fine", cap_hi="lens_barrel", cap_lo="lens_barrel", side_scale=(2.0, 1.0))
+    seg(50.0, 63.5, 35.0, "lens_barrel", cap_lo="wide_front")
+    hz = lambda d: zc(az, d)
+    m.tube_z(cx, cy, 37.6 * MM, 2.2 * MM, hz(52), lambda a: hz(64.5), "hood_outer", "hood_inner", "hood_outer")
+    m.tube_z(cx, cy, 44.0 * MM, 8.6 * MM, hz(64), lambda a: hz(66), "hood_outer", "hood_inner", "hood_outer")
+    petal = {0: 70, 22.5: 72, 45: 77.5, 67.5: 81.5, 90: 83}
+
+    def pf(a):
+        a = a % 180
+        a = 180 - a if a > 90 else a
+        return hz(petal[min(petal, key=lambda k: abs(k - a))])
+    m.tube_z(cx, cy, 45.2 * MM, 1.6 * MM, hz(65.8), pf, "hood_outer", "hood_inner", "hood_outer")
+    zi = zc(az, 6)
+    m.box([cx - 0.08, cy + 31 * MM - 0.02, zi - 0.08], [cx + 0.08, cy + 31 * MM + 0.03, zi + 0.08], "index_white", skip=("down",))
+    return m
+
+
+def build_lens_macro():
+    m = Model("lens_macro")
+    cx, cy, az = LA
+    lens_common(m)
+    seg = lambda d0, d1, rmm, tex, **kw: m.cyl("z", cx, cy, rmm * MM, zc(az, d1), zc(az, d0), tex, **kw)
+    seg(2.5, 10.0, 29.5, "macro_silver", cap_hi="macro_silver")
+    seg(10.0, 34.0, 31.0, "macro_silver", cap_hi="macro_silver")
+    seg(34.0, 48.0, 31.4, "lens_rib_fine", cap_hi="macro_silver", cap_lo="macro_silver", side_scale=(2.0, 1.0))
+    seg(48.0, 55.5, 30.6, "macro_silver", cap_lo="macro_front")
+    m.cyl("z", cx, cy, 31.2 * MM, zc(az, 20.6), zc(az, 20.0), "lens_barrel")
+    zi = zc(az, 30)
+    m.box([cx - 0.08, cy + 31 * MM - 0.02, zi - 0.08], [cx + 0.08, cy + 31 * MM + 0.03, zi + 0.08], "lens_barrel", skip=("down",))
+    return m
+
+
+# ----------------------------------------------------------------------------------------------
+# flashes.  Local anchor = (8, 2, 8): bottom centre of the hot-shoe foot.
+FA = (8.0, 2.0, 8.0)
+
+
+def flash_foot(m):
+    cx, y0, cz = FA
+    m.box([cx - 1.2, y0, cz - 1.3], [cx + 1.2, y0 + 0.27, cz + 1.3], "flash_foot",
+          over={"down": ("flash_foot", [0, 0, 16, 16])})
+    m.box([cx - 1.0, y0 + 0.27, cz - 1.1], [cx + 1.0, y0 + 0.6, cz + 1.1], "metal_dark")
+    m.cyl("y", cx, cz, 1.45, y0 + 0.6, y0 + 1.0, "knurl", cap_hi="dial_cap", cap_lo="dial_cap")
+
+
+def build_flash_speedlite():
+    m = Model("flash_speedlite")
+    cx, y0, cz = FA
+    flash_foot(m)
+    W, D = 62 * MM / 2, 38 * MM / 2
+    yb0, yb1 = y0 + 1.0, y0 + 1.0 + 66 * MM
+    m.rbox([cx - W, yb0, cz - D], [cx + W, yb1, cz + D], 0.35, "flash_body", axis="y")
+    m.box([cx - 1.3, yb1 - 2.1, cz - D - 0.02], [cx + 1.3, yb1 - 1.0, cz - D], "flash_sensor",
+          faces=("north",), over={"north": ("flash_sensor", [0, 0, 16, 16])})
+    m.box([cx - W + 0.5, yb0 + 0.55, cz + D], [cx + W - 0.5, yb1 - 0.55, cz + D + 0.06], "flash_body",
+          over={"south": ("flash_panel", [0, 0, 16, 16])}, skip=("north",))
+    # swivel neck
+    m.box([cx - 2.4, yb1, cz - 1.6], [cx + 2.4, yb1 + 0.6, cz + 1.6], "metal_dark")
+    m.cyl("y", cx, cz, 1.9, yb1 + 0.6, yb1 + 0.9, "flash_body", cap_hi="flash_body", cap_lo="flash_body")
+    # head
+    hy0, hy1 = yb1 + 0.9, yb1 + 0.9 + 38 * MM
+    hz0, hz1 = cz - 3.9, cz + 2.9
+    m.rbox([cx - W, hy0, hz0], [cx + W, hy1, hz1], 0.45, "flash_body", axis="x")
+    m.box([cx - W + 0.55, hy0 + 0.5, hz0 - 0.04], [cx + W - 0.55, hy1 - 0.5, hz0], "flash_fresnel",
+          faces=("north",), over={"north": ("flash_fresnel", [0, 0, 16, 16])})
+    m.box([cx - W - 0.03, hy0 + 1.2, cz - 1.5], [cx - W, hy0 + 2.4, cz + 1.5], "metal_dark", faces=("west",))
+    return m
+
+
+def build_flash_mini():
+    m = Model("flash_mini")
+    cx, y0, cz = FA
+    flash_foot(m)
+    W = 56 * MM / 2
+    yb0, yb1 = y0 + 1.0, y0 + 1.0 + 4.0
+    m.rbox([cx - W, yb0, cz - 3.4], [cx + W, yb1, cz + 2.5], 0.4, "flash_body", axis="y")
+    m.box([cx - W + 0.6, yb0 + 0.5, cz + 2.5], [cx + W - 0.6, yb1 - 0.5, cz + 2.55], "flash_body",
+          over={"south": ("flash_mini_panel", [0, 0, 16, 16])}, skip=("north",))
+    # bounce head tilted up 22.5 deg around its rear edge
+    rot = {"origin": [cx, yb1, cz + 1.6], "axis": "x", "angle": 22.5}
+    m.rbox([cx - W + 0.15, yb1, cz - 3.3], [cx + W - 0.15, yb1 + 3.1, cz + 1.6], 0.35, "flash_body", axis="x")
+    for el in m.elements[-2:]:
+        el["rotation"] = rot
+    m.box([cx - W + 0.6, yb1 + 0.45, cz - 3.34], [cx + W - 0.6, yb1 + 2.65, cz - 3.3], "flash_fresnel",
+          faces=("north",), over={"north": ("flash_fresnel", [0, 0, 16, 16])}, rot=rot)
+    m.cyl("x", yb1 - 0.3, cz + 1.6, 0.45, cx - W - 0.05, cx + W + 0.05, "metal_dark", cap_lo="dial_cap", cap_hi="dial_cap", segs=8)
+    return m
+
+
+# ----------------------------------------------------------------------------------------------
+# grips.  Shooting grip anchor = (8, 28, 8) top centre.  Cage is authored in body space.
+GA = (8.0, 28.0, 8.0)
+
+
+def build_grip_shooting():
+    m = Model("grip_shooting")
+    cx, ty, cz = GA
+    m.cyl("y", cx, cz, 2.6, ty - 0.4, ty, "rubber", cap_hi="rubber_pad", cap_lo="rubber")
+    m.box([cx - 1.6, ty - 2.2, cz - 1.6], [cx + 1.6, ty - 0.4, cz + 1.6], "metal_dark")
+    m.cyl("x", ty - 1.3, cz, 0.9, cx + 1.6, cx + 2.5, "knurl", cap_hi="dial_cap")
+    m.box([cx - 2.2, ty - 3.4, cz - 1.9], [cx + 2.2, ty - 2.2, cz + 1.9], "grip_body")
+    m.rbox([cx - 3.3, ty - 7.6, cz - 2.8], [cx + 3.3, ty - 3.4, cz + 2.8], 0.6, "grip_body", axis="y")
+    m.box([cx - 2.6, ty - 7.1, cz + 2.8], [cx + 2.6, ty - 3.9, cz + 2.86], "grip_panel",
+          faces=("south",), over={"south": ("grip_panel", [0, 0, 16, 16])})
+    m.rbox([cx - 3.0, ty - 16.0, cz - 2.6], [cx + 3.0, ty - 7.6, cz + 2.6], 0.75, "grip_body", axis="y")
+    m.rbox([cx - 3.25, ty - 22.8, cz - 2.78], [cx + 3.25, ty - 16.0, cz + 2.78], 0.8, "grip_body", axis="y")
+    m.rbox([cx - 3.0, ty - 23.1, cz - 2.55], [cx + 3.0, ty - 22.8, cz + 2.55], 0.6, "rubber", axis="y")
+    for k in range(3):   # finger ridges on the front
+        y = ty - 9.2 - k * 2.1
+        m.box([cx - 2.3, y - 0.35, cz - 2.72], [cx + 2.3, y + 0.35, cz - 2.6], "rubber", skip=("south",))
+    m.box([cx + 3.25, ty - 22.4, cz - 0.4], [cx + 3.7, ty - 21.2, cz + 0.4], "metal_dark")
+    return m
+
+
+CAGE_ANCHOR = (7.2, 4.0, 8.0)
+
+
+def build_grip_cage():
+    m = Model("grip_cage")
+    m.box([-0.45, 3.0, 5.2], [16.45, 4.0, 10.7], "cage",
+          over={"east": ("cage_rail", [0, 0, 16, 2]), "west": ("cage_rail", [0, 0, 16, 2])})
+    m.box([12.0, 3.0, 3.1], [15.8, 4.0, 5.2], "cage", skip=("south",))
+    m.box([-1.35, 3.0, 5.6], [-0.45, 12.0, 10.3], "cage")
+    m.box([-1.35, 12.0, 6.2], [-0.45, 12.7, 9.8], "cage")
+    m.box([-1.35, 12.7, 6.2], [4.6, 13.55, 9.8], "cage", over={"up": ("cage_rail", [0, 0, 16, 8], 90)})
+    m.box([1.0, 13.55, 6.7], [3.2, 13.75, 9.3], "metal_dark")
+    m.cyl("y", 7.2, 8.0, 0.95, 2.45, 3.0, "knurl", cap_lo="dial_cap")
+    return m
+
+
+# ----------------------------------------------------------------------------------------------
+# finders.  Eyecup anchor = (8,8,8) at rear face of the built-in eyepiece; loupe anchor = LCD centre.
+def build_finder_eyecup():
+    m = Model("finder_eyecup")
+    cx, cy, z0 = 7.4, 8.0, 8.0
+    d = 2.6
+    m.box([cx - 2.8, cy + 1.3, z0], [cx + 3.0, cy + 2.5, z0 + d], "rubber")
+    m.box([cx - 2.8, cy - 2.4, z0], [cx + 3.0, cy - 1.3, z0 + d], "rubber")
+    m.box([cx - 3.4, cy - 1.8, z0], [cx - 2.0, cy + 1.9, z0 + d], "rubber")
+    m.box([cx + 2.0, cy - 1.8, z0], [cx + 3.5, cy + 1.9, z0 + d], "rubber")
+    for sx in (-1, 1):   # rounded corners
+        for sy in (-1, 1):
+            x0 = cx + (2.8 if sx > 0 else -3.15); y0c = cy + (1.75 if sy > 0 else -2.15)
+            m.box([x0 - 0.05, y0c - 0.2, z0 + 0.003], [x0 + 0.4, y0c + 0.6, z0 + d - 0.003], "rubber")
+    # soft rear lip: thin rings slightly larger than the cup
+    m.box([cx - 3.0, cy + 2.5, z0 + d - 0.4], [cx + 3.2, cy + 2.7, z0 + d], "rubber")
+    m.box([cx - 3.0, cy - 2.6, z0 + d - 0.4], [cx + 3.2, cy - 2.4, z0 + d], "rubber")
+    m.box([cx - 3.6, cy - 1.9, z0 + d - 0.4], [cx - 3.4, cy + 2.0, z0 + d], "rubber")
+    m.box([cx + 3.5, cy - 1.9, z0 + d - 0.4], [cx + 3.7, cy + 2.0, z0 + d], "rubber")
+    m.box([cx - 2.0, cy - 1.3, z0 + 0.02], [cx + 2.0, cy + 1.3, z0 + 0.1], "evf_glass",
+          faces=("south",), over={"south": ("evf_glass", [0, 0, 16, 16])})
+    return m
+
+
+def build_finder_loupe():
+    m = Model("finder_loupe")
+    cx, cy, z0 = 8.0, 8.0, 8.0
+    m.box([cx - 5.15, cy - 3.35, z0], [cx + 5.15, cy + 3.35, z0 + 0.4], "metal_dark")
+    m.rbox([cx - 4.8, cy - 3.0, z0 + 0.4], [cx + 4.8, cy + 3.0, z0 + 2.6], 0.4, "loupe_body", axis="z")
+    m.rbox([cx - 3.6, cy - 2.4, z0 + 2.6], [cx + 3.6, cy + 2.4, z0 + 3.8], 0.5, "loupe_body", axis="z")
+    m.cyl("z", cx, cy, 2.0, z0 + 3.8, z0 + 5.4, "loupe_body", cap_hi="loupe_glass")
+    m.cyl("z", cx, cy, 2.18, z0 + 4.2, z0 + 4.9, "knurl")
+    m.tube_z(cx, cy, 2.45, 0.42, z0 + 6.6, lambda a: z0 + 5.3, "rubber", "rubber", "rubber")
+    m.box([cx + 4.8, cy - 0.5, z0 + 1.0], [cx + 4.86, cy + 0.5, z0 + 2.0], "accent_orange", faces=("east",))
+    return m
+
+
+# ----------------------------------------------------------------------------------------------
+# display transforms
+def rot_xyz(deg):
+    x, y, z = [math.radians(v) for v in deg]
+    rx = np.array([[1, 0, 0], [0, math.cos(x), -math.sin(x)], [0, math.sin(x), math.cos(x)]])
+    ry = np.array([[math.cos(y), 0, math.sin(y)], [0, 1, 0], [-math.sin(y), 0, math.cos(y)]])
+    rz = np.array([[math.cos(z), -math.sin(z), 0], [math.sin(z), math.cos(z), 0], [0, 0, 1]])
+    return rx @ ry @ rz
+
+
+def centred(rotation, scale, centre, extra=(0, 0, 0)):
+    """translation (in 1/16 block) that puts model point `centre` at the origin after rotate+scale."""
+    c = (np.array(centre) - 8.0)
+    t = -(rot_xyz(rotation) @ (c * scale)) + np.array(extra)
+    t = np.clip(t, -80, 80)
+    return [round(float(v), 3) for v in t]
+
+
+def disp(rotation, scale, centre, extra=(0, 0, 0)):
+    return {"rotation": rotation, "translation": centred(rotation, scale, centre, extra), "scale": [scale] * 3}
+
+
+def part_display(m, gui_rot=(25, 150, 0), size=13.0):
+    lo, hi = m.bounds()
+    c = (lo + hi) / 2
+    ext = float(np.max(hi - lo))
+    s = round(min(1.0, size / ext), 3)
+    return {
+        "gui": disp(list(gui_rot), s, c),
+        "ground": disp([0, 0, 0], round(s * 0.5, 3), c, (0, 2, 0)),
+        "fixed": disp([0, 180, 0], round(s * 0.9, 3), c),
+        "thirdperson_righthand": disp([75, 45, 0], round(s * 0.45, 3), c, (0, 2.5, 0)),
+        "firstperson_righthand": disp([0, 45, 0], round(s * 0.5, 3), c, (0, 1, 0)),
+        "firstperson_lefthand": disp([0, -45, 0], round(s * 0.5, 3), c, (0, 1, 0)),
+        "head": disp([0, 180, 0], round(s * 0.8, 3), c, (0, 6, 0)),
+    }
+
+
+BODY_CENTRE = (8.0, 8.4, 7.2)
+
+
+def camera_display():
+    c = BODY_CENTRE
+    return {
+        "gui": disp([24, 152, 0], 0.62, c, (0.6, 0, 0)),
+        "ground": disp([0, 0, 0], 0.32, c, (0, 2, 0)),
+        "fixed": disp([0, 180, 0], 0.62, c),
+        "head": disp([0, 180, 0], 0.7, c, (0, 5, 0)),
+        "thirdperson_righthand": disp([90, 0, 0], 0.5, (13.6, 8.0, 5.2), (0, 1.0, -0.4)),
+        "firstperson_righthand": disp([0, -6, 0], 0.42, c, (-3.6, 3.2, -1.6)),
+        "firstperson_lefthand": disp([0, -6, 0], 0.42, c, (-3.6, 3.2, -1.6)),
+    }
+
+
+# ----------------------------------------------------------------------------------------------
+# tiny software renderer for previews
+def element_faces(el):
+    f, t = np.array(el["from"], float), np.array(el["to"], float)
+    x0, y0, z0 = f; x1, y1, z1 = t
+    corners = {   # TL, TR, BR, BL as seen from outside, matching MC uv orientation
+        "north": [(x1, y1, z0), (x0, y1, z0), (x0, y0, z0), (x1, y0, z0)],
+        "south": [(x0, y1, z1), (x1, y1, z1), (x1, y0, z1), (x0, y0, z1)],
+        "east": [(x1, y1, z1), (x1, y1, z0), (x1, y0, z0), (x1, y0, z1)],
+        "west": [(x0, y1, z0), (x0, y1, z1), (x0, y0, z1), (x0, y0, z0)],
+        "up": [(x0, y1, z0), (x1, y1, z0), (x1, y1, z1), (x0, y1, z1)],
+        "down": [(x0, y0, z1), (x1, y0, z1), (x1, y0, z0), (x0, y0, z0)],
+    }
+    R = None
+    if "rotation" in el:
+        r = el["rotation"]; a = math.radians(r["angle"]); o = np.array(r["origin"], float)
+        c, s = math.cos(a), math.sin(a)
+        if r["axis"] == "x":
+            R = np.array([[1, 0, 0], [0, c, -s], [0, s, c]])
+        elif r["axis"] == "y":
+            R = np.array([[c, 0, s], [0, 1, 0], [-s, 0, c]])
+        else:
+            R = np.array([[c, -s, 0], [s, c, 0], [0, 0, 1]])
+    out = []
+    for name, face in el["faces"].items():
+        pts = np.array(corners[name], float)
+        if R is not None:
+            pts = (pts - o) @ R.T + o
+        out.append((name, pts, face))
+    return out
+
+
+def render(models, rotation, size=512, scale=None, centre=(8, 8, 8), bg=(238, 238, 236, 255)):
+    """models: list of (Model, offset(dx,dy,dz)).  Orthographic, like the GUI."""
+    Rv = rot_xyz(rotation)
+    tris = []
+    for m, off in models:
+        for el in m.elements:
+            for name, pts, face in element_faces(el):
+                key = m.textures[face["texture"][1:]].split("/")[-1]
+                tex = TEXTURES[key]
+                p = (pts + np.array(off) - np.array(centre)) @ Rv.T
+                tris.append((p, face, tex))
+    allp = np.concatenate([t[0] for t in tris])
+    if scale is None:
+        ext = max(np.ptp(allp[:, 0]), np.ptp(allp[:, 1]))
+        scale = size * 0.86 / ext
+        mid = (allp.min(0) + allp.max(0)) / 2
+    else:
+        mid = np.zeros(3)
+    img = np.zeros((size, size, 3), np.float32); img[:] = bg[:3]
+    zbuf = np.full((size, size), -1e9, np.float32)
+    L = np.array([-0.35, 0.8, 0.55]); L /= np.linalg.norm(L)
+    for p, face, tex in tris:
+        s = (p - mid) * scale
+        sx = s[:, 0] + size / 2; sy = -s[:, 1] + size / 2; sz = s[:, 2]
+        n = np.cross(p[3] - p[0], p[1] - p[0])
+        nl = np.linalg.norm(n)
+        if nl < 1e-9:
+            continue
+        n /= nl
+        if n[2] <= 0:      # back-face culled (viewer at +z)
+            continue
+        shade = 0.42 + 0.58 * max(0.0, float(n @ L)) + 0.12 * max(0.0, n[2])
+        uv = face["uv"]; tw, th = tex.size
+        u0, v0, u1, v1 = [c / 16.0 for c in uv]
+        quv = [(u0, v0), (u1, v0), (u1, v1), (u0, v1)]
+        rot = face.get("rotation", 0) // 90
+        quv = quv[-rot:] + quv[:-rot] if rot else quv
+        tarr = np.asarray(tex, np.float32)
+        for tri in ((0, 1, 2), (0, 2, 3)):
+            ax, ay = sx[list(tri)], sy[list(tri)]
+            xmin, xmax = int(max(0, math.floor(ax.min()))), int(min(size - 1, math.ceil(ax.max())))
+            ymin, ymax = int(max(0, math.floor(ay.min()))), int(min(size - 1, math.ceil(ay.max())))
+            if xmin > xmax or ymin > ymax:
+                continue
+            yy, xx = np.mgrid[ymin:ymax + 1, xmin:xmax + 1].astype(np.float32) + 0.5
+            (x0, x1, x2), (y0, y1, y2) = ax, ay
+            den = (y1 - y2) * (x0 - x2) + (x2 - x1) * (y0 - y2)
+            if abs(den) < 1e-9:
+                continue
+            w0 = ((y1 - y2) * (xx - x2) + (x2 - x1) * (yy - y2)) / den
+            w1 = ((y2 - y0) * (xx - x2) + (x0 - x2) * (yy - y2)) / den
+            w2 = 1 - w0 - w1
+            inside = (w0 >= -1e-4) & (w1 >= -1e-4) & (w2 >= -1e-4)
+            if not inside.any():
+                continue
+            zz = w0 * sz[tri[0]] + w1 * sz[tri[1]] + w2 * sz[tri[2]]
+            uu = w0 * quv[tri[0]][0] + w1 * quv[tri[1]][0] + w2 * quv[tri[2]][0]
+            vv = w0 * quv[tri[0]][1] + w1 * quv[tri[1]][1] + w2 * quv[tri[2]][1]
+            ti = np.clip((uu * tw).astype(int), 0, tw - 1); tj = np.clip((vv * th).astype(int), 0, th - 1)
+            col = tarr[tj, ti]
+            sub = zbuf[ymin:ymax + 1, xmin:xmax + 1]
+            m = inside & (zz > sub) & (col[..., 3] > 127)
+            sub[m] = zz[m]
+            img[ymin:ymax + 1, xmin:xmax + 1][m] = col[..., :3][m] * shade
+    return Image.fromarray(np.clip(img, 0, 255).astype(np.uint8))
+
+
+# ----------------------------------------------------------------------------------------------
+SOCKETS = {   # body-space socket anchors (must match AttachmentSlot.java)
+    "lens": (MOUNT_C[0], MOUNT_C[1], MOUNT_Z - 0.02),
+    "flash": (7.2, 12.75, 8.0),
+    "grip": (7.2, 4.0, 8.0),
+    "viewfinder": (2.25, 11.56, 11.27),
+    "viewfinder_loupe": (5.8, 7.45, 10.74),
+}
+
+
+def offset(socket, anchor):
+    return tuple(np.array(SOCKETS[socket]) - np.array(anchor))
+
+
+def main():
+    make_textures()
+    body = build_body()
+    parts = {
+        "lens_sigma_18_50": (build_lens_std(), "lens", LA, "lens"),
+        "lens_telephoto": (build_lens_tele(), "lens", LA, "lens"),
+        "lens_wide": (build_lens_wide(), "lens", LA, "lens"),
+        "lens_macro": (build_lens_macro(), "lens", LA, "lens"),
+        "flash_speedlite": (build_flash_speedlite(), "flash", FA, "flash"),
+        "flash_mini": (build_flash_mini(), "flash", FA, "flash"),
+        "grip_shooting": (build_grip_shooting(), "grip", GA, "grip"),
+        "grip_cage": (build_grip_cage(), "grip", CAGE_ANCHOR, "grip"),
+        "finder_eyecup": (build_finder_eyecup(), "viewfinder", (8.0, 8.0, 8.0), "viewfinder"),
+        "finder_loupe": (build_finder_loupe(), "viewfinder", (8.0, 8.0, 8.0), "viewfinder_loupe"),
+    }
+    body.save("rig/camera_body_base", particle=f"{NS}:item/rig/body_matte")
+    for name, (m, slot, anchor, sock) in parts.items():
+        m.save("rig/" + name)
+        gui_rot = {"lens": (25, 155, 0), "viewfinder": (25, 35, 0)}.get(slot, (25, 215, 0))
+        item = {"parent": f"{NS}:item/rig/{name}", "display": part_display(m, gui_rot=gui_rot)}
+        with open(os.path.join(MODEL_DIR, name + ".json"), "w") as f:
+            json.dump(item, f, indent=2)
+    cam = {"parent": "builtin/entity", "gui_light": "side",
+           "textures": {"particle": f"{NS}:item/rig/body_matte"}, "display": camera_display()}
+    with open(os.path.join(MODEL_DIR, "camera_body.json"), "w") as f:
+        json.dump(cam, f, indent=2)
+
+    # particle texture: focus bracket "[ + ]"
+    a = np.zeros((32, 32, 4), np.float32)
+    w = (255, 255, 255, 255)
+    for (x0, y0, dx, dy) in ((2, 2, 1, 1), (29, 2, -1, 1), (2, 29, 1, -1), (29, 29, -1, -1)):
+        for i in range(8):
+            for t in range(2):
+                a[y0 + t * dy, x0 + i * dx] = w; a[y0 + i * dy, x0 + t * dx] = w
+    a[15:17, 11:21] = w; a[11:21, 15:17] = w
+    pdir = os.path.join(ASSETS, "textures/particle"); os.makedirs(pdir, exist_ok=True)
+    Image.fromarray(finish(a), "RGBA").save(os.path.join(pdir, "focus_bracket.png"))
+    with open(os.path.join(ASSETS, "particles/focus_bracket.json") if os.path.isdir(os.path.join(ASSETS, "particles"))
+              else (os.makedirs(os.path.join(ASSETS, "particles")) or os.path.join(ASSETS, "particles/focus_bracket.json")), "w") as f:
+        json.dump({"textures": [f"{NS}:focus_bracket"]}, f, indent=2)
+
+    print("elements:", "body", len(body.elements), {k: len(v[0].elements) for k, v in parts.items()})
+
+    if "--preview" in sys.argv or "--icon" in sys.argv:
+        out = os.path.join(ROOT, "build/preview"); os.makedirs(out, exist_ok=True)
+        full = [(body, (0, 0, 0)), (parts["lens_sigma_18_50"][0], offset("lens", LA))]
+        icon = render(full, [24, 152, 0], size=128)
+        icon.save(os.path.join(ASSETS, "icon.png"))
+        if "--preview" in sys.argv:
+            render([(body, (0, 0, 0))], [20, 150, 0]).save(os.path.join(out, "body_front.png"))
+            render([(body, (0, 0, 0))], [20, -30, 0]).save(os.path.join(out, "body_back.png"))
+            render(full, [24, 152, 0]).save(os.path.join(out, "rig_std.png"))
+            render(full, [10, 90, 0]).save(os.path.join(out, "rig_side.png"))
+            loaded = [(body, (0, 0, 0)), (parts["lens_telephoto"][0], offset("lens", LA)),
+                      (parts["flash_speedlite"][0], offset("flash", FA)),
+                      (parts["grip_shooting"][0], offset("grip", GA)),
+                      (parts["finder_loupe"][0], offset("viewfinder_loupe", (8, 8, 8)))]
+            render(loaded, [18, 140, 0]).save(os.path.join(out, "rig_full_front.png"))
+            render(loaded, [18, -40, 0]).save(os.path.join(out, "rig_full_back.png"))
+            alt = [(body, (0, 0, 0)), (parts["lens_wide"][0], offset("lens", LA)),
+                   (parts["flash_mini"][0], offset("flash", FA)),
+                   (parts["grip_cage"][0], offset("grip", CAGE_ANCHOR)),
+                   (parts["finder_eyecup"][0], offset("viewfinder", (8, 8, 8)))]
+            render(alt, [22, 145, 0]).save(os.path.join(out, "rig_alt_front.png"))
+            render(alt, [22, -35, 0]).save(os.path.join(out, "rig_alt_back.png"))
+            render([(body, (0, 0, 0)), (parts["lens_macro"][0], offset("lens", LA))], [24, 152, 0]).save(
+                os.path.join(out, "rig_macro.png"))
+            for name, (m, *_r) in parts.items():
+                render([(m, (0, 0, 0))], [25, 155, 0] if "lens" in name else [25, 215, 0], size=256).save(
+                    os.path.join(out, "part_" + name + ".png"))
+
+
+if __name__ == "__main__":
+    main()

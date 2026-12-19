@@ -1,0 +1,124 @@
+{
+  "parent": "shutter_rig:item/rig/lens_sigma_18_50",
+  "display": {
+    "gui": {
+      "rotation": [
+        25,
+        155,
+        0
+      ],
+      "translation": [
+        -3.684,
+        -3.339,
+        7.16
+      ],
+      "scale": [
+        0.949,
+        0.949,
+        0.949
+      ]
+    },
+    "ground": {
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "translation": [
+        0.0,
+        2.0,
+        -4.354
+      ],
+      "scale": [
+        0.474,
+        0.474,
+        0.474
+      ]
+    },
+    "fixed": {
+      "rotation": [
+        0,
+        180,
+        0
+      ],
+      "translation": [
+        -0.0,
+        0.0,
+        7.844
+      ],
+      "scale": [
+        0.854,
+        0.854,
+        0.854
+      ]
+    },
+    "thirdperson_righthand": {
+      "rotation": [
+        75,
+        45,
+        0
+      ],
+      "translation": [
+        -2.773,
+        5.179,
+        -0.718
+      ],
+      "scale": [
+        0.427,
+        0.427,
+        0.427
+      ]
+    },
+    "firstperson_righthand": {
+      "rotation": [
+        0,
+        45,
+        0
+      ],
+      "translation": [
+        -3.079,
+        1.0,
+        -3.079
+      ],
+      "scale": [
+        0.474,
+        0.474,
+        0.474
+      ]
+    },
+    "firstperson_lefthand": {
+      "rotation": [
+        0,
+        -45,
+        0
+      ],
+      "translation": [
+        3.079,
+        1.0,
+        -3.079
+      ],
+      "scale": [
+        0.474,
+        0.474,
+        0.474
+      ]
+    },
+    "head": {
+      "rotation": [
+        0,
+        180,
+        0
+      ],
+      "translation": [
+        -0.0,
+        6.0,
+        6.972
+      ],
+      "scale": [
+        0.759,
+        0.759,
+        0.759
+      ]
+    }
+  }
+}

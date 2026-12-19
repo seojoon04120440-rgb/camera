@@ -1,0 +1,180 @@
+package com.shutter_rig;
+
+import java.util.List;
+import java.util.Locale;
+
+import org.jetbrains.annotations.Nullable;
+
+import net.minecraft.client.item.TooltipContext;
+import net.minecraft.item.Item;
+import net.minecraft.item.ItemStack;
+import net.minecraft.text.MutableText;
+import net.minecraft.text.Text;
+import net.minecraft.util.Formatting;
+import net.minecraft.util.Identifier;
+import net.minecraft.world.World;
+
+/**
+ * 교체형 부착물 (렌즈 / 플래시 / 그립 / 뷰파인더).
+ *
+ * <p>각 부착물은 {@link Spec} 으로 성능을, {@link #getPartModel()} 으로 3D 파츠 모델을 가집니다.
+ * 파츠 모델은 바디와 분리된 JSON 이고, 렌더러가 소켓 위치로 옮겨 그립니다.
+ */
+public class AttachmentItem extends Item {
+	private final AttachmentSlot slot;
+	private final Spec spec;
+	private final Identifier partModel;
+
+	public AttachmentItem(Settings settings, AttachmentSlot slot, Spec spec, String partName) {
+		super(settings);
+		this.slot = slot;
+		this.spec = spec;
+		this.partModel = ShutterRigMod.id("item/rig/" + partName);
+	}
+
+	public AttachmentSlot getSlot() {
+		return this.slot;
+	}
+
+	public Spec getSpec() {
+		return this.spec;
+	}
+
+	/** 바디 위에 그릴 3D 파츠 모델 id (ModelLoadingPlugin 으로 추가 로딩됨). */
+	public Identifier getPartModel() {
+		return this.partModel;
+	}
+
+	@Override
+	public void appendTooltip(ItemStack stack, @Nullable World world, List<Text> tooltip, TooltipContext context) {
+		tooltip.add(Text.translatable("tooltip.shutter_rig.slot", this.slot.socketName()).formatted(Formatting.DARK_GRAY));
+		this.spec.describe(this.slot, tooltip);
+	}
+
+	private static String fmt(float v) {
+		return (Math.abs(v - Math.round(v)) < 0.05f) ? String.valueOf(Math.round(v)) : String.format(Locale.ROOT, "%.1f", v);
+	}
+
+	/**
+	 * 부착물 성능 사양. 렌즈는 기본값을 정하고, 나머지 부착물은 더하기/곱하기 보정값을 가집니다.
+	 * 체이닝 세터로 만들고, 만든 뒤에는 읽기 전용으로만 씁니다.
+	 */
+	public static final class Spec {
+		// --- 렌즈 기본값 ----------------------------------------------------------------------
+		public float focalMin = 18.0f;
+		public float focalMax = 18.0f;
+		public float apertureWide = 2.8f;
+		public float apertureTele = 2.8f;
+		public float rangeMin = 12.0f;
+		public float rangeMax = 12.0f;
+		/** 중앙 초점 반경 (수직 반화각 대비 비율). */
+		public float centerRadius = 0.25f;
+		public float centerMult = 1.8f;
+		public float baseDamage = 7.0f;
+		public float peripheralDamage = 2.5f;
+		public float knockback = 0.45f;
+		public int stunTicks = 30;
+		public int cooldownTicks = 14;
+		public float bulbRadius = 8.0f;
+		public float bulbMult = 1.0f;
+		/** 사진 모드 비네팅 세기 0~1. */
+		public float vignette = 0.2f;
+		/** 마운트 면에서 후드 끝까지 길이 (모델 픽셀). GUI 아이콘 크기 맞춤용. */
+		public float lensLength = 13.6f;
+
+		// --- 보정값 (플래시 / 그립 / 뷰파인더) -----------------------------------------------
+		public float rangeBonus = 0.0f;
+		public float centerRadiusBonus = 0.0f;
+		public float centerMultBonus = 0.0f;
+		public float cooldownMult = 1.0f;
+		public int dazzleTicks = 0;
+		public float flashPower = 0.0f;
+		public float knockbackBonus = 0.0f;
+		public float bulbRateMult = 1.0f;
+		public float bulbRadiusBonus = 0.0f;
+		public float regenMult = 1.0f;
+		/** 조준(우클릭 홀드) 시 추가 확대 배율. */
+		public float aimMagnification = 1.0f;
+		/** 조준하지 않아도 AF 추적 박스를 표시. */
+		public boolean afAssist = false;
+
+		// --- 3D 파츠 배치 (소켓 - 파츠 앵커, 모델 픽셀) --------------------------------------
+		public float offsetX;
+		public float offsetY;
+		public float offsetZ;
+
+		public static Spec lens(float focalMin, float focalMax) {
+			Spec s = new Spec();
+			s.focalMin = focalMin;
+			s.focalMax = focalMax;
+			return s;
+		}
+
+		public static Spec mod() {
+			return new Spec();
+		}
+
+		public Spec aperture(float wide, float tele) { this.apertureWide = wide; this.apertureTele = tele; return this; }
+		public Spec range(float min, float max) { this.rangeMin = min; this.rangeMax = max; return this; }
+		public Spec center(float radius, float mult) { this.centerRadius = radius; this.centerMult = mult; return this; }
+		public Spec damage(float base, float peripheral) { this.baseDamage = base; this.peripheralDamage = peripheral; return this; }
+		public Spec knockback(float kb) { this.knockback = kb; return this; }
+		public Spec stun(int ticks) { this.stunTicks = ticks; return this; }
+		public Spec cooldown(int ticks) { this.cooldownTicks = ticks; return this; }
+		public Spec bulb(float radius, float mult) { this.bulbRadius = radius; this.bulbMult = mult; return this; }
+		public Spec vignette(float v) { this.vignette = v; return this; }
+		public Spec length(float px) { this.lensLength = px; return this; }
+
+		public Spec rangeBonus(float v) { this.rangeBonus = v; return this; }
+		public Spec centerBonus(float radius, float mult) { this.centerRadiusBonus = radius; this.centerMultBonus = mult; return this; }
+		public Spec cooldownMult(float v) { this.cooldownMult = v; return this; }
+		public Spec flash(int dazzle, float power) { this.dazzleTicks = dazzle; this.flashPower = power; return this; }
+		public Spec knockbackBonus(float v) { this.knockbackBonus = v; return this; }
+		public Spec bulbMods(float rateMult, float radiusBonus) { this.bulbRateMult = rateMult; this.bulbRadiusBonus = radiusBonus; return this; }
+		public Spec regen(float mult) { this.regenMult = mult; return this; }
+		public Spec magnify(float mult) { this.aimMagnification = mult; return this; }
+		public Spec afAssist() { this.afAssist = true; return this; }
+		public Spec offset(float x, float y, float z) { this.offsetX = x; this.offsetY = y; this.offsetZ = z; return this; }
+
+		public boolean isZoom() {
+			return this.focalMax > this.focalMin + 0.01f;
+		}
+
+		void describe(AttachmentSlot slot, List<Text> out) {
+			if (slot == AttachmentSlot.LENS) {
+				String focal = this.isZoom() ? fmt(this.focalMin) + "–" + fmt(this.focalMax) + "mm" : fmt(this.focalMin) + "mm";
+				String ap = this.apertureWide == this.apertureTele ? "F" + fmt(this.apertureWide)
+						: "F" + fmt(this.apertureWide) + "–" + fmt(this.apertureTele);
+				out.add(Text.literal(focal + "  " + ap + "  (" + fmt((float) FrameMath.equivalent35(this.focalMin))
+						+ (this.isZoom() ? "–" + fmt((float) FrameMath.equivalent35(this.focalMax)) : "") + "mm eq)").formatted(Formatting.GRAY));
+				out.add(stat("range", (this.rangeMin == this.rangeMax ? fmt(this.rangeMin) : fmt(this.rangeMin) + "–" + fmt(this.rangeMax)) + "m"));
+				out.add(stat("center", "×" + fmt(this.centerMult) + " / " + Math.round(this.centerRadius * 100) + "%"));
+				out.add(stat("cooldown", String.format(Locale.ROOT, "%.2fs", this.cooldownTicks / 20f)));
+				out.add(stat("bulb", fmt(this.bulbRadius) + "m ×" + fmt(this.bulbMult)));
+				return;
+			}
+			if (this.rangeBonus != 0) out.add(bonus("range", "+" + fmt(this.rangeBonus) + "m"));
+			if (this.centerRadiusBonus != 0) out.add(bonus("center_radius", "+" + Math.round(this.centerRadiusBonus * 100) + "%"));
+			if (this.centerMultBonus != 0) out.add(bonus("center", "+" + fmt(this.centerMultBonus)));
+			if (this.cooldownMult != 1f) out.add(bonus("cooldown", (this.cooldownMult < 1 ? "-" : "+") + Math.round(Math.abs(1 - this.cooldownMult) * 100) + "%"));
+			if (this.dazzleTicks > 0) out.add(bonus("dazzle", String.format(Locale.ROOT, "%.1fs", this.dazzleTicks / 20f)));
+			if (this.flashPower != 0) out.add(bonus("flash_power", "+" + fmt(this.flashPower)));
+			if (this.knockbackBonus != 0) out.add(bonus("knockback", "+" + fmt(this.knockbackBonus)));
+			if (this.bulbRateMult != 1f) out.add(bonus("bulb_rate", "×" + fmt(this.bulbRateMult)));
+			if (this.bulbRadiusBonus != 0) out.add(bonus("bulb_radius", "+" + fmt(this.bulbRadiusBonus) + "m"));
+			if (this.regenMult != 1f) out.add(bonus("regen", "×" + fmt(this.regenMult)));
+			if (this.aimMagnification != 1f) out.add(bonus("magnify", "×" + fmt(this.aimMagnification)));
+			if (this.afAssist) out.add(Text.translatable("tooltip.shutter_rig.af_assist").formatted(Formatting.GRAY));
+		}
+
+		private static Text stat(String key, String value) {
+			MutableText t = Text.translatable("stat.shutter_rig." + key).formatted(Formatting.DARK_GRAY);
+			return t.append(Text.literal("  " + value).formatted(Formatting.GRAY));
+		}
+
+		private static Text bonus(String key, String value) {
+			MutableText t = Text.translatable("stat.shutter_rig." + key).formatted(Formatting.DARK_GRAY);
+			return t.append(Text.literal("  " + value).formatted(Formatting.GOLD));
+		}
+	}
+}

@@ -1,0 +1,24 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "equipment",
+  "pattern": [
+    "CGC",
+    "C C",
+    "IGI"
+  ],
+  "key": {
+    "C": {
+      "item": "minecraft:black_dye"
+    },
+    "G": {
+      "item": "minecraft:glass_pane"
+    },
+    "I": {
+      "item": "minecraft:iron_ingot"
+    }
+  },
+  "result": {
+    "item": "shutter_rig:finder_loupe",
+    "count": 1
+  }
+}

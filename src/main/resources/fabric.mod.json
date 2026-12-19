@@ -1,0 +1,28 @@
+{
+  "schemaVersion": 1,
+  "id": "shutter_rig",
+  "version": "${version}",
+  "name": "ShutterRig: Frame-Capture Arsenal",
+  "description": "Tactical optical camera weapon. Modular lens / flash / grip / viewfinder rig with frame-capture judgement, bulb long-exposure and a real photo mode that saves screenshots.",
+  "authors": ["shutter_rig"],
+  "contact": {},
+  "license": "MIT",
+  "icon": "assets/shutter_rig/icon.png",
+  "environment": "*",
+  "entrypoints": {
+    "main": ["com.shutter_rig.ShutterRigMod"],
+    "client": ["com.shutter_rig.client.ShutterRigClient"]
+  },
+  "mixins": [
+    {
+      "config": "shutter_rig.client.mixins.json",
+      "environment": "client"
+    }
+  ],
+  "depends": {
+    "fabricloader": ">=${loader_version}",
+    "minecraft": "~${minecraft_version}",
+    "java": ">=17",
+    "fabric-api": "*"
+  }
+}

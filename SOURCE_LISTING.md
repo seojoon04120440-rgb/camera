@@ -1,0 +1,7021 @@
+# ShutterRig 전체 소스 (요청한 출력 순서)
+형상 JSON(`models/item/rig/*.json`, 바디 127개 + 파츠 518개 큐브)은 수천 줄이라 여기에 펼치지 않고, 그것을 그대로 만들어 내는 `tools/gen_assets.py` 를 마지막에 실었습니다. 실제 파일은 zip 안에 모두 들어 있습니다.
+
+## `gradle.properties`
+
+```properties
+# ShutterRig: Frame-Capture Arsenal
+org.gradle.jvmargs=-Xmx2G
+org.gradle.parallel=true
+
+# Fabric Properties  (https://fabricmc.net/develop)
+minecraft_version=1.20.1
+yarn_mappings=1.20.1+build.10
+loader_version=0.15.11
+loom_version=1.5.4
+
+# Mod Properties
+mod_version=1.0.0
+maven_group=com.shutter_rig
+archives_base_name=shutter_rig
+
+# Dependencies
+fabric_version=0.92.2+1.20.1
+```
+
+## `build.gradle`
+
+```groovy
+plugins {
+	id 'fabric-loom' version "${loom_version}"
+	id 'maven-publish'
+}
+
+version = project.mod_version
+group = project.maven_group
+
+base {
+	archivesName = project.archives_base_name
+}
+
+repositories {
+	// Fabric / Minecraft 저장소는 Loom 이 자동으로 추가합니다.
+	mavenCentral()
+}
+
+loom {
+	// 공통(main) 코드가 클라이언트 클래스를 참조하면 컴파일 단계에서 실패하도록 분리합니다.
+	// → 전용 서버에서 클라이언트 클래스 로딩으로 인한 크래시를 원천 차단.
+	splitEnvironmentSourceSets()
+
+	mods {
+		"shutter_rig" {
+			sourceSet sourceSets.main
+			sourceSet sourceSets.client
+		}
+	}
+}
+
+dependencies {
+	minecraft "com.mojang:minecraft:${project.minecraft_version}"
+	mappings "net.fabricmc:yarn:${project.yarn_mappings}:v2"
+	modImplementation "net.fabricmc:fabric-loader:${project.loader_version}"
+	modImplementation "net.fabricmc.fabric-api:fabric-api:${project.fabric_version}"
+}
+
+processResources {
+	inputs.property "version", project.version
+	inputs.property "minecraft_version", project.minecraft_version
+	inputs.property "loader_version", project.loader_version
+	filteringCharset "UTF-8"
+
+	filesMatching("fabric.mod.json") {
+		expand "version": project.version,
+				"minecraft_version": project.minecraft_version,
+				"loader_version": project.loader_version
+	}
+}
+
+def targetJavaVersion = 17
+tasks.withType(JavaCompile).configureEach {
+	it.options.encoding = "UTF-8"
+	it.options.release.set(targetJavaVersion)
+}
+
+java {
+	toolchain.languageVersion = JavaLanguageVersion.of(targetJavaVersion)
+	withSourcesJar()
+	sourceCompatibility = JavaVersion.VERSION_17
+	targetCompatibility = JavaVersion.VERSION_17
+}
+
+jar {
+	from("LICENSE") {
+		rename { "${it}_${project.base.archivesName.get()}" }
+	}
+}
+```
+
+## `settings.gradle`
+
+```groovy
+pluginManagement {
+	repositories {
+		maven {
+			name = 'Fabric'
+			url = 'https://maven.fabricmc.net/'
+		}
+		mavenCentral()
+		gradlePluginPortal()
+	}
+}
+
+rootProject.name = 'shutter_rig'
+```
+
+## `src/main/resources/fabric.mod.json`
+
+```json
+{
+  "schemaVersion": 1,
+  "id": "shutter_rig",
+  "version": "${version}",
+  "name": "ShutterRig: Frame-Capture Arsenal",
+  "description": "Tactical optical camera weapon. Modular lens / flash / grip / viewfinder rig with frame-capture judgement, bulb long-exposure and a real photo mode that saves screenshots.",
+  "authors": ["shutter_rig"],
+  "contact": {},
+  "license": "MIT",
+  "icon": "assets/shutter_rig/icon.png",
+  "environment": "*",
+  "entrypoints": {
+    "main": ["com.shutter_rig.ShutterRigMod"],
+    "client": ["com.shutter_rig.client.ShutterRigClient"]
+  },
+  "mixins": [
+    {
+      "config": "shutter_rig.client.mixins.json",
+      "environment": "client"
+    }
+  ],
+  "depends": {
+    "fabricloader": ">=${loader_version}",
+    "minecraft": "~${minecraft_version}",
+    "java": ">=17",
+    "fabric-api": "*"
+  }
+}
+```
+
+## `src/client/resources/shutter_rig.client.mixins.json`
+
+```json
+{
+  "required": true,
+  "minVersion": "0.8",
+  "package": "com.shutter_rig.mixin.client",
+  "compatibilityLevel": "JAVA_17",
+  "client": [
+    "GameRendererMixin",
+    "MinecraftClientMixin",
+    "MouseMixin"
+  ],
+  "injectors": {
+    "defaultRequire": 1
+  }
+}
+```
+
+## `src/main/java/com/shutter_rig/ShutterRigMod.java`
+
+```java
+package com.shutter_rig;
+
+import net.fabricmc.api.ModInitializer;
+import net.fabricmc.fabric.api.particle.v1.FabricParticleTypes;
+import net.minecraft.particle.DefaultParticleType;
+import net.minecraft.registry.Registries;
+import net.minecraft.registry.Registry;
+import net.minecraft.util.Identifier;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
+/**
+ * ShutterRig: Frame-Capture Arsenal — 공통(서버+클라이언트) 진입점.
+ *
+ * <p>이 패키지(src/main)는 클라이언트 클래스를 절대 참조하지 않습니다. Loom 의
+ * splitEnvironmentSourceSets 로 컴파일 단계에서 강제되므로 전용 서버에서도 안전합니다.
+ */
+public class ShutterRigMod implements ModInitializer {
+	public static final String MOD_ID = "shutter_rig";
+	public static final Logger LOGGER = LoggerFactory.getLogger(MOD_ID);
+
+	/** 초점 브라켓 "[ + ]" 파티클. 속도 인자: vx = 크기, vy = 색(0 흰색 / 1 앰버 / 2 적색), vz = 수명 배율. */
+	public static final DefaultParticleType FOCUS_BRACKET = FabricParticleTypes.simple(true);
+
+	public static Identifier id(String path) {
+		return new Identifier(MOD_ID, path);
+	}
+
+	@Override
+	public void onInitialize() {
+		ModSounds.register();
+		ModItems.register();
+		Registry.register(Registries.PARTICLE_TYPE, id("focus_bracket"), FOCUS_BRACKET);
+		ModPackets.registerServerReceivers();
+		ShutterCaptureHandler.init();
+		LOGGER.info("[ShutterRig] frame-capture arsenal loaded: {} attachments", ModItems.ATTACHMENTS.size());
+	}
+}
+```
+
+## `src/main/java/com/shutter_rig/ModSounds.java`
+
+```java
+package com.shutter_rig;
+
+import net.minecraft.registry.Registries;
+import net.minecraft.registry.Registry;
+import net.minecraft.sound.SoundEvent;
+import net.minecraft.util.Identifier;
+
+/** 사운드 훅. 실제 파일은 assets/shutter_rig/sounds/*.ogg (tools/gen_sounds.py 로 합성). */
+public final class ModSounds {
+	/** 2단 기계식 셔터음 (선막·후막). */
+	public static final SoundEvent SHUTTER_CLICK = register("shutter_click");
+	/** AF 합초 확인음 (삑-삑). 초점 락, 모드 전환에도 사용. */
+	public static final SoundEvent SHUTTER_FOCUS_BEEP = register("shutter_focus_beep");
+	/** 줌 링 / 초점 모터 구동음. */
+	public static final SoundEvent LENS_ZOOM = register("lens_zoom");
+	/** 스트로보 콘덴서 충전음 (벌브 충전 시작, 플래시 발광 후 리사이클). */
+	public static final SoundEvent FLASH_CAPACITOR_WHINE = register("flash_capacitor_whine");
+	/** 벌브 장노출 광역 촬영 폭발음. */
+	public static final SoundEvent BULB_EXPOSURE_BURST = register("bulb_exposure_burst");
+	/** 바요넷 / 핫슈 부착물 체결음. */
+	public static final SoundEvent ATTACHMENT_SNAP = register("attachment_snap");
+
+	private ModSounds() {
+	}
+
+	private static SoundEvent register(String name) {
+		Identifier id = ShutterRigMod.id(name);
+		return Registry.register(Registries.SOUND_EVENT, id, SoundEvent.of(id));
+	}
+
+	/** 클래스 로딩(=정적 필드 등록)을 보장하기 위한 호출용 메서드. */
+	public static void register() {
+	}
+}
+```
+
+## `src/main/java/com/shutter_rig/ModItems.java`
+
+```java
+package com.shutter_rig;
+
+import java.util.List;
+
+import net.fabricmc.fabric.api.itemgroup.v1.FabricItemGroup;
+import net.minecraft.item.Item;
+import net.minecraft.item.ItemGroup;
+import net.minecraft.item.ItemStack;
+import net.minecraft.registry.Registries;
+import net.minecraft.registry.Registry;
+import net.minecraft.text.Text;
+import net.minecraft.util.Rarity;
+
+/**
+ * 아이템 등록 + 부착물 밸런스 표.
+ *
+ * <p>offset(...) 값 = 바디 소켓 좌표 - 파츠 모델 앵커 (모델 픽셀). tools/gen_assets.py 의 SOCKETS 와 각
+ * build_* 함수의 앵커에서 계산됩니다.
+ */
+public final class ModItems {
+	// --- 베이스 바디 ------------------------------------------------------------------------------
+	public static final CameraBodyItem CAMERA_BODY = register("camera_body",
+			new CameraBodyItem(new Item.Settings().maxCount(1).fireproof().rarity(Rarity.EPIC)));
+
+	// --- 렌즈 (앵커 8,8,24 → E 마운트 7.2,8.9,5.48) ------------------------------------------
+	/** 표준 줌 18-50mm F2.8 (기본 렌즈). 밸런스형. */
+	public static final AttachmentItem LENS_SIGMA_18_50 = attachment("lens_sigma_18_50", AttachmentSlot.LENS, Rarity.RARE,
+			AttachmentItem.Spec.lens(18, 50).aperture(2.8f, 2.8f).range(16, 30).center(0.26f, 1.8f).damage(7.0f, 2.5f)
+					.knockback(0.45f).stun(30).cooldown(14).bulb(9.0f, 1.0f).vignette(0.18f).length(13.7f)
+					.offset(-0.8f, 0.9f, -18.52f));
+	/** 망원 줌 70-350mm F4.5-6.3. 장거리 저격, 좁은 화각, 높은 중앙 배율. */
+	public static final AttachmentItem LENS_TELEPHOTO = attachment("lens_telephoto", AttachmentSlot.LENS, Rarity.EPIC,
+			AttachmentItem.Spec.lens(70, 350).aperture(4.5f, 6.3f).range(36, 72).center(0.30f, 2.4f).damage(8.0f, 1.5f)
+					.knockback(0.30f).stun(40).cooldown(22).bulb(7.0f, 0.8f).vignette(0.12f).length(22.9f)
+					.offset(-0.8f, 0.9f, -18.52f));
+	/** 초광각 줌 10-18mm F4. 넓은 화각으로 다수 제압, 외곽 넉백 강화. */
+	public static final AttachmentItem LENS_WIDE = attachment("lens_wide", AttachmentSlot.LENS, Rarity.RARE,
+			AttachmentItem.Spec.lens(10, 18).aperture(4.0f, 4.0f).range(10, 16).center(0.20f, 1.5f).damage(6.0f, 3.0f)
+					.knockback(0.70f).stun(20).cooldown(12).bulb(12.0f, 1.1f).vignette(0.32f).length(11.1f)
+					.offset(-0.8f, 0.9f, -18.52f));
+	/** 매크로 30mm F3.5 (단렌즈, 줌 없음). 초근접 일격, 최장 경직. */
+	public static final AttachmentItem LENS_MACRO = attachment("lens_macro", AttachmentSlot.LENS, Rarity.RARE,
+			AttachmentItem.Spec.lens(30, 30).aperture(3.5f, 3.5f).range(6, 6).center(0.34f, 3.0f).damage(9.0f, 2.0f)
+					.knockback(0.35f).stun(60).cooldown(18).bulb(6.0f, 1.3f).vignette(0.22f).length(7.4f)
+					.offset(-0.8f, 0.9f, -18.52f));
+
+	// --- 플래시 (앵커 8,2,8 → 핫슈 7.2,12.75,8) ------------------------------------------------
+	/** 소형 스피드라이트 (TT350 급). 강한 눈부심. */
+	public static final AttachmentItem FLASH_SPEEDLITE = attachment("flash_speedlite", AttachmentSlot.FLASH, Rarity.RARE,
+			AttachmentItem.Spec.mod().flash(50, 1.5f).cooldownMult(1.1f).bulbMods(1.25f, 0.0f).regen(0.9f)
+					.offset(-0.8f, 10.75f, 0.0f));
+	/** 클립온 미니 플래시. 가볍고 빠른 리사이클. */
+	public static final AttachmentItem FLASH_MINI = attachment("flash_mini", AttachmentSlot.FLASH, Rarity.UNCOMMON,
+			AttachmentItem.Spec.mod().flash(25, 1.0f).bulbMods(1.1f, 0.0f)
+					.offset(-0.8f, 10.75f, 0.0f));
+
+	// --- 그립 (삼각대 소켓 7.2,4,8) ------------------------------------------------------------
+	/** 슈팅 그립 (미니 삼각대 겸용). 안정성: 쿨다운 감소 + 중앙 영역 확대. */
+	public static final AttachmentItem GRIP_SHOOTING = attachment("grip_shooting", AttachmentSlot.GRIP, Rarity.UNCOMMON,
+			AttachmentItem.Spec.mod().cooldownMult(0.8f).centerBonus(0.04f, 0.0f).knockbackBonus(0.1f)
+					.offset(-0.8f, -24.0f, 0.0f));
+	/** 알루미늄 케이지 + 아르카 플레이트. 묵직함: 넉백·중앙 배율·벌브 반경 증가. */
+	public static final AttachmentItem GRIP_CAGE = attachment("grip_cage", AttachmentSlot.GRIP, Rarity.UNCOMMON,
+			AttachmentItem.Spec.mod().knockbackBonus(0.35f).centerBonus(0.0f, 0.2f).bulbMods(1.0f, 1.5f).cooldownMult(0.95f)
+					.offset(0.0f, 0.0f, 0.0f));
+
+	// --- 뷰파인더 (EVF 접안부 / LCD) ----------------------------------------------------------
+	/** 3x LCD 루페. 사거리·중앙 영역 증가, 조준 확대 ×1.2, AF 보조 상시 표시. */
+	public static final AttachmentItem FINDER_LOUPE = attachment("finder_loupe", AttachmentSlot.VIEWFINDER, Rarity.RARE,
+			AttachmentItem.Spec.mod().rangeBonus(8.0f).centerBonus(0.05f, 0.0f).magnify(1.2f).afAssist()
+					.offset(-2.2f, -0.55f, 2.74f));
+	/** 대형 아이컵. 가벼운 사거리 보정 + 노출 회복 증가. */
+	public static final AttachmentItem FINDER_EYECUP = attachment("finder_eyecup", AttachmentSlot.VIEWFINDER, Rarity.UNCOMMON,
+			AttachmentItem.Spec.mod().rangeBonus(3.0f).centerBonus(0.02f, 0.0f).regen(1.15f)
+					.offset(-5.75f, 3.56f, 3.27f));
+
+	public static final List<AttachmentItem> ATTACHMENTS = List.of(
+			LENS_SIGMA_18_50, LENS_TELEPHOTO, LENS_WIDE, LENS_MACRO,
+			FLASH_SPEEDLITE, FLASH_MINI,
+			GRIP_SHOOTING, GRIP_CAGE,
+			FINDER_LOUPE, FINDER_EYECUP);
+
+	public static final ItemGroup GROUP = Registry.register(Registries.ITEM_GROUP, ShutterRigMod.id("main"),
+			FabricItemGroup.builder()
+					.icon(ModItems::kitStack)
+					.displayName(Text.translatable("itemGroup.shutter_rig.main"))
+					.entries((context, entries) -> {
+						entries.add(kitStack());
+						for (AttachmentItem item : ATTACHMENTS) {
+							entries.add(new ItemStack(item));
+						}
+					})
+					.build());
+
+	private ModItems() {
+	}
+
+	/** 기본 렌즈가 장착된 카메라. */
+	public static ItemStack kitStack() {
+		ItemStack stack = new ItemStack(CAMERA_BODY);
+		RigState.ensureInitialized(stack);
+		return stack;
+	}
+
+	private static AttachmentItem attachment(String name, AttachmentSlot slot, Rarity rarity, AttachmentItem.Spec spec) {
+		return register(name, new AttachmentItem(new Item.Settings().maxCount(1).rarity(rarity), slot, spec, name));
+	}
+
+	private static <T extends Item> T register(String name, T item) {
+		return Registry.register(Registries.ITEM, ShutterRigMod.id(name), item);
+	}
+
+	public static void register() {
+	}
+}
+```
+
+## `src/main/java/com/shutter_rig/AttachmentSlot.java`
+
+```java
+package com.shutter_rig;
+
+import net.minecraft.text.Text;
+
+/**
+ * 카메라 바디의 4개 부착 슬롯과 3D 소켓.
+ *
+ * <p>소켓 좌표는 바디 모델(models/item/rig/camera_body_base.json) 좌표계의 픽셀 단위(16 = 1블록)이며
+ * tools/gen_assets.py 의 SOCKETS 와 같은 값입니다. 바디 좌표계: 뒤(촬영자)에서 볼 때 +X 가 그립 쪽,
+ * 렌즈는 -Z(north) 방향, 1 픽셀 = 7.5mm.
+ */
+public enum AttachmentSlot {
+	/** 전면 E 마운트 (바요넷 플랜지 중심). */
+	LENS("lens", "lens_mount", 7.2f, 8.9f, 5.48f),
+	/** 상단 멀티 인터페이스 핫슈. */
+	FLASH("flash", "flash_hotshoe", 7.2f, 12.75f, 8.0f),
+	/** 하단 삼각대 소켓 (1/4"). */
+	GRIP("grip", "grip_mount", 7.2f, 4.0f, 8.0f),
+	/** 후면 EVF 접안부. */
+	VIEWFINDER("viewfinder", "finder_mount", 2.25f, 11.56f, 11.27f);
+
+	public static final AttachmentSlot[] VALUES = values();
+
+	public final String key;
+	public final String socket;
+	public final float socketX;
+	public final float socketY;
+	public final float socketZ;
+
+	AttachmentSlot(String key, String socket, float x, float y, float z) {
+		this.key = key;
+		this.socket = socket;
+		this.socketX = x;
+		this.socketY = y;
+		this.socketZ = z;
+	}
+
+	public Text displayName() {
+		return Text.translatable("slot.shutter_rig." + this.key);
+	}
+
+	public Text socketName() {
+		return Text.translatable("socket.shutter_rig." + this.socket);
+	}
+
+	public static AttachmentSlot byIndex(int index) {
+		return index >= 0 && index < VALUES.length ? VALUES[index] : null;
+	}
+}
+```
+
+## `src/main/java/com/shutter_rig/RigState.java`
+
+```java
+package com.shutter_rig;
+
+import java.util.EnumMap;
+import java.util.Map;
+
+import org.jetbrains.annotations.Nullable;
+
+import net.minecraft.item.ItemStack;
+import net.minecraft.nbt.NbtCompound;
+import net.minecraft.nbt.NbtElement;
+import net.minecraft.util.math.MathHelper;
+
+/**
+ * 카메라 바디의 모듈 상태 (아이템 NBT 직렬화) + 조합 성능 계산 + 서버 런타임 상태.
+ *
+ * <pre>
+ * camera_body NBT
+ * └─ ShutterRig (compound)
+ *    ├─ lens / flash / grip / viewfinder : 장착된 부착물 ItemStack NBT (없으면 키 없음)
+ *    ├─ Mode    : byte  0 = 공격, 1 = 사진
+ *    ├─ Shutter : int   셔터 카운트 (실제 카메라처럼 누적)
+ *    └─ Init    : bool  기본 렌즈 장착 완료 여부
+ * </pre>
+ */
+public final class RigState {
+	public static final String ROOT = "ShutterRig";
+	private static final String MODE = "Mode";
+	private static final String SHUTTER = "Shutter";
+	private static final String INIT = "Init";
+
+	private RigState() {
+	}
+
+	public enum Mode {
+		ATTACK, PHOTO;
+
+		public Mode next() {
+			return this == ATTACK ? PHOTO : ATTACK;
+		}
+
+		public static Mode byId(int id) {
+			return id == 1 ? PHOTO : ATTACK;
+		}
+	}
+
+	// ------------------------------------------------------------------------------------------
+	// NBT
+
+	@Nullable
+	public static NbtCompound root(ItemStack camera) {
+		return camera.getSubNbt(ROOT);
+	}
+
+	public static NbtCompound rootOrCreate(ItemStack camera) {
+		return camera.getOrCreateSubNbt(ROOT);
+	}
+
+	/** 처음 만들어진 카메라에 기본 렌즈(시그마 18-50)를 장착합니다. 한 번만 동작합니다. */
+	public static void ensureInitialized(ItemStack camera) {
+		if (camera.isEmpty()) {
+			return;
+		}
+		NbtCompound root = root(camera);
+		if (root != null && root.getBoolean(INIT)) {
+			return;
+		}
+		root = rootOrCreate(camera);
+		root.putBoolean(INIT, true);
+		if (!root.contains(AttachmentSlot.LENS.key, NbtElement.COMPOUND_TYPE)) {
+			root.put(AttachmentSlot.LENS.key, new ItemStack(ModItems.LENS_SIGMA_18_50).writeNbt(new NbtCompound()));
+		}
+	}
+
+	public static ItemStack get(ItemStack camera, AttachmentSlot slot) {
+		NbtCompound root = root(camera);
+		if (root == null || !root.contains(slot.key, NbtElement.COMPOUND_TYPE)) {
+			return ItemStack.EMPTY;
+		}
+		ItemStack stack = ItemStack.fromNbt(root.getCompound(slot.key));
+		return stack.getItem() instanceof AttachmentItem ? stack : ItemStack.EMPTY;
+	}
+
+	public static void set(ItemStack camera, AttachmentSlot slot, ItemStack attachment) {
+		NbtCompound root = rootOrCreate(camera);
+		root.putBoolean(INIT, true);
+		if (attachment.isEmpty()) {
+			root.remove(slot.key);
+		} else {
+			ItemStack one = attachment.copyWithCount(1);
+			root.put(slot.key, one.writeNbt(new NbtCompound()));
+		}
+	}
+
+	@Nullable
+	public static AttachmentItem attachment(ItemStack camera, AttachmentSlot slot) {
+		ItemStack s = get(camera, slot);
+		return s.isEmpty() ? null : (AttachmentItem) s.getItem();
+	}
+
+	public static Map<AttachmentSlot, ItemStack> all(ItemStack camera) {
+		Map<AttachmentSlot, ItemStack> map = new EnumMap<>(AttachmentSlot.class);
+		for (AttachmentSlot slot : AttachmentSlot.VALUES) {
+			map.put(slot, get(camera, slot));
+		}
+		return map;
+	}
+
+	public static Mode getMode(ItemStack camera) {
+		NbtCompound root = root(camera);
+		return root == null ? Mode.ATTACK : Mode.byId(root.getByte(MODE));
+	}
+
+	public static void setMode(ItemStack camera, Mode mode) {
+		rootOrCreate(camera).putByte(MODE, (byte) mode.ordinal());
+	}
+
+	public static int getShutterCount(ItemStack camera) {
+		NbtCompound root = root(camera);
+		return root == null ? 0 : root.getInt(SHUTTER);
+	}
+
+	public static void incrementShutter(ItemStack camera) {
+		NbtCompound root = rootOrCreate(camera);
+		root.putInt(SHUTTER, root.getInt(SHUTTER) + 1);
+	}
+
+	// ------------------------------------------------------------------------------------------
+	// 조합 성능
+
+	public static Stats stats(ItemStack camera) {
+		Stats s = new Stats();
+		AttachmentItem lens = attachment(camera, AttachmentSlot.LENS);
+		if (lens != null) {
+			AttachmentItem.Spec l = lens.getSpec();
+			s.lens = lens;
+			s.hasLens = true;
+			s.focalMin = l.focalMin;
+			s.focalMax = l.focalMax;
+			s.apertureWide = l.apertureWide;
+			s.apertureTele = l.apertureTele;
+			s.rangeMin = l.rangeMin;
+			s.rangeMax = l.rangeMax;
+			s.centerRadius = l.centerRadius;
+			s.centerMult = l.centerMult;
+			s.baseDamage = l.baseDamage;
+			s.peripheralDamage = l.peripheralDamage;
+			s.knockback = l.knockback;
+			s.stunTicks = l.stunTicks;
+			s.cooldownTicks = l.cooldownTicks;
+			s.bulbRadius = l.bulbRadius;
+			s.bulbMult = l.bulbMult;
+			s.vignette = l.vignette;
+			s.lensLength = l.lensLength;
+		}
+		float cooldownMult = 1.0f;
+		for (AttachmentSlot slot : new AttachmentSlot[] {AttachmentSlot.FLASH, AttachmentSlot.GRIP, AttachmentSlot.VIEWFINDER}) {
+			AttachmentItem item = attachment(camera, slot);
+			if (item == null) {
+				continue;
+			}
+			AttachmentItem.Spec m = item.getSpec();
+			switch (slot) {
+				case FLASH -> s.hasFlash = true;
+				case GRIP -> s.hasGrip = true;
+				case VIEWFINDER -> s.hasFinder = true;
+				default -> { }
+			}
+			s.rangeMin += m.rangeBonus;
+			s.rangeMax += m.rangeBonus;
+			s.centerRadius += m.centerRadiusBonus;
+			s.centerMult += m.centerMultBonus;
+			cooldownMult *= m.cooldownMult;
+			s.dazzleTicks += m.dazzleTicks;
+			s.flashPower += m.flashPower;
+			s.knockback += m.knockbackBonus;
+			s.bulbRateMult *= m.bulbRateMult;
+			s.bulbRadius += m.bulbRadiusBonus;
+			s.regenMult *= m.regenMult;
+			s.aimMagnification *= m.aimMagnification;
+			s.afAssist |= m.afAssist;
+		}
+		s.cooldownTicks = Math.max(4, Math.round(s.cooldownTicks * cooldownMult));
+		s.centerRadius = MathHelper.clamp(s.centerRadius, 0.05f, 0.9f);
+		return s;
+	}
+
+	/** 장착 조합으로 계산된 최종 성능. */
+	public static final class Stats {
+		@Nullable
+		public AttachmentItem lens;
+		public boolean hasLens;
+		public boolean hasFlash;
+		public boolean hasGrip;
+		public boolean hasFinder;
+		public float focalMin = 18.0f;
+		public float focalMax = 18.0f;
+		public float apertureWide = 2.8f;
+		public float apertureTele = 2.8f;
+		public float rangeMin;
+		public float rangeMax;
+		public float centerRadius = 0.25f;
+		public float centerMult = 1.0f;
+		public float baseDamage;
+		public float peripheralDamage;
+		public float knockback;
+		public int stunTicks;
+		public int cooldownTicks = 20;
+		public float bulbRadius;
+		public float bulbMult = 1.0f;
+		public float vignette;
+		public float lensLength;
+		public int dazzleTicks;
+		public float flashPower;
+		public float bulbRateMult = 1.0f;
+		public float regenMult = 1.0f;
+		public float aimMagnification = 1.0f;
+		public boolean afAssist;
+
+		public boolean isZoom() {
+			return this.focalMax > this.focalMin + 0.01f;
+		}
+
+		public float clampFocal(float focal) {
+			return MathHelper.clamp(focal, this.focalMin, this.focalMax);
+		}
+
+		private float zoomT(float focal) {
+			return this.isZoom() ? MathHelper.clamp((focal - this.focalMin) / (this.focalMax - this.focalMin), 0.0f, 1.0f) : 1.0f;
+		}
+
+		/** 초점거리에 따른 사거리 (망원일수록 멀리). */
+		public float rangeAt(float focal) {
+			return MathHelper.lerp(this.zoomT(focal), this.rangeMin, this.rangeMax);
+		}
+
+		public float apertureAt(float focal) {
+			return MathHelper.lerp(this.zoomT(focal), this.apertureWide, this.apertureTele);
+		}
+
+		/** 조준(우클릭 홀드) 중이면 중앙 초점 영역과 배율이 15% 커집니다. */
+		public float centerRadius(boolean aiming) {
+			return this.centerRadius * (aiming ? 1.15f : 1.0f);
+		}
+
+		public float centerDamage(boolean aiming) {
+			return this.baseDamage * this.centerMult * (aiming ? 1.15f : 1.0f);
+		}
+
+		public float peripheralDamageTotal() {
+			return this.peripheralDamage + (this.hasFlash ? this.flashPower : 0.0f);
+		}
+
+		public float bulbDamage(float charge01) {
+			return (3.0f + 9.0f * charge01) * this.bulbMult;
+		}
+
+		public float bulbRadiusAt(float charge01) {
+			return this.bulbRadius * (0.45f + 0.55f * charge01);
+		}
+	}
+
+	// ------------------------------------------------------------------------------------------
+	// 서버 런타임 (플레이어별, 저장하지 않음)
+
+	public enum BulbSource { KEY, USE }
+
+	public static final class Runtime {
+		/** 노출 게이지 0~100. */
+		public float exposure = 100.0f;
+		public int cooldownUntil;
+		public int cooldownTotal = 1;
+		public boolean bulbActive;
+		public float bulbCharge;
+		public int bulbStart;
+		@Nullable
+		public BulbSource bulbSource;
+		public int lastSyncHash = Integer.MIN_VALUE;
+		public int syncTimer;
+		public boolean wasHolding;
+	}
+}
+```
+
+## `src/main/java/com/shutter_rig/ModPackets.java`
+
+```java
+package com.shutter_rig;
+
+import java.util.ArrayList;
+import java.util.List;
+
+import net.fabricmc.fabric.api.networking.v1.PacketByteBufs;
+import net.fabricmc.fabric.api.networking.v1.PlayerLookup;
+import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
+import net.minecraft.network.PacketByteBuf;
+import net.minecraft.server.network.ServerPlayerEntity;
+import net.minecraft.server.world.ServerWorld;
+import net.minecraft.util.Identifier;
+import net.minecraft.util.math.MathHelper;
+import net.minecraft.util.math.Vec3d;
+
+/**
+ * 네트워크 패킷 정의 (Fabric Networking API v1, 1.20.1).
+ *
+ * <pre>
+ * C2S shutter_capture   : mode(byte) focal(float)
+ * C2S bulb_start        : (없음)
+ * C2S bulb_release      : (없음)
+ * C2S equip_attachment  : slot(byte) inventorySlot(varint, -1 = 해제)
+ * C2S toggle_mode       : (없음)
+ * S2C sync_state        : exposure(float) cooldownRemaining(varint) cooldownTotal(varint) bulbCharge(float, -1 = 아님)
+ * S2C capture_fx        : CaptureFx (아래 참조)
+ * </pre>
+ * 페이로드 읽기는 네트워크 스레드에서, 게임 로직은 server.execute(...) 로 메인 스레드에서 처리합니다.
+ */
+public final class ModPackets {
+	public static final Identifier SHUTTER_CAPTURE = ShutterRigMod.id("shutter_capture");
+	public static final Identifier BULB_START = ShutterRigMod.id("bulb_start");
+	public static final Identifier BULB_RELEASE = ShutterRigMod.id("bulb_release");
+	public static final Identifier EQUIP_ATTACHMENT = ShutterRigMod.id("equip_attachment");
+	public static final Identifier TOGGLE_MODE = ShutterRigMod.id("toggle_mode");
+	public static final Identifier SYNC_STATE = ShutterRigMod.id("sync_state");
+	public static final Identifier CAPTURE_FX = ShutterRigMod.id("capture_fx");
+
+	private ModPackets() {
+	}
+
+	public static void registerServerReceivers() {
+		ServerPlayNetworking.registerGlobalReceiver(SHUTTER_CAPTURE, (server, player, handler, buf, sender) -> {
+			int mode = buf.readByte();
+			float focal = buf.readFloat();
+			if (!Float.isFinite(focal)) {
+				return;
+			}
+			server.execute(() -> ShutterCaptureHandler.capture(player, RigState.Mode.byId(mode), focal));
+		});
+		ServerPlayNetworking.registerGlobalReceiver(BULB_START, (server, player, handler, buf, sender) ->
+				server.execute(() -> ShutterCaptureHandler.beginBulb(player, RigState.BulbSource.KEY)));
+		ServerPlayNetworking.registerGlobalReceiver(BULB_RELEASE, (server, player, handler, buf, sender) ->
+				server.execute(() -> ShutterCaptureHandler.releaseBulb(player, RigState.BulbSource.KEY)));
+		ServerPlayNetworking.registerGlobalReceiver(EQUIP_ATTACHMENT, (server, player, handler, buf, sender) -> {
+			int slot = buf.readByte();
+			int invSlot = buf.readVarInt();
+			server.execute(() -> ShutterCaptureHandler.equip(player, AttachmentSlot.byIndex(slot), invSlot));
+		});
+		ServerPlayNetworking.registerGlobalReceiver(TOGGLE_MODE, (server, player, handler, buf, sender) ->
+				server.execute(() -> ShutterCaptureHandler.toggleMode(player)));
+	}
+
+	// ------------------------------------------------------------------------------------------
+	// S2C
+
+	public static void sendSyncState(ServerPlayerEntity player, RigState.Runtime rt, int now) {
+		PacketByteBuf buf = PacketByteBufs.create();
+		buf.writeFloat(rt.exposure);
+		buf.writeVarInt(Math.max(0, rt.cooldownUntil - now));
+		buf.writeVarInt(Math.max(1, rt.cooldownTotal));
+		buf.writeFloat(rt.bulbActive ? rt.bulbCharge : -1.0f);
+		ServerPlayNetworking.send(player, SYNC_STATE, buf);
+	}
+
+	/** 촬영 연출을 촬영자 + 주변 48블록 플레이어에게 보냅니다. */
+	public static void broadcastCaptureFx(ServerPlayerEntity shooter, CaptureFx fx) {
+		PacketByteBuf template = PacketByteBufs.create();
+		fx.write(template);
+		ServerWorld world = (ServerWorld) shooter.getWorld();
+		boolean sentToShooter = false;
+		for (ServerPlayerEntity p : PlayerLookup.around(world, fx.origin, 48.0)) {
+			ServerPlayNetworking.send(p, CAPTURE_FX, PacketByteBufs.copy(template));
+			sentToShooter |= p == shooter;
+		}
+		if (!sentToShooter) {
+			ServerPlayNetworking.send(shooter, CAPTURE_FX, PacketByteBufs.copy(template));
+		}
+	}
+
+	/** 촬영 연출 페이로드. 공통 코드라 서버·클라이언트가 같은 직렬화를 씁니다. */
+	public static final class CaptureFx {
+		public static final int FLAG_FLASH = 1;
+		public static final int FLAG_BULB = 2;
+		public static final int FLAG_PHOTO = 4;
+
+		public int shooterId;
+		public int flags;
+		public Vec3d origin = Vec3d.ZERO;
+		public float radius;
+		public final List<Hit> hits = new ArrayList<>();
+
+		public record Hit(int entityId, boolean center, float x, float y, float z, float size) {
+		}
+
+		public boolean has(int flag) {
+			return (this.flags & flag) != 0;
+		}
+
+		public void write(PacketByteBuf buf) {
+			buf.writeVarInt(this.shooterId);
+			buf.writeByte(this.flags);
+			buf.writeDouble(this.origin.x);
+			buf.writeDouble(this.origin.y);
+			buf.writeDouble(this.origin.z);
+			buf.writeFloat(this.radius);
+			buf.writeVarInt(this.hits.size());
+			for (Hit h : this.hits) {
+				buf.writeVarInt(h.entityId());
+				buf.writeBoolean(h.center());
+				buf.writeFloat(h.x());
+				buf.writeFloat(h.y());
+				buf.writeFloat(h.z());
+				buf.writeFloat(h.size());
+			}
+		}
+
+		public static CaptureFx read(PacketByteBuf buf) {
+			CaptureFx fx = new CaptureFx();
+			fx.shooterId = buf.readVarInt();
+			fx.flags = buf.readByte();
+			fx.origin = new Vec3d(buf.readDouble(), buf.readDouble(), buf.readDouble());
+			fx.radius = buf.readFloat();
+			int n = MathHelper.clamp(buf.readVarInt(), 0, 64);
+			for (int i = 0; i < n; i++) {
+				fx.hits.add(new Hit(buf.readVarInt(), buf.readBoolean(), buf.readFloat(), buf.readFloat(), buf.readFloat(), buf.readFloat()));
+			}
+			return fx;
+		}
+	}
+}
+```
+
+## `src/main/java/com/shutter_rig/CameraBodyItem.java`
+
+```java
+package com.shutter_rig;
+
+import java.util.List;
+import java.util.Locale;
+
+import org.jetbrains.annotations.Nullable;
+
+import net.fabricmc.fabric.api.item.v1.FabricItem;
+import net.minecraft.block.BlockState;
+import net.minecraft.client.item.TooltipContext;
+import net.minecraft.entity.Entity;
+import net.minecraft.entity.LivingEntity;
+import net.minecraft.entity.player.PlayerEntity;
+import net.minecraft.item.Item;
+import net.minecraft.item.ItemStack;
+import net.minecraft.server.network.ServerPlayerEntity;
+import net.minecraft.text.MutableText;
+import net.minecraft.text.Text;
+import net.minecraft.util.Formatting;
+import net.minecraft.util.Hand;
+import net.minecraft.util.TypedActionResult;
+import net.minecraft.util.UseAction;
+import net.minecraft.util.math.BlockPos;
+import net.minecraft.world.World;
+
+/**
+ * 베이스 바디 (α6400 실루엣 미러리스). 내구도 없음 · 불에 타지 않음 · EPIC.
+ *
+ * <ul>
+ *   <li>좌클릭 / R : 프레임 촬영 (클라이언트 믹스인이 가로채 shutter_capture 패킷 전송)</li>
+ *   <li>우클릭 홀드 : 뷰파인더 줌 & 프레임 가이드 (사용 동작 = 스파이글래스 자세)</li>
+ *   <li>Shift + 우클릭 홀드 → 떼기 : 벌브 장노출 (서버에서 바로 처리)</li>
+ * </ul>
+ */
+public class CameraBodyItem extends Item implements FabricItem {
+	public CameraBodyItem(Settings settings) {
+		super(settings);
+	}
+
+	@Override
+	public boolean isDamageable() {
+		return false;
+	}
+
+	@Override
+	public boolean canMine(BlockState state, World world, BlockPos pos, PlayerEntity miner) {
+		return false;
+	}
+
+	@Override
+	public UseAction getUseAction(ItemStack stack) {
+		return UseAction.SPYGLASS;
+	}
+
+	@Override
+	public int getMaxUseTime(ItemStack stack) {
+		return 72000;
+	}
+
+	@Override
+	public TypedActionResult<ItemStack> use(World world, PlayerEntity user, Hand hand) {
+		ItemStack stack = user.getStackInHand(hand);
+		if (hand != Hand.MAIN_HAND) {
+			return TypedActionResult.pass(stack);
+		}
+		if (user.isSneaking() && !world.isClient && user instanceof ServerPlayerEntity player
+				&& RigState.getMode(stack) == RigState.Mode.ATTACK) {
+			ShutterCaptureHandler.beginBulb(player, RigState.BulbSource.USE);
+		}
+		user.setCurrentHand(hand);
+		return TypedActionResult.consume(stack);
+	}
+
+	@Override
+	public void onStoppedUsing(ItemStack stack, World world, LivingEntity user, int remainingUseTicks) {
+		if (!world.isClient && user instanceof ServerPlayerEntity player) {
+			ShutterCaptureHandler.onUseReleased(player);
+		}
+	}
+
+	@Override
+	public void inventoryTick(ItemStack stack, World world, Entity entity, int slot, boolean selected) {
+		if (!world.isClient) {
+			RigState.ensureInitialized(stack);
+		}
+	}
+
+	@Override
+	public void onCraft(ItemStack stack, World world, PlayerEntity player) {
+		RigState.ensureInitialized(stack);
+	}
+
+	/** 셔터 카운트·부착물 교체로 NBT 가 바뀌어도 손에 든 모델이 다시 올라오는 애니메이션을 막습니다. */
+	@Override
+	public boolean allowNbtUpdateAnimation(PlayerEntity player, Hand hand, ItemStack oldStack, ItemStack newStack) {
+		return false;
+	}
+
+	@Override
+	public boolean allowContinuingBlockBreaking(PlayerEntity player, ItemStack oldStack, ItemStack newStack) {
+		return true;
+	}
+
+	@Override
+	public void appendTooltip(ItemStack stack, @Nullable World world, List<Text> tooltip, TooltipContext context) {
+		RigState.Mode mode = RigState.getMode(stack);
+		tooltip.add(Text.translatable("tooltip.shutter_rig.mode",
+				Text.translatable("mode.shutter_rig." + mode.name().toLowerCase(Locale.ROOT))
+						.formatted(mode == RigState.Mode.ATTACK ? Formatting.GOLD : Formatting.AQUA))
+				.formatted(Formatting.GRAY));
+		for (AttachmentSlot slot : AttachmentSlot.VALUES) {
+			ItemStack att = RigState.get(stack, slot);
+			MutableText line = Text.literal(" ").append(slot.displayName().copy().formatted(Formatting.DARK_GRAY)).append(" ");
+			if (att.isEmpty()) {
+				line.append(Text.translatable("tooltip.shutter_rig.empty").formatted(Formatting.DARK_GRAY, Formatting.ITALIC));
+			} else {
+				line.append(att.getName().copy().formatted(Formatting.WHITE));
+			}
+			tooltip.add(line);
+		}
+		RigState.Stats s = RigState.stats(stack);
+		if (s.hasLens) {
+			tooltip.add(Text.translatable("tooltip.shutter_rig.summary",
+					String.format(Locale.ROOT, "%.0f", s.rangeAt(s.focalMax)),
+					String.format(Locale.ROOT, "%.1f", s.centerMult),
+					String.format(Locale.ROOT, "%.2f", s.cooldownTicks / 20f)).formatted(Formatting.DARK_AQUA));
+		}
+		tooltip.add(Text.translatable("tooltip.shutter_rig.shutter_count", RigState.getShutterCount(stack)).formatted(Formatting.DARK_GRAY));
+		tooltip.add(Text.translatable("tooltip.shutter_rig.controls").formatted(Formatting.DARK_GRAY));
+	}
+}
+```
+
+## `src/main/java/com/shutter_rig/AttachmentItem.java`
+
+```java
+package com.shutter_rig;
+
+import java.util.List;
+import java.util.Locale;
+
+import org.jetbrains.annotations.Nullable;
+
+import net.minecraft.client.item.TooltipContext;
+import net.minecraft.item.Item;
+import net.minecraft.item.ItemStack;
+import net.minecraft.text.MutableText;
+import net.minecraft.text.Text;
+import net.minecraft.util.Formatting;
+import net.minecraft.util.Identifier;
+import net.minecraft.world.World;
+
+/**
+ * 교체형 부착물 (렌즈 / 플래시 / 그립 / 뷰파인더).
+ *
+ * <p>각 부착물은 {@link Spec} 으로 성능을, {@link #getPartModel()} 으로 3D 파츠 모델을 가집니다.
+ * 파츠 모델은 바디와 분리된 JSON 이고, 렌더러가 소켓 위치로 옮겨 그립니다.
+ */
+public class AttachmentItem extends Item {
+	private final AttachmentSlot slot;
+	private final Spec spec;
+	private final Identifier partModel;
+
+	public AttachmentItem(Settings settings, AttachmentSlot slot, Spec spec, String partName) {
+		super(settings);
+		this.slot = slot;
+		this.spec = spec;
+		this.partModel = ShutterRigMod.id("item/rig/" + partName);
+	}
+
+	public AttachmentSlot getSlot() {
+		return this.slot;
+	}
+
+	public Spec getSpec() {
+		return this.spec;
+	}
+
+	/** 바디 위에 그릴 3D 파츠 모델 id (ModelLoadingPlugin 으로 추가 로딩됨). */
+	public Identifier getPartModel() {
+		return this.partModel;
+	}
+
+	@Override
+	public void appendTooltip(ItemStack stack, @Nullable World world, List<Text> tooltip, TooltipContext context) {
+		tooltip.add(Text.translatable("tooltip.shutter_rig.slot", this.slot.socketName()).formatted(Formatting.DARK_GRAY));
+		this.spec.describe(this.slot, tooltip);
+	}
+
+	private static String fmt(float v) {
+		return (Math.abs(v - Math.round(v)) < 0.05f) ? String.valueOf(Math.round(v)) : String.format(Locale.ROOT, "%.1f", v);
+	}
+
+	/**
+	 * 부착물 성능 사양. 렌즈는 기본값을 정하고, 나머지 부착물은 더하기/곱하기 보정값을 가집니다.
+	 * 체이닝 세터로 만들고, 만든 뒤에는 읽기 전용으로만 씁니다.
+	 */
+	public static final class Spec {
+		// --- 렌즈 기본값 ----------------------------------------------------------------------
+		public float focalMin = 18.0f;
+		public float focalMax = 18.0f;
+		public float apertureWide = 2.8f;
+		public float apertureTele = 2.8f;
+		public float rangeMin = 12.0f;
+		public float rangeMax = 12.0f;
+		/** 중앙 초점 반경 (수직 반화각 대비 비율). */
+		public float centerRadius = 0.25f;
+		public float centerMult = 1.8f;
+		public float baseDamage = 7.0f;
+		public float peripheralDamage = 2.5f;
+		public float knockback = 0.45f;
+		public int stunTicks = 30;
+		public int cooldownTicks = 14;
+		public float bulbRadius = 8.0f;
+		public float bulbMult = 1.0f;
+		/** 사진 모드 비네팅 세기 0~1. */
+		public float vignette = 0.2f;
+		/** 마운트 면에서 후드 끝까지 길이 (모델 픽셀). GUI 아이콘 크기 맞춤용. */
+		public float lensLength = 13.6f;
+
+		// --- 보정값 (플래시 / 그립 / 뷰파인더) -----------------------------------------------
+		public float rangeBonus = 0.0f;
+		public float centerRadiusBonus = 0.0f;
+		public float centerMultBonus = 0.0f;
+		public float cooldownMult = 1.0f;
+		public int dazzleTicks = 0;
+		public float flashPower = 0.0f;
+		public float knockbackBonus = 0.0f;
+		public float bulbRateMult = 1.0f;
+		public float bulbRadiusBonus = 0.0f;
+		public float regenMult = 1.0f;
+		/** 조준(우클릭 홀드) 시 추가 확대 배율. */
+		public float aimMagnification = 1.0f;
+		/** 조준하지 않아도 AF 추적 박스를 표시. */
+		public boolean afAssist = false;
+
+		// --- 3D 파츠 배치 (소켓 - 파츠 앵커, 모델 픽셀) --------------------------------------
+		public float offsetX;
+		public float offsetY;
+		public float offsetZ;
+
+		public static Spec lens(float focalMin, float focalMax) {
+			Spec s = new Spec();
+			s.focalMin = focalMin;
+			s.focalMax = focalMax;
+			return s;
+		}
+
+		public static Spec mod() {
+			return new Spec();
+		}
+
+		public Spec aperture(float wide, float tele) { this.apertureWide = wide; this.apertureTele = tele; return this; }
+		public Spec range(float min, float max) { this.rangeMin = min; this.rangeMax = max; return this; }
+		public Spec center(float radius, float mult) { this.centerRadius = radius; this.centerMult = mult; return this; }
+		public Spec damage(float base, float peripheral) { this.baseDamage = base; this.peripheralDamage = peripheral; return this; }
+		public Spec knockback(float kb) { this.knockback = kb; return this; }
+		public Spec stun(int ticks) { this.stunTicks = ticks; return this; }
+		public Spec cooldown(int ticks) { this.cooldownTicks = ticks; return this; }
+		public Spec bulb(float radius, float mult) { this.bulbRadius = radius; this.bulbMult = mult; return this; }
+		public Spec vignette(float v) { this.vignette = v; return this; }
+		public Spec length(float px) { this.lensLength = px; return this; }
+
+		public Spec rangeBonus(float v) { this.rangeBonus = v; return this; }
+		public Spec centerBonus(float radius, float mult) { this.centerRadiusBonus = radius; this.centerMultBonus = mult; return this; }
+		public Spec cooldownMult(float v) { this.cooldownMult = v; return this; }
+		public Spec flash(int dazzle, float power) { this.dazzleTicks = dazzle; this.flashPower = power; return this; }
+		public Spec knockbackBonus(float v) { this.knockbackBonus = v; return this; }
+		public Spec bulbMods(float rateMult, float radiusBonus) { this.bulbRateMult = rateMult; this.bulbRadiusBonus = radiusBonus; return this; }
+		public Spec regen(float mult) { this.regenMult = mult; return this; }
+		public Spec magnify(float mult) { this.aimMagnification = mult; return this; }
+		public Spec afAssist() { this.afAssist = true; return this; }
+		public Spec offset(float x, float y, float z) { this.offsetX = x; this.offsetY = y; this.offsetZ = z; return this; }
+
+		public boolean isZoom() {
+			return this.focalMax > this.focalMin + 0.01f;
+		}
+
+		void describe(AttachmentSlot slot, List<Text> out) {
+			if (slot == AttachmentSlot.LENS) {
+				String focal = this.isZoom() ? fmt(this.focalMin) + "–" + fmt(this.focalMax) + "mm" : fmt(this.focalMin) + "mm";
+				String ap = this.apertureWide == this.apertureTele ? "F" + fmt(this.apertureWide)
+						: "F" + fmt(this.apertureWide) + "–" + fmt(this.apertureTele);
+				out.add(Text.literal(focal + "  " + ap + "  (" + fmt((float) FrameMath.equivalent35(this.focalMin))
+						+ (this.isZoom() ? "–" + fmt((float) FrameMath.equivalent35(this.focalMax)) : "") + "mm eq)").formatted(Formatting.GRAY));
+				out.add(stat("range", (this.rangeMin == this.rangeMax ? fmt(this.rangeMin) : fmt(this.rangeMin) + "–" + fmt(this.rangeMax)) + "m"));
+				out.add(stat("center", "×" + fmt(this.centerMult) + " / " + Math.round(this.centerRadius * 100) + "%"));
+				out.add(stat("cooldown", String.format(Locale.ROOT, "%.2fs", this.cooldownTicks / 20f)));
+				out.add(stat("bulb", fmt(this.bulbRadius) + "m ×" + fmt(this.bulbMult)));
+				return;
+			}
+			if (this.rangeBonus != 0) out.add(bonus("range", "+" + fmt(this.rangeBonus) + "m"));
+			if (this.centerRadiusBonus != 0) out.add(bonus("center_radius", "+" + Math.round(this.centerRadiusBonus * 100) + "%"));
+			if (this.centerMultBonus != 0) out.add(bonus("center", "+" + fmt(this.centerMultBonus)));
+			if (this.cooldownMult != 1f) out.add(bonus("cooldown", (this.cooldownMult < 1 ? "-" : "+") + Math.round(Math.abs(1 - this.cooldownMult) * 100) + "%"));
+			if (this.dazzleTicks > 0) out.add(bonus("dazzle", String.format(Locale.ROOT, "%.1fs", this.dazzleTicks / 20f)));
+			if (this.flashPower != 0) out.add(bonus("flash_power", "+" + fmt(this.flashPower)));
+			if (this.knockbackBonus != 0) out.add(bonus("knockback", "+" + fmt(this.knockbackBonus)));
+			if (this.bulbRateMult != 1f) out.add(bonus("bulb_rate", "×" + fmt(this.bulbRateMult)));
+			if (this.bulbRadiusBonus != 0) out.add(bonus("bulb_radius", "+" + fmt(this.bulbRadiusBonus) + "m"));
+			if (this.regenMult != 1f) out.add(bonus("regen", "×" + fmt(this.regenMult)));
+			if (this.aimMagnification != 1f) out.add(bonus("magnify", "×" + fmt(this.aimMagnification)));
+			if (this.afAssist) out.add(Text.translatable("tooltip.shutter_rig.af_assist").formatted(Formatting.GRAY));
+		}
+
+		private static Text stat(String key, String value) {
+			MutableText t = Text.translatable("stat.shutter_rig." + key).formatted(Formatting.DARK_GRAY);
+			return t.append(Text.literal("  " + value).formatted(Formatting.GRAY));
+		}
+
+		private static Text bonus(String key, String value) {
+			MutableText t = Text.translatable("stat.shutter_rig." + key).formatted(Formatting.DARK_GRAY);
+			return t.append(Text.literal("  " + value).formatted(Formatting.GOLD));
+		}
+	}
+}
+```
+
+## `src/main/java/com/shutter_rig/ShutterCaptureHandler.java`
+
+```java
+package com.shutter_rig;
+
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+
+import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
+import net.fabricmc.fabric.api.networking.v1.ServerPlayConnectionEvents;
+import net.minecraft.entity.Entity;
+import net.minecraft.entity.LivingEntity;
+import net.minecraft.entity.damage.DamageSource;
+import net.minecraft.entity.effect.StatusEffectInstance;
+import net.minecraft.entity.effect.StatusEffects;
+import net.minecraft.entity.mob.MobEntity;
+import net.minecraft.entity.passive.TameableEntity;
+import net.minecraft.entity.player.PlayerEntity;
+import net.minecraft.entity.player.PlayerInventory;
+import net.minecraft.item.ItemStack;
+import net.minecraft.particle.ParticleTypes;
+import net.minecraft.server.network.ServerPlayerEntity;
+import net.minecraft.server.world.ServerWorld;
+import net.minecraft.sound.SoundCategory;
+import net.minecraft.text.Text;
+import net.minecraft.util.Formatting;
+import net.minecraft.util.hit.HitResult;
+import net.minecraft.util.math.Box;
+import net.minecraft.util.math.MathHelper;
+import net.minecraft.util.math.Vec3d;
+import net.minecraft.world.RaycastContext;
+
+/**
+ * 서버 측 프레임 촬영 판정 / 벌브 장노출 / 부착물 교체 / 모드 전환.
+ *
+ * <p>투사체·레이저 없이 "프레임 안에 찍혔는가" 만으로 판정합니다. 경험치 소모·내구도 패널티 없음.
+ * 모든 입력은 서버에서 다시 검증합니다(손에 든 카메라, 렌즈 유무, 쿨다운, 초점거리 범위, 시야 차단).
+ */
+public final class ShutterCaptureHandler {
+	private static final Map<UUID, RigState.Runtime> RUNTIME = new HashMap<>();
+
+	public static final int PHOTO_COOLDOWN = 8;
+	public static final int BULB_COOLDOWN = 30;
+	public static final int BULB_MAX_TICKS = 200;
+	public static final float BULB_MIN_CHARGE = 12.0f;
+	public static final float EXPOSURE_REGEN = 0.42f;
+	public static final int MAX_TARGETS = 12;
+	public static final int MAX_BULB_TARGETS = 24;
+
+	private ShutterCaptureHandler() {
+	}
+
+	public static void init() {
+		ServerTickEvents.END_SERVER_TICK.register(server -> {
+			int now = server.getTicks();
+			for (ServerPlayerEntity player : server.getPlayerManager().getPlayerList()) {
+				tickPlayer(player, now);
+			}
+		});
+		ServerPlayConnectionEvents.DISCONNECT.register((handler, server) -> RUNTIME.remove(handler.player.getUuid()));
+	}
+
+	public static RigState.Runtime runtime(ServerPlayerEntity player) {
+		return RUNTIME.computeIfAbsent(player.getUuid(), u -> new RigState.Runtime());
+	}
+
+	public static ItemStack heldCamera(PlayerEntity player) {
+		ItemStack stack = player.getMainHandStack();
+		return stack.getItem() instanceof CameraBodyItem ? stack : ItemStack.EMPTY;
+	}
+
+	private static int now(ServerPlayerEntity player) {
+		return player.getServer() == null ? 0 : player.getServer().getTicks();
+	}
+
+	private static boolean isAiming(ServerPlayerEntity player) {
+		return player.isUsingItem() && player.getActiveItem().getItem() instanceof CameraBodyItem && !player.isSneaking();
+	}
+
+	// ------------------------------------------------------------------------------------------
+	// tick: 노출 회복, 벌브 충전, 상태 동기화
+
+	private static void tickPlayer(ServerPlayerEntity player, int now) {
+		RigState.Runtime rt = runtime(player);
+		ItemStack camera = heldCamera(player);
+		RigState.Stats stats = camera.isEmpty() ? null : RigState.stats(camera);
+
+		if (rt.bulbActive) {
+			if (camera.isEmpty() || stats == null || !stats.hasLens || RigState.getMode(camera) != RigState.Mode.ATTACK) {
+				cancelBulb(player, rt, now);
+			} else {
+				float cap = Math.min(100.0f, rt.exposure);
+				rt.bulbCharge = Math.min(cap, rt.bulbCharge + 1.7f * stats.bulbRateMult);
+				if (now - rt.bulbStart >= BULB_MAX_TICKS) {
+					releaseBulb(player, rt.bulbSource);
+				}
+			}
+		} else {
+			float regen = EXPOSURE_REGEN * (stats == null ? 1.0f : stats.regenMult);
+			rt.exposure = Math.min(100.0f, rt.exposure + regen);
+		}
+
+		boolean holding = !camera.isEmpty();
+		if (holding || rt.wasHolding) {
+			// 남은 쿨다운 대신 종료 시각을 해시에 넣어, 쿨다운 동안 매 틱 패킷이 나가지 않게 함
+			int hash = (Math.round(rt.exposure) * 31 + rt.cooldownUntil) * 31 + (rt.bulbActive ? Math.round(rt.bulbCharge) + 1 : 0);
+			if (hash != rt.lastSyncHash || ++rt.syncTimer >= 20) {
+				rt.lastSyncHash = hash;
+				rt.syncTimer = 0;
+				ModPackets.sendSyncState(player, rt, now);
+			}
+		}
+		rt.wasHolding = holding;
+	}
+
+	// ------------------------------------------------------------------------------------------
+	// 프레임 촬영
+
+	private record Target(LivingEntity entity, FrameMath.Projection projection, Vec3d point) {
+	}
+
+	public static void capture(ServerPlayerEntity player, RigState.Mode requested, float focal) {
+		ItemStack camera = heldCamera(player);
+		if (camera.isEmpty() || player.isSpectator()) {
+			return;
+		}
+		RigState.Stats stats = RigState.stats(camera);
+		if (!stats.hasLens) {
+			player.sendMessage(Text.translatable("message.shutter_rig.no_lens").formatted(Formatting.RED), true);
+			return;
+		}
+		RigState.Runtime rt = runtime(player);
+		int now = now(player);
+		if (now < rt.cooldownUntil || rt.bulbActive) {
+			return;
+		}
+		ServerWorld world = (ServerWorld) player.getWorld();
+		RigState.Mode mode = RigState.getMode(camera);
+		float f = stats.clampFocal(focal);
+		boolean aiming = isAiming(player);
+		Vec3d eye = player.getEyePos();
+		RigState.incrementShutter(camera);
+
+		// 촬영자 본인은 클라이언트에서 즉시 재생하므로 제외하고 주변에 셔터음
+		world.playSound(player, eye.x, eye.y, eye.z, ModSounds.SHUTTER_CLICK, SoundCategory.PLAYERS, 0.9f,
+				0.95f + world.random.nextFloat() * 0.1f);
+
+		ModPackets.CaptureFx fx = new ModPackets.CaptureFx();
+		fx.shooterId = player.getId();
+		fx.origin = eye;
+		fx.flags = (stats.hasFlash ? ModPackets.CaptureFx.FLAG_FLASH : 0);
+
+		if (mode == RigState.Mode.PHOTO) {
+			fx.flags |= ModPackets.CaptureFx.FLAG_PHOTO;
+			startCooldown(rt, now, PHOTO_COOLDOWN);
+			if (stats.hasFlash) {
+				flashPop(world, player, eye);
+			}
+			ModPackets.broadcastCaptureFx(player, fx);
+			ModPackets.sendSyncState(player, rt, now);
+			return;
+		}
+
+		// --- 공격 모드: 프레임 판정 ---------------------------------------------------------
+		// 루페 등 조준 확대 배율은 디지털 텔레컨버터처럼 판정 화각도 좁힙니다 (HUD·사진과 일치)
+		double halfTan = FrameMath.halfTanV(f * (aiming ? stats.aimMagnification : 1.0f));
+		double range = stats.rangeAt(f);
+		double centerR = stats.centerRadius(aiming);
+		FrameMath.Basis basis = FrameMath.Basis.of(player.getPitch(), player.getYaw());
+		List<Target> targets = new ArrayList<>();
+		Box search = new Box(eye, eye).expand(range + 2.0);
+		for (Entity e : world.getOtherEntities(player, search, e -> e instanceof LivingEntity && e.isAlive() && !e.isSpectator())) {
+			LivingEntity living = (LivingEntity) e;
+			if (isFriendly(player, living)) {
+				continue;
+			}
+			Vec3d point = living.getBoundingBox().getCenter();
+			FrameMath.Projection pr = FrameMath.project(eye, basis, point, halfTan);
+			if (!pr.inFrame()) {
+				point = living.getEyePos();
+				pr = FrameMath.project(eye, basis, point, halfTan);
+				if (!pr.inFrame()) {
+					continue;
+				}
+			}
+			if (pr.depth() > range || pr.depth() < 0.25) {
+				continue;
+			}
+			if (!hasLineOfSight(player, eye, point)) {
+				continue;
+			}
+			targets.add(new Target(living, pr, point));
+		}
+		targets.sort(Comparator.comparingDouble(t -> t.projection().radial()));
+		if (targets.size() > MAX_TARGETS) {
+			targets = targets.subList(0, MAX_TARGETS);
+		}
+
+		DamageSource source = player.getDamageSources().playerAttack(player);
+		int centerHits = 0;
+		for (Target t : targets) {
+			LivingEntity target = t.entity();
+			boolean center = t.projection().radial() <= centerR;
+			if (center) {
+				centerHits++;
+				applyCenterFocus(world, player, target, stats, aiming, source);
+			} else {
+				applyPeripheral(player, target, stats, source);
+			}
+			float size = Math.max(target.getWidth(), target.getHeight()) * (center ? 0.75f : 0.55f);
+			Vec3d c = target.getBoundingBox().getCenter();
+			fx.hits.add(new ModPackets.CaptureFx.Hit(target.getId(), center, (float) c.x, (float) c.y, (float) c.z, size));
+		}
+
+		int cooldown = stats.cooldownTicks;
+		startCooldown(rt, now, cooldown);
+		if (stats.hasFlash) {
+			flashPop(world, player, eye);
+		}
+		if (centerHits > 0) {
+			world.playSound(null, eye.x, eye.y, eye.z, ModSounds.SHUTTER_FOCUS_BEEP, SoundCategory.PLAYERS, 0.5f, 1.25f);
+		}
+		ModPackets.broadcastCaptureFx(player, fx);
+		ModPackets.sendSyncState(player, rt, now);
+	}
+
+	private static void applyCenterFocus(ServerWorld world, ServerPlayerEntity player, LivingEntity target, RigState.Stats stats,
+			boolean aiming, DamageSource source) {
+		target.damage(source, stats.centerDamage(aiming));
+		if (!target.isAlive()) {
+			return;
+		}
+		int stun = stats.stunTicks;
+		target.addStatusEffect(new StatusEffectInstance(StatusEffects.SLOWNESS, stun, 4, false, true, true), player);
+		target.addStatusEffect(new StatusEffectInstance(StatusEffects.MINING_FATIGUE, stun, 2, false, false, true), player);
+		target.addStatusEffect(new StatusEffectInstance(StatusEffects.WEAKNESS, stun, 0, false, false, true), player);
+		target.addStatusEffect(new StatusEffectInstance(StatusEffects.GLOWING, 60, 0, false, false, false), player);
+		Vec3d v = target.getVelocity();
+		target.setVelocity(0.0, Math.min(0.0, v.y), 0.0);
+		target.velocityModified = true;
+		if (target instanceof MobEntity mob) {
+			mob.getNavigation().stop();
+		}
+		Vec3d c = target.getBoundingBox().getCenter();
+		world.spawnParticles(ParticleTypes.CRIT, c.x, c.y, c.z, 14, target.getWidth() * 0.4, target.getHeight() * 0.3,
+				target.getWidth() * 0.4, 0.2);
+	}
+
+	private static void applyPeripheral(ServerPlayerEntity player, LivingEntity target, RigState.Stats stats, DamageSource source) {
+		target.damage(source, stats.peripheralDamageTotal());
+		if (!target.isAlive()) {
+			return;
+		}
+		if (stats.hasFlash && stats.dazzleTicks > 0) {
+			target.addStatusEffect(new StatusEffectInstance(StatusEffects.BLINDNESS, stats.dazzleTicks, 0, false, false, true), player);
+			if (!(target instanceof PlayerEntity)) {
+				target.addStatusEffect(new StatusEffectInstance(StatusEffects.SLOWNESS, stats.dazzleTicks / 2, 1, false, false, true), player);
+			}
+		}
+		Vec3d away = target.getPos().subtract(player.getPos());
+		if (away.horizontalLengthSquared() > 1.0E-4) {
+			target.takeKnockback(stats.knockback, -away.x, -away.z);
+			target.velocityModified = true;
+		}
+	}
+
+	private static void flashPop(ServerWorld world, ServerPlayerEntity player, Vec3d eye) {
+		Vec3d fwd = player.getRotationVec(1.0f);
+		Vec3d p = eye.add(fwd.multiply(0.6)).add(0.0, 0.35, 0.0);
+		world.spawnParticles(ParticleTypes.FLASH, p.x, p.y, p.z, 1, 0.0, 0.0, 0.0, 0.0);
+		// 리사이클(재충전) 콘덴서 소리를 낮게 깔아 줌
+		world.playSound(null, eye.x, eye.y, eye.z, ModSounds.FLASH_CAPACITOR_WHINE, SoundCategory.PLAYERS, 0.22f, 1.35f);
+	}
+
+	private static void startCooldown(RigState.Runtime rt, int now, int ticks) {
+		rt.cooldownUntil = now + ticks;
+		rt.cooldownTotal = Math.max(1, ticks);
+	}
+
+	private static boolean isFriendly(ServerPlayerEntity player, LivingEntity target) {
+		if (target == player || target.isTeammate(player) || player.hasPassenger(target) || target.hasPassenger(player)) {
+			return true;
+		}
+		if (target instanceof TameableEntity tame && tame.isTamed() && player.getUuid().equals(tame.getOwnerUuid())) {
+			return true;
+		}
+		return target instanceof PlayerEntity other && !player.shouldDamagePlayer(other);
+	}
+
+	private static boolean hasLineOfSight(ServerPlayerEntity player, Vec3d from, Vec3d to) {
+		HitResult hit = player.getWorld().raycast(new RaycastContext(from, to, RaycastContext.ShapeType.COLLIDER,
+				RaycastContext.FluidHandling.NONE, player));
+		return hit.getType() == HitResult.Type.MISS;
+	}
+
+	// ------------------------------------------------------------------------------------------
+	// 벌브 장노출
+
+	public static boolean beginBulb(ServerPlayerEntity player, RigState.BulbSource source) {
+		ItemStack camera = heldCamera(player);
+		if (camera.isEmpty() || RigState.getMode(camera) != RigState.Mode.ATTACK) {
+			return false;
+		}
+		RigState.Stats stats = RigState.stats(camera);
+		RigState.Runtime rt = runtime(player);
+		int now = now(player);
+		if (!stats.hasLens) {
+			player.sendMessage(Text.translatable("message.shutter_rig.no_lens").formatted(Formatting.RED), true);
+			return false;
+		}
+		if (rt.bulbActive || now < rt.cooldownUntil) {
+			return false;
+		}
+		if (rt.exposure < BULB_MIN_CHARGE) {
+			player.sendMessage(Text.translatable("message.shutter_rig.low_exposure").formatted(Formatting.YELLOW), true);
+			return false;
+		}
+		rt.bulbActive = true;
+		rt.bulbCharge = 0.0f;
+		rt.bulbStart = now;
+		rt.bulbSource = source;
+		Vec3d eye = player.getEyePos();
+		player.getWorld().playSound(null, eye.x, eye.y, eye.z,
+				stats.hasFlash ? ModSounds.FLASH_CAPACITOR_WHINE : ModSounds.SHUTTER_FOCUS_BEEP, SoundCategory.PLAYERS,
+				stats.hasFlash ? 0.7f : 0.5f, 1.0f);
+		ModPackets.sendSyncState(player, rt, now);
+		return true;
+	}
+
+	/** 우클릭(사용)을 놓았을 때: 사용으로 시작한 벌브만 방출합니다. */
+	public static void onUseReleased(ServerPlayerEntity player) {
+		RigState.Runtime rt = runtime(player);
+		if (rt.bulbActive && rt.bulbSource == RigState.BulbSource.USE) {
+			releaseBulb(player, RigState.BulbSource.USE);
+		}
+	}
+
+	public static void releaseBulb(ServerPlayerEntity player, RigState.BulbSource source) {
+		RigState.Runtime rt = runtime(player);
+		if (!rt.bulbActive || (source != null && rt.bulbSource != null && rt.bulbSource != source)) {
+			return;
+		}
+		int now = now(player);
+		ItemStack camera = heldCamera(player);
+		if (camera.isEmpty()) {
+			cancelBulb(player, rt, now);
+			return;
+		}
+		float charge = rt.bulbCharge;
+		rt.bulbActive = false;
+		rt.bulbSource = null;
+		if (charge < BULB_MIN_CHARGE) {
+			// 노출 부족: 게이지는 쓰지 않고 짧게 취소
+			rt.bulbCharge = 0.0f;
+			player.sendMessage(Text.translatable("message.shutter_rig.bulb_fizzle").formatted(Formatting.GRAY), true);
+			ModPackets.sendSyncState(player, rt, now);
+			return;
+		}
+		RigState.Stats stats = RigState.stats(camera);
+		ServerWorld world = (ServerWorld) player.getWorld();
+		float c = charge / 100.0f;
+		rt.exposure = Math.max(0.0f, rt.exposure - charge);
+		rt.bulbCharge = 0.0f;
+		startCooldown(rt, now, BULB_COOLDOWN);
+		RigState.incrementShutter(camera);
+
+		Vec3d eye = player.getEyePos();
+		Vec3d fwd = player.getRotationVec(1.0f);
+		double radius = stats.bulbRadiusAt(c);
+		DamageSource src = player.getDamageSources().playerAttack(player);
+		ModPackets.CaptureFx fx = new ModPackets.CaptureFx();
+		fx.shooterId = player.getId();
+		fx.origin = eye;
+		fx.radius = (float) radius;
+		fx.flags = ModPackets.CaptureFx.FLAG_BULB | (stats.hasFlash ? ModPackets.CaptureFx.FLAG_FLASH : 0);
+
+		List<LivingEntity> victims = new ArrayList<>();
+		for (Entity e : world.getOtherEntities(player, new Box(eye, eye).expand(radius),
+				e -> e instanceof LivingEntity && e.isAlive() && !e.isSpectator())) {
+			LivingEntity living = (LivingEntity) e;
+			Vec3d point = living.getBoundingBox().getCenter();
+			Vec3d rel = point.subtract(eye);
+			double dist = rel.length();
+			if (dist > radius || isFriendly(player, living)) {
+				continue;
+			}
+			if (dist > 1.5 && rel.normalize().dotProduct(fwd) < -0.1) {
+				continue;   // 뒤쪽은 제외 (앞쪽 반구 + 옆)
+			}
+			if (!hasLineOfSight(player, eye, point)) {
+				continue;
+			}
+			victims.add(living);
+		}
+		victims.sort(Comparator.comparingDouble(v -> v.squaredDistanceTo(eye)));
+		if (victims.size() > MAX_BULB_TARGETS) {
+			victims = victims.subList(0, MAX_BULB_TARGETS);
+		}
+		float dmg = stats.bulbDamage(c);
+		int effectTicks = 40 + Math.round(40 * c);
+		for (LivingEntity v : victims) {
+			double falloff = 1.0 - 0.4 * MathHelper.clamp(v.getPos().distanceTo(eye) / radius, 0.0, 1.0);
+			v.damage(src, (float) (dmg * falloff));
+			if (v.isAlive()) {
+				v.addStatusEffect(new StatusEffectInstance(StatusEffects.GLOWING, 100, 0, false, false, false), player);
+				v.addStatusEffect(new StatusEffectInstance(StatusEffects.SLOWNESS, effectTicks, 1, false, true, true), player);
+				if (stats.hasFlash) {
+					v.addStatusEffect(new StatusEffectInstance(StatusEffects.BLINDNESS, effectTicks, 0, false, false, true), player);
+				}
+				Vec3d away = v.getPos().subtract(player.getPos());
+				if (away.horizontalLengthSquared() > 1.0E-4) {
+					v.takeKnockback(0.5 + 0.9 * c + stats.knockback * 0.5, -away.x, -away.z);
+					v.velocityModified = true;
+				}
+			}
+			Vec3d cc = v.getBoundingBox().getCenter();
+			fx.hits.add(new ModPackets.CaptureFx.Hit(v.getId(), true, (float) cc.x, (float) cc.y, (float) cc.z,
+					Math.max(v.getWidth(), v.getHeight()) * 0.7f));
+		}
+
+		world.playSound(null, eye.x, eye.y, eye.z, ModSounds.BULB_EXPOSURE_BURST, SoundCategory.PLAYERS, 1.0f + c * 0.4f, 1.0f);
+		world.spawnParticles(ParticleTypes.FLASH, eye.x + fwd.x, eye.y + fwd.y, eye.z + fwd.z, 1, 0, 0, 0, 0);
+		int ring = 24 + Math.round(24 * c);
+		for (int i = 0; i < ring; i++) {
+			double a = (Math.PI * 2 * i) / ring;
+			world.spawnParticles(ParticleTypes.END_ROD, eye.x + Math.cos(a) * radius * 0.6, eye.y - 0.6,
+					eye.z + Math.sin(a) * radius * 0.6, 1, 0.0, 0.05, 0.0, 0.02);
+		}
+		ModPackets.broadcastCaptureFx(player, fx);
+		ModPackets.sendSyncState(player, rt, now);
+	}
+
+	private static void cancelBulb(ServerPlayerEntity player, RigState.Runtime rt, int now) {
+		rt.bulbActive = false;
+		rt.bulbCharge = 0.0f;
+		rt.bulbSource = null;
+		ModPackets.sendSyncState(player, rt, now);
+	}
+
+	// ------------------------------------------------------------------------------------------
+	// 부착물 교체 / 모드 전환
+
+	/**
+	 * @param invSlot 플레이어 인벤토리 칸 번호 (0~35 = 메인, 40 = 왼손). -1 이면 해제.
+	 */
+	public static void equip(ServerPlayerEntity player, AttachmentSlot slot, int invSlot) {
+		if (slot == null) {
+			return;
+		}
+		ItemStack camera = heldCamera(player);
+		if (camera.isEmpty()) {
+			return;
+		}
+		RigState.Runtime rt = runtime(player);
+		if (rt.bulbActive) {
+			return;
+		}
+		PlayerInventory inv = player.getInventory();
+		ItemStack old = RigState.get(camera, slot);
+		if (invSlot < 0) {
+			if (old.isEmpty()) {
+				return;
+			}
+			RigState.set(camera, slot, ItemStack.EMPTY);
+			inv.offerOrDrop(old);
+		} else {
+			boolean validSlot = (invSlot < PlayerInventory.MAIN_SIZE || invSlot == PlayerInventory.OFF_HAND_SLOT)
+					&& invSlot != inv.selectedSlot;
+			if (!validSlot || invSlot >= inv.size()) {
+				return;
+			}
+			ItemStack src = inv.getStack(invSlot);
+			if (!(src.getItem() instanceof AttachmentItem att) || att.getSlot() != slot) {
+				return;
+			}
+			ItemStack incoming = src.split(1);
+			RigState.set(camera, slot, incoming);
+			if (!old.isEmpty()) {
+				inv.offerOrDrop(old);
+			}
+		}
+		inv.markDirty();
+		Vec3d eye = player.getEyePos();
+		player.getWorld().playSound(null, eye.x, eye.y, eye.z, ModSounds.ATTACHMENT_SNAP, SoundCategory.PLAYERS, 0.8f,
+				slot == AttachmentSlot.LENS ? 0.9f : 1.1f);
+		ModPackets.sendSyncState(player, rt, now(player));
+	}
+
+	public static void toggleMode(ServerPlayerEntity player) {
+		ItemStack camera = heldCamera(player);
+		if (camera.isEmpty()) {
+			return;
+		}
+		RigState.Runtime rt = runtime(player);
+		if (rt.bulbActive) {
+			cancelBulb(player, rt, now(player));
+		}
+		RigState.Mode next = RigState.getMode(camera).next();
+		RigState.setMode(camera, next);
+		player.playSound(ModSounds.SHUTTER_FOCUS_BEEP, SoundCategory.PLAYERS, 0.6f, next == RigState.Mode.PHOTO ? 1.2f : 0.9f);
+		player.sendMessage(Text.translatable("message.shutter_rig.mode",
+				Text.translatable("mode.shutter_rig." + (next == RigState.Mode.PHOTO ? "photo" : "attack"))
+						.formatted(next == RigState.Mode.PHOTO ? Formatting.AQUA : Formatting.GOLD)), true);
+	}
+}
+```
+
+## `src/main/java/com/shutter_rig/FrameMath.java`
+
+```java
+package com.shutter_rig;
+
+import net.minecraft.util.math.Vec3d;
+
+/**
+ * 프레임 촬영 판정용 광학 수학 (서버 판정과 클라이언트 HUD 가 똑같은 식을 씁니다).
+ *
+ * <p>APS-C 센서(23.5 x 15.6mm, 3:2)를 기준으로 초점거리 → 화각을 계산하고, 대상 점을 카메라 기준
+ * 정규화 좌표로 투영합니다. 정규화 좌표는 "수직 반화각의 탄젠트" 단위라서
+ * 프레임 안 = |nx| ≤ 1.506 && |ny| ≤ 1, 중심에서의 거리(radial)가 중앙 초점 판정에 쓰입니다.
+ */
+public final class FrameMath {
+	public static final double SENSOR_W_MM = 23.5;
+	public static final double SENSOR_H_MM = 15.6;
+	public static final double ASPECT = SENSOR_W_MM / SENSOR_H_MM;
+	/** 35mm 환산 배율. */
+	public static final double CROP = 1.53;
+
+	private static final Vec3d UP = new Vec3d(0.0, 1.0, 0.0);
+
+	private FrameMath() {
+	}
+
+	/** 수직 반화각의 탄젠트. */
+	public static double halfTanV(double focalMm) {
+		return (SENSOR_H_MM * 0.5) / Math.max(1.0, focalMm);
+	}
+
+	public static double verticalFovDeg(double focalMm) {
+		return Math.toDegrees(2.0 * Math.atan(halfTanV(focalMm)));
+	}
+
+	public static double horizontalFovDeg(double focalMm) {
+		return Math.toDegrees(2.0 * Math.atan(halfTanV(focalMm) * ASPECT));
+	}
+
+	public static double equivalent35(double focalMm) {
+		return focalMm * CROP;
+	}
+
+	/** 카메라 정규 직교 기저 (앞 / 오른쪽 / 위). */
+	public record Basis(Vec3d forward, Vec3d right, Vec3d up) {
+		public static Basis of(float pitch, float yaw) {
+			Vec3d f = Vec3d.fromPolar(pitch, yaw);
+			Vec3d r = f.crossProduct(UP);
+			if (r.lengthSquared() < 1.0E-6) {
+				r = Vec3d.fromPolar(0.0F, yaw).crossProduct(UP);
+			}
+			r = r.normalize();
+			Vec3d u = r.crossProduct(f).normalize();
+			return new Basis(f, r, u);
+		}
+	}
+
+	/** 투영 결과. depth = 카메라 앞쪽 거리(블록). */
+	public record Projection(double nx, double ny, double depth) {
+		public boolean inFrame() {
+			return this.depth > 0.05 && Math.abs(this.nx) <= ASPECT && Math.abs(this.ny) <= 1.0;
+		}
+
+		public double radial() {
+			return Math.sqrt(this.nx * this.nx + this.ny * this.ny);
+		}
+	}
+
+	public static Projection project(Vec3d eye, Basis basis, Vec3d point, double halfTanV) {
+		Vec3d rel = point.subtract(eye);
+		double d = rel.dotProduct(basis.forward());
+		if (d <= 1.0E-4) {
+			return new Projection(99.0, 99.0, d);
+		}
+		double x = rel.dotProduct(basis.right()) / d / halfTanV;
+		double y = rel.dotProduct(basis.up()) / d / halfTanV;
+		return new Projection(x, y, d);
+	}
+}
+```
+
+## `src/client/java/com/shutter_rig/client/ShutterRigClient.java`
+
+```java
+package com.shutter_rig.client;
+
+import java.util.ArrayList;
+import java.util.List;
+
+import org.lwjgl.glfw.GLFW;
+
+import net.fabricmc.api.ClientModInitializer;
+import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
+import net.fabricmc.fabric.api.client.keybinding.v1.KeyBindingHelper;
+import net.fabricmc.fabric.api.client.model.loading.v1.ModelLoadingPlugin;
+import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
+import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
+import net.fabricmc.fabric.api.client.particle.v1.ParticleFactoryRegistry;
+import net.fabricmc.fabric.api.client.rendering.v1.BuiltinItemRendererRegistry;
+import net.fabricmc.fabric.api.client.rendering.v1.HudRenderCallback;
+import net.fabricmc.fabric.api.client.rendering.v1.WorldRenderEvents;
+import net.fabricmc.fabric.api.networking.v1.PacketByteBufs;
+import net.minecraft.client.MinecraftClient;
+import net.minecraft.client.network.ClientPlayerEntity;
+import net.minecraft.client.option.KeyBinding;
+import net.minecraft.client.sound.PositionedSoundInstance;
+import net.minecraft.client.util.InputUtil;
+import net.minecraft.item.ItemStack;
+import net.minecraft.network.PacketByteBuf;
+import net.minecraft.text.Text;
+import net.minecraft.util.Formatting;
+import net.minecraft.util.Identifier;
+
+import com.shutter_rig.AttachmentItem;
+import com.shutter_rig.CameraBodyItem;
+import com.shutter_rig.ModItems;
+import com.shutter_rig.ModPackets;
+import com.shutter_rig.ModSounds;
+import com.shutter_rig.RigState;
+import com.shutter_rig.ShutterCaptureHandler;
+import com.shutter_rig.ShutterRigMod;
+
+/**
+ * 클라이언트 진입점: 키 입력, 패킷 수신, 모델 로딩, 렌더러/HUD/파티클 등록.
+ *
+ * <p>키 (컨트롤 설정에서 변경 가능): R 촬영 · G 벌브(홀드) · C 부착물 GUI · J 공격/사진 모드.
+ */
+public final class ShutterRigClient implements ClientModInitializer {
+	public static final String CATEGORY = "key.categories.shutter_rig";
+	public static KeyBinding keyCapture;
+	public static KeyBinding keyBulb;
+	public static KeyBinding keyConfigure;
+	public static KeyBinding keyMode;
+
+	public static final Identifier BODY_MODEL = ShutterRigMod.id("item/rig/camera_body_base");
+
+	private static boolean bulbKeyHeld;
+	private static boolean wasAiming;
+	private static boolean wasUsingCamera;
+
+	@Override
+	public void onInitializeClient() {
+		keyCapture = KeyBindingHelper.registerKeyBinding(new KeyBinding("key.shutter_rig.capture", InputUtil.Type.KEYSYM, GLFW.GLFW_KEY_R, CATEGORY));
+		keyBulb = KeyBindingHelper.registerKeyBinding(new KeyBinding("key.shutter_rig.bulb", InputUtil.Type.KEYSYM, GLFW.GLFW_KEY_G, CATEGORY));
+		keyConfigure = KeyBindingHelper.registerKeyBinding(new KeyBinding("key.shutter_rig.configure", InputUtil.Type.KEYSYM, GLFW.GLFW_KEY_C, CATEGORY));
+		keyMode = KeyBindingHelper.registerKeyBinding(new KeyBinding("key.shutter_rig.mode", InputUtil.Type.KEYSYM, GLFW.GLFW_KEY_J, CATEGORY));
+
+		// 바디와 파츠를 별도 모델로 굽고, 렌더러가 소켓에 맞춰 조합합니다.
+		ModelLoadingPlugin.register(context -> {
+			List<Identifier> ids = new ArrayList<>();
+			ids.add(BODY_MODEL);
+			for (AttachmentItem item : ModItems.ATTACHMENTS) {
+				ids.add(item.getPartModel());
+			}
+			context.addModels(ids);
+		});
+		BuiltinItemRendererRegistry.INSTANCE.register(ModItems.CAMERA_BODY, new CameraBodyRenderer());
+		ParticleFactoryRegistry.getInstance().register(ShutterRigMod.FOCUS_BRACKET, FocusBracketParticle.Factory::new);
+
+		HudRenderCallback.EVENT.register(ClientRigHud::render);
+		ClientTickEvents.END_CLIENT_TICK.register(ShutterRigClient::tick);
+		WorldRenderEvents.END.register(context -> PhotoCapture.onWorldRenderEnd());
+		ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> ClientRigState.reset());
+
+		ClientPlayNetworking.registerGlobalReceiver(ModPackets.SYNC_STATE, (client, handler, buf, sender) -> {
+			float exposure = buf.readFloat();
+			int remaining = buf.readVarInt();
+			int total = buf.readVarInt();
+			float bulb = buf.readFloat();
+			client.execute(() -> {
+				ClientRigState.exposure = exposure;
+				ClientRigState.cooldownEnd = ClientRigState.ticks + remaining;
+				ClientRigState.cooldownTotal = total;
+				ClientRigState.bulbCharge = bulb;
+			});
+		});
+		ClientPlayNetworking.registerGlobalReceiver(ModPackets.CAPTURE_FX, (client, handler, buf, sender) -> {
+			ModPackets.CaptureFx fx = ModPackets.CaptureFx.read(buf);
+			client.execute(() -> CaptureEffects.play(client, fx));
+		});
+	}
+
+	// ------------------------------------------------------------------------------------------
+
+	public static boolean isHoldingCamera(MinecraftClient client) {
+		return client.player != null && client.player.getMainHandStack().getItem() instanceof CameraBodyItem;
+	}
+
+	/** MinecraftClientMixin 에서 호출: 좌클릭을 셔터로 바꿉니다. true 면 바닐라 공격 취소. */
+	public static boolean interceptAttack(MinecraftClient client) {
+		if (!isHoldingCamera(client) || client.player.isSpectator()) {
+			return false;
+		}
+		onShutterPressed(client);
+		return true;
+	}
+
+	private static void tick(MinecraftClient client) {
+		ClientPlayerEntity player = client.player;
+		ClientRigState.ticks++;
+		if (player == null) {
+			return;
+		}
+		ItemStack cam = ClientRigState.heldCamera(player);
+		boolean holding = !cam.isEmpty();
+		boolean free = client.currentScreen == null;
+
+		while (keyCapture.wasPressed()) {
+			if (holding && free) {
+				onShutterPressed(client);
+			}
+		}
+		while (keyMode.wasPressed()) {
+			if (holding && free) {
+				ClientPlayNetworking.send(ModPackets.TOGGLE_MODE, PacketByteBufs.empty());
+			}
+		}
+		while (keyConfigure.wasPressed()) {
+			if (holding && free) {
+				client.setScreen(new RigAttachmentScreen());
+			}
+		}
+
+		// G 벌브 (홀드 → 떼기)
+		boolean gDown = holding && free && keyBulb.isPressed();
+		if (gDown && !bulbKeyHeld) {
+			bulbKeyHeld = true;
+			onBulbPressed(client, cam);
+		} else if (!gDown && bulbKeyHeld) {
+			bulbKeyHeld = false;
+			onBulbReleased(client, cam);
+		}
+
+		// 조준 (우클릭 홀드)
+		boolean usingCam = holding && player.isUsingItem() && player.getActiveItem().getItem() instanceof CameraBodyItem;
+		boolean aimNow = usingCam && !player.isSneaking() && client.options.getPerspective().isFirstPerson();
+		ClientRigState.aimingNow = aimNow;
+		ClientRigState.prevAim = ClientRigState.aim;
+		ClientRigState.aim = Math.max(0.0f, Math.min(1.0f, ClientRigState.aim + (aimNow ? 0.25f : -0.34f)));
+		if (aimNow && !wasAiming) {
+			client.getSoundManager().play(PositionedSoundInstance.master(ModSounds.LENS_ZOOM, 1.15f, 0.3f));
+		}
+		wasAiming = aimNow;
+
+		// 사진 모드: Shift + 우클릭 홀드 = 장노출 사진
+		boolean photo = holding && RigState.getMode(cam) == RigState.Mode.PHOTO;
+		if (usingCam && player.isSneaking() && photo && !wasUsingCamera && !ClientRigState.photoBulbHolding) {
+			ClientRigState.photoBulbHolding = true;
+			ClientRigState.photoBulbStart = ClientRigState.ticks;
+			client.getSoundManager().play(PositionedSoundInstance.master(ModSounds.SHUTTER_FOCUS_BEEP, 0.8f, 0.4f));
+		} else if (ClientRigState.photoBulbHolding && !usingCam && !bulbKeyHeld) {
+			ClientRigState.photoBulbHolding = false;
+			if (photo) {
+				takePhoto(client, cam, (ClientRigState.ticks - ClientRigState.photoBulbStart) / 20.0f);
+			}
+		}
+		wasUsingCamera = usingCam;
+
+		if (holding) {
+			ClientRigState.updateAf(client, cam, RigState.stats(cam));
+		} else {
+			ClientRigState.AF.clear();
+			ClientRigState.centerLocked = false;
+		}
+	}
+
+	// ------------------------------------------------------------------------------------------
+	// 셔터
+
+	public static void onShutterPressed(MinecraftClient client) {
+		ClientPlayerEntity player = client.player;
+		ItemStack cam = ClientRigState.heldCamera(player);
+		if (cam.isEmpty()) {
+			return;
+		}
+		RigState.Stats stats = RigState.stats(cam);
+		if (!stats.hasLens) {
+			player.sendMessage(Text.translatable("message.shutter_rig.no_lens").formatted(Formatting.RED), true);
+			return;
+		}
+		if (ClientRigState.cooldownRemaining() > 0 || ClientRigState.bulbCharge >= 0.0f) {
+			return;
+		}
+		RigState.Mode mode = RigState.getMode(cam);
+		if (mode == RigState.Mode.PHOTO) {
+			takePhoto(client, cam, 0.0f);
+			return;
+		}
+		float focal = ClientRigState.focal(stats);
+		client.getSoundManager().play(PositionedSoundInstance.master(ModSounds.SHUTTER_CLICK, 1.0f, 0.9f));
+		ClientRigState.lastShotNanos = System.nanoTime();
+		ClientRigState.flash(stats.hasFlash ? 0.85f : 0.42f, 80);
+		ClientRigState.cooldownEnd = ClientRigState.ticks + stats.cooldownTicks;   // 예측 (서버 sync 로 보정)
+		ClientRigState.cooldownTotal = stats.cooldownTicks;
+		sendCapture(RigState.Mode.ATTACK, focal);
+	}
+
+	private static void takePhoto(MinecraftClient client, ItemStack cam, float longExposureSeconds) {
+		RigState.Stats stats = RigState.stats(cam);
+		if (!stats.hasLens) {
+			return;
+		}
+		if (ClientRigState.cooldownRemaining() > 0) {
+			return;
+		}
+		float focal = ClientRigState.focal(stats);
+		client.getSoundManager().play(PositionedSoundInstance.master(ModSounds.SHUTTER_CLICK, 1.0f, 0.9f));
+		ClientRigState.lastShotNanos = System.nanoTime();
+		ClientRigState.cooldownEnd = ClientRigState.ticks + ShutterCaptureHandler.PHOTO_COOLDOWN;
+		ClientRigState.cooldownTotal = ShutterCaptureHandler.PHOTO_COOLDOWN;
+		PhotoCapture.request(stats, focal, longExposureSeconds, RigState.getShutterCount(cam) + 1);
+		sendCapture(RigState.Mode.PHOTO, focal);
+	}
+
+	private static void sendCapture(RigState.Mode mode, float focal) {
+		PacketByteBuf buf = PacketByteBufs.create();
+		buf.writeByte(mode.ordinal());
+		buf.writeFloat(focal);
+		ClientPlayNetworking.send(ModPackets.SHUTTER_CAPTURE, buf);
+	}
+
+	private static void onBulbPressed(MinecraftClient client, ItemStack cam) {
+		if (RigState.getMode(cam) == RigState.Mode.PHOTO) {
+			ClientRigState.photoBulbHolding = true;
+			ClientRigState.photoBulbStart = ClientRigState.ticks;
+			client.getSoundManager().play(PositionedSoundInstance.master(ModSounds.SHUTTER_FOCUS_BEEP, 0.8f, 0.4f));
+			return;
+		}
+		ClientPlayNetworking.send(ModPackets.BULB_START, PacketByteBufs.empty());
+	}
+
+	private static void onBulbReleased(MinecraftClient client, ItemStack cam) {
+		if (ClientRigState.photoBulbHolding) {
+			ClientRigState.photoBulbHolding = false;
+			if (!cam.isEmpty() && RigState.getMode(cam) == RigState.Mode.PHOTO) {
+				takePhoto(client, cam, (ClientRigState.ticks - ClientRigState.photoBulbStart) / 20.0f);
+			}
+			return;
+		}
+		ClientPlayNetworking.send(ModPackets.BULB_RELEASE, PacketByteBufs.empty());
+	}
+}
+```
+
+## `src/client/java/com/shutter_rig/client/ClientRigHud.java`
+
+```java
+package com.shutter_rig.client;
+
+import java.util.Locale;
+
+import com.mojang.blaze3d.systems.RenderSystem;
+
+import net.minecraft.client.MinecraftClient;
+import net.minecraft.client.font.TextRenderer;
+import net.minecraft.client.gui.DrawContext;
+import net.minecraft.client.render.Camera;
+import net.minecraft.entity.Entity;
+import net.minecraft.item.ItemStack;
+import net.minecraft.util.math.MathHelper;
+import net.minecraft.util.math.Vec3d;
+
+import com.shutter_rig.AttachmentSlot;
+import com.shutter_rig.FrameMath;
+import com.shutter_rig.RigState;
+
+/**
+ * 촬영 HUD.
+ *
+ * <ul>
+ *   <li>캡처 프레임: 렌즈 화각(3:2)을 현재 화면 화각에 맞춰 그대로 그립니다. 프레임 안 = 판정 영역.</li>
+ *   <li>중앙 초점 브라켓 [ ] : 크리티컬 영역. 대상이 들어오면 앰버색.</li>
+ *   <li>AF 박스: 조준 중(또는 루페 장착 시) 프레임 안의 생물 추적.</li>
+ *   <li>조준 중: 레터박스, 3분할선, EVF 상단 노출 정보.</li>
+ *   <li>오른쪽 아래 정보 패널: 모드, 초점거리·줌 배율, 노출 게이지, 장착 조합, 셔터 카운트.</li>
+ *   <li>십자선 아래 쿨다운 막대, 벌브 충전 막대, 화이트 플래시, 사진 리뷰 썸네일.</li>
+ * </ul>
+ */
+public final class ClientRigHud {
+	private static final int WHITE = 0xFFE8EAED;
+	private static final int DIM = 0xFF8B9199;
+	private static final int FAINT = 0xFF4A4F56;
+	private static final int ACCENT = 0xFFF2A93B;
+	private static final int RED = 0xFFE25A4E;
+	private static final int CYAN = 0xFF86CFE0;
+	private static final int PANEL = 0x9A0D0E10;
+	private static final String[] SHUTTERS = {"1/15", "1/30", "1/60", "1/125", "1/250", "1/500", "1/1000", "1/2000"};
+
+	private ClientRigHud() {
+	}
+
+	public static void render(DrawContext ctx, float tickDelta) {
+		MinecraftClient mc = MinecraftClient.getInstance();
+		int w = ctx.getScaledWindowWidth();
+		int h = ctx.getScaledWindowHeight();
+		if (mc.player != null && !mc.options.hudHidden) {
+			ItemStack cam = ClientRigState.heldCamera(mc.player);
+			if (!cam.isEmpty()) {
+				drawRig(ctx, mc, cam, w, h, tickDelta);
+			}
+			drawReview(ctx, mc, w, h);
+		}
+		float flash = ClientRigState.flashAlpha();
+		if (flash > 0.003f) {
+			ctx.fill(0, 0, w, h, argb(flash, 0xFFFFFF));
+		}
+	}
+
+	private static void drawRig(DrawContext ctx, MinecraftClient mc, ItemStack cam, int w, int h, float tickDelta) {
+		RigState.Stats st = RigState.stats(cam);
+		RigState.Mode mode = RigState.getMode(cam);
+		float focal = ClientRigState.focal(st);
+		float aim = ClientRigState.aimDelta(tickDelta);
+		boolean firstPerson = mc.options.getPerspective().isFirstPerson();
+		if (st.hasLens && firstPerson && mc.currentScreen == null) {
+			drawFrame(ctx, mc, st, mode, focal, aim, w, h, tickDelta);
+		}
+		drawPanel(ctx, mc, cam, st, mode, focal, w, h);
+		drawCooldown(ctx, w, h, tickDelta);
+		drawBulb(ctx, mc, st, w, h);
+	}
+
+	// ------------------------------------------------------------------------------------------
+	// 프레임 / 브라켓 / AF
+
+	private static void drawFrame(DrawContext ctx, MinecraftClient mc, RigState.Stats st, RigState.Mode mode, float focal, float aim,
+			int w, int h, float tickDelta) {
+		boolean aiming = aim > 0.5f;
+		double screenHalf = Math.tan(Math.toRadians(ClientRigState.lastWorldFov * 0.5));
+		double lensHalf = FrameMath.halfTanV(focal * (aiming ? st.aimMagnification : 1.0f));
+		int cx = w / 2;
+		int cy = h / 2;
+		int hh = (int) Math.min(h / 2.0 - 1, lensHalf / screenHalf * h / 2.0);
+		int hw = (int) Math.min(w / 2.0 - 1, hh * FrameMath.ASPECT);
+		float alpha = MathHelper.lerp(aim, 0.38f, 0.95f);
+		int line = argb(alpha, 0xFFFFFF);
+
+		if (aim > 0.02f) {
+			int mask = argb(0.58f * aim, 0x000000);
+			ctx.fill(0, 0, w, cy - hh, mask);
+			ctx.fill(0, cy + hh, w, h, mask);
+			ctx.fill(0, cy - hh, cx - hw, cy + hh, mask);
+			ctx.fill(cx + hw, cy - hh, w, cy + hh, mask);
+		}
+		if (aim > 0.3f) {
+			int third = argb(0.16f * aim, 0xFFFFFF);
+			for (int i = 1; i <= 2; i++) {
+				int x = cx - hw + (2 * hw * i) / 3;
+				int y = cy - hh + (2 * hh * i) / 3;
+				ctx.fill(x, cy - hh, x + 1, cy + hh, third);
+				ctx.fill(cx - hw, y, cx + hw, y + 1, third);
+			}
+		}
+		// 프레임 모서리 눈금
+		int tick = Math.max(6, Math.min(14, hh / 5));
+		corner(ctx, cx - hw, cy - hh, tick, 1, 1, line);
+		corner(ctx, cx + hw - 1, cy - hh, tick, -1, 1, line);
+		corner(ctx, cx - hw, cy + hh - 1, tick, 1, -1, line);
+		corner(ctx, cx + hw - 1, cy + hh - 1, tick, -1, -1, line);
+
+		// 중앙 초점 브라켓
+		int rc = Math.max(6, (int) (st.centerRadius(ClientRigState.aimingNow) * hh));
+		int bc = ClientRigState.centerLocked ? ACCENT : line;
+		int arm = Math.max(3, rc / 3);
+		int half = Math.max(4, (int) (rc * 0.7));
+		ctx.fill(cx - rc, cy - half, cx - rc + 1, cy + half + 1, bc);
+		ctx.fill(cx - rc, cy - half, cx - rc + arm, cy - half + 1, bc);
+		ctx.fill(cx - rc, cy + half, cx - rc + arm, cy + half + 1, bc);
+		ctx.fill(cx + rc, cy - half, cx + rc + 1, cy + half + 1, bc);
+		ctx.fill(cx + rc - arm + 1, cy - half, cx + rc + 1, cy - half + 1, bc);
+		ctx.fill(cx + rc - arm + 1, cy + half, cx + rc + 1, cy + half + 1, bc);
+
+		// AF 박스
+		if (!ClientRigState.AF.isEmpty()) {
+			Camera camera = mc.gameRenderer.getCamera();
+			Vec3d eye = camera.getPos();
+			FrameMath.Basis basis = FrameMath.Basis.of(camera.getPitch(), camera.getYaw());
+			TextRenderer tr = mc.textRenderer;
+			for (ClientRigState.AfTarget t : ClientRigState.AF) {
+				Entity e = t.entity();
+				if (e.isRemoved()) {
+					continue;
+				}
+				Vec3d p = e.getLerpedPos(tickDelta).add(0.0, e.getHeight() * 0.5, 0.0);
+				FrameMath.Projection pr = FrameMath.project(eye, basis, p, screenHalf);
+				if (pr.depth() <= 0.1) {
+					continue;
+				}
+				int sx = cx + (int) (pr.nx() * h / 2.0);
+				int sy = cy - (int) (pr.ny() * h / 2.0);
+				int size = (int) MathHelper.clamp(e.getHeight() / pr.depth() / screenHalf * h / 2.0 * 0.55, 5, 90);
+				int col = t.center() ? ACCENT : argb(0.85f * Math.max(alpha, 0.6f), 0xFFFFFF);
+				int len = Math.max(3, size / 3);
+				corner(ctx, sx - size, sy - size, len, 1, 1, col);
+				corner(ctx, sx + size, sy - size, len, -1, 1, col);
+				corner(ctx, sx - size, sy + size, len, 1, -1, col);
+				corner(ctx, sx + size, sy + size, len, -1, -1, col);
+				if (aiming) {
+					small(ctx, tr, String.format(Locale.ROOT, "%.0fm", pr.depth()), sx - size, sy + size + 3, t.center() ? ACCENT : DIM);
+				}
+			}
+		}
+
+		// EVF 노출 정보 (조준 중)
+		if (aim > 0.6f) {
+			TextRenderer tr = mc.textRenderer;
+			int a = argb(aim, 0xFFFFFF);
+			int d = argb(aim * 0.75f, 0x9AA0A8);
+			int light = mc.world == null ? 15 : mc.world.getLightLevel(mc.player.getBlockPos());
+			int sIndex = MathHelper.clamp(light / 2, 0, SHUTTERS.length - 1);
+			int iso = light < 4 ? 3200 : light < 8 ? 800 : light < 12 ? 400 : 100;
+			int top = cy - hh + 5;
+			int left = cx - hw + 6;
+			int x = left;
+			x = text(ctx, tr, String.format(Locale.ROOT, "F%.1f", st.apertureAt(focal)), x, top, a) + 10;
+			x = text(ctx, tr, SHUTTERS[sIndex], x, top, a) + 10;
+			text(ctx, tr, "ISO " + iso, x, top, d);
+			String fl = String.format(Locale.ROOT, "%.0fmm", focal * (aiming ? st.aimMagnification : 1.0f));
+			String eq = String.format(Locale.ROOT, "%.0f eq", FrameMath.equivalent35(focal));
+			int right = cx + hw - 6;
+			text(ctx, tr, fl, right - tr.getWidth(fl), top, a);
+			small(ctx, tr, eq, right - (int) (tr.getWidth(eq) * 0.75f), top + 10, d);
+			int bottom = cy + hh - 13;
+			String m = mode == RigState.Mode.ATTACK ? "ATK" : "PHOTO";
+			text(ctx, tr, m, left, bottom, mode == RigState.Mode.ATTACK ? argb(aim, ACCENT & 0xFFFFFF) : argb(aim, CYAN & 0xFFFFFF));
+			String exp = String.format(Locale.ROOT, "EXP %d", Math.round(ClientRigState.exposure));
+			text(ctx, tr, exp, right - tr.getWidth(exp), bottom, d);
+			if (st.isZoom()) {
+				// 줌 위치 눈금 (화면 아래 가운데)
+				int zw = Math.min(90, hw);
+				int zy = cy + hh - 8;
+				ctx.fill(cx - zw / 2, zy, cx + zw / 2, zy + 1, d);
+				float zt = (focal - st.focalMin) / Math.max(1.0f, st.focalMax - st.focalMin);
+				int zx = cx - zw / 2 + (int) (zt * zw);
+				ctx.fill(zx - 1, zy - 3, zx + 1, zy + 4, a);
+			}
+		}
+	}
+
+	private static void corner(DrawContext ctx, int x, int y, int len, int dx, int dy, int color) {
+		int x2 = x + dx * len;
+		int y2 = y + dy * len;
+		ctx.fill(Math.min(x, x2), y, Math.max(x, x2) + 1, y + 1, color);
+		ctx.fill(x, Math.min(y, y2), x + 1, Math.max(y, y2) + 1, color);
+	}
+
+	// ------------------------------------------------------------------------------------------
+	// 정보 패널
+
+	private static void drawPanel(DrawContext ctx, MinecraftClient mc, ItemStack cam, RigState.Stats st, RigState.Mode mode, float focal,
+			int w, int h) {
+		TextRenderer tr = mc.textRenderer;
+		int pw = 118;
+		int ph = 48;
+		int x0 = w - pw - 6;
+		int y0 = h - ph - 6;
+		int modeColor = mode == RigState.Mode.ATTACK ? ACCENT : CYAN;
+		ctx.fill(x0, y0, x0 + pw, y0 + ph, PANEL);
+		ctx.fill(x0, y0, x0 + 1, y0 + ph, modeColor);
+
+		int x = x0 + 6;
+		int y = y0 + 5;
+		String m = mode == RigState.Mode.ATTACK ? "ATK" : "PHOTO";
+		int mw = (int) (tr.getWidth(m) * 0.75f) + 6;
+		outline(ctx, x, y - 1, mw, 8, modeColor);
+		small(ctx, tr, m, x + 3, y + 1, modeColor);
+		String lens = st.lens == null ? "NO LENS" : st.lens.getName().getString();
+		int maxW = (int) ((pw - mw - 16) / 0.75f);
+		if (tr.getWidth(lens) > maxW) {
+			lens = tr.trimToWidth(lens, maxW - tr.getWidth("…")) + "…";
+		}
+		small(ctx, tr, lens, x + mw + 4, y + 1, st.lens == null ? RED : DIM);
+
+		y += 11;
+		if (st.hasLens) {
+			int nx = text(ctx, tr, String.format(Locale.ROOT, "%.0fmm", focal), x, y, WHITE);
+			nx = smallW(ctx, tr, String.format(Locale.ROOT, " ×%.1f", ClientRigState.zoomFactor(st)), nx + 2, y + 2, DIM);
+			smallW(ctx, tr, String.format(Locale.ROOT, "  F%.1f  %.0fm", st.apertureAt(focal), st.rangeAt(focal)), nx, y + 2, DIM);
+		} else {
+			text(ctx, tr, "— — —", x, y, FAINT);
+		}
+
+		y += 12;
+		small(ctx, tr, "EXP", x, y, DIM);
+		int bx = x + 18;
+		int bw = 66;
+		ctx.fill(bx, y + 2, bx + bw, y + 4, 0x40FFFFFF);
+		int fill = (int) (bw * MathHelper.clamp(ClientRigState.exposure / 100.0f, 0.0f, 1.0f));
+		ctx.fill(bx, y + 2, bx + fill, y + 4, WHITE);
+		if (ClientRigState.bulbCharge >= 0.0f) {
+			int c = (int) (bw * MathHelper.clamp(ClientRigState.bulbCharge / 100.0f, 0.0f, 1.0f));
+			ctx.fill(bx + Math.max(0, fill - c), y + 1, bx + fill, y + 5, RED);
+		}
+		small(ctx, tr, String.valueOf(Math.round(ClientRigState.exposure)), bx + bw + 4, y, DIM);
+
+		y += 10;
+		int gx = x;
+		for (AttachmentSlot slot : AttachmentSlot.VALUES) {
+			boolean on = ClientRigState.slotFilled(cam, slot);
+			String g = switch (slot) {
+				case LENS -> "L";
+				case FLASH -> "F";
+				case GRIP -> "G";
+				case VIEWFINDER -> "V";
+			};
+			if (on) {
+				ctx.fill(gx, y - 1, gx + 9, y + 8, 0x30FFFFFF);
+			}
+			outline(ctx, gx, y - 1, 9, 9, on ? WHITE : FAINT);
+			small(ctx, tr, g, gx + 3, y + 1, on ? WHITE : FAINT);
+			gx += 12;
+		}
+		String sc = String.format(Locale.ROOT, "#%04d", RigState.getShutterCount(cam) % 10000);
+		small(ctx, tr, sc, x0 + pw - 6 - (int) (tr.getWidth(sc) * 0.75f), y + 1, DIM);
+	}
+
+	private static void drawCooldown(DrawContext ctx, int w, int h, float tickDelta) {
+		float p = ClientRigState.cooldownProgress(tickDelta);
+		if (p <= 0.0f) {
+			return;
+		}
+		int cx = w / 2;
+		int y = h / 2 + 9;
+		int bw = 22;
+		ctx.fill(cx - bw / 2, y, cx + bw / 2, y + 1, 0x40FFFFFF);
+		ctx.fill(cx - bw / 2, y, cx - bw / 2 + (int) (bw * p), y + 1, 0xDDFFFFFF);
+	}
+
+	private static void drawBulb(DrawContext ctx, MinecraftClient mc, RigState.Stats st, int w, int h) {
+		TextRenderer tr = mc.textRenderer;
+		int cx = w / 2;
+		int y = h / 2 + 16;
+		if (ClientRigState.bulbCharge >= 0.0f) {
+			float c = MathHelper.clamp(ClientRigState.bulbCharge / 100.0f, 0.0f, 1.0f);
+			String label = String.format(Locale.ROOT, "BULB  %.0f  r %.1fm", ClientRigState.bulbCharge, st.bulbRadiusAt(c));
+			small(ctx, tr, label, cx - (int) (tr.getWidth(label) * 0.375f), y, c >= 0.12f ? WHITE : DIM);
+			int bw = 80;
+			ctx.fill(cx - bw / 2, y + 9, cx + bw / 2, y + 11, 0x40FFFFFF);
+			ctx.fill(cx - bw / 2, y + 9, cx - bw / 2 + (int) (bw * c), y + 11, lerpColor(c, ACCENT, RED));
+			int min = cx - bw / 2 + (int) (bw * 0.12f);
+			ctx.fill(min, y + 8, min + 1, y + 12, DIM);
+		} else if (ClientRigState.photoBulbHolding) {
+			float sec = (ClientRigState.ticks - ClientRigState.photoBulbStart) / 20.0f;
+			float ev = Math.min(2.58f, sec * 1.2f);
+			String label = String.format(Locale.ROOT, "LONG EXPOSURE  %.1fs  +%.1fEV", sec, ev);
+			small(ctx, tr, label, cx - (int) (tr.getWidth(label) * 0.375f), y, CYAN);
+		}
+	}
+
+	private static void drawReview(DrawContext ctx, MinecraftClient mc, int w, int h) {
+		if (!PhotoCapture.reviewReady) {
+			return;
+		}
+		float age = (System.nanoTime() - PhotoCapture.reviewStartNanos) / 1.0E9f;
+		if (age > 3.4f) {
+			return;
+		}
+		float alpha = age < 0.15f ? age / 0.15f : age > 2.8f ? 1.0f - (age - 2.8f) / 0.6f : 1.0f;
+		int tw = Math.max(40, PhotoCapture.reviewWidth * 3 / 4);
+		int th = Math.max(8, Math.round(tw / (float) FrameMath.ASPECT));
+		int x = 8;
+		int y = h - th - 26;
+		ctx.fill(x - 1, y - 1, x + tw + 1, y + th + 1, argb(alpha, 0xF2F2F0));
+		RenderSystem.enableBlend();
+		RenderSystem.setShaderColor(1.0f, 1.0f, 1.0f, alpha);
+		ctx.drawTexture(PhotoCapture.REVIEW_TEXTURE, x, y, tw, th, 0.0f, 0.0f, PhotoCapture.reviewWidth, PhotoCapture.reviewHeight,
+				PhotoCapture.reviewWidth, PhotoCapture.reviewHeight);
+		RenderSystem.setShaderColor(1.0f, 1.0f, 1.0f, 1.0f);
+		small(ctx, mc.textRenderer, PhotoCapture.reviewName, x, y + th + 4, argb(alpha * 0.9f, 0xC8CCD2));
+	}
+
+	// ------------------------------------------------------------------------------------------
+	// 그리기 도우미
+
+	private static int argb(float alpha, int rgb) {
+		int a = MathHelper.clamp(Math.round(alpha * 255.0f), 0, 255);
+		return (a << 24) | (rgb & 0xFFFFFF);
+	}
+
+	private static int lerpColor(float t, int a, int b) {
+		int r = (int) MathHelper.lerp(t, (a >> 16) & 0xFF, (b >> 16) & 0xFF);
+		int g = (int) MathHelper.lerp(t, (a >> 8) & 0xFF, (b >> 8) & 0xFF);
+		int bl = (int) MathHelper.lerp(t, a & 0xFF, b & 0xFF);
+		return 0xFF000000 | (r << 16) | (g << 8) | bl;
+	}
+
+	static void outline(DrawContext ctx, int x, int y, int w, int h, int color) {
+		ctx.fill(x, y, x + w, y + 1, color);
+		ctx.fill(x, y + h - 1, x + w, y + h, color);
+		ctx.fill(x, y, x + 1, y + h, color);
+		ctx.fill(x + w - 1, y, x + w, y + h, color);
+	}
+
+	static int text(DrawContext ctx, TextRenderer tr, String s, int x, int y, int color) {
+		ctx.drawText(tr, s, x, y, color, false);
+		return x + tr.getWidth(s);
+	}
+
+	static void small(DrawContext ctx, TextRenderer tr, String s, int x, int y, int color) {
+		ctx.getMatrices().push();
+		ctx.getMatrices().translate(x, y, 0.0f);
+		ctx.getMatrices().scale(0.75f, 0.75f, 1.0f);
+		ctx.drawText(tr, s, 0, 0, color, false);
+		ctx.getMatrices().pop();
+	}
+
+	static int smallW(DrawContext ctx, TextRenderer tr, String s, int x, int y, int color) {
+		small(ctx, tr, s, x, y, color);
+		return x + (int) Math.ceil(tr.getWidth(s) * 0.75f);
+	}
+}
+```
+
+## `src/client/java/com/shutter_rig/client/RigAttachmentScreen.java`
+
+```java
+package com.shutter_rig.client;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Locale;
+
+import org.joml.Matrix4f;
+import org.joml.Quaternionf;
+import org.joml.Vector3f;
+
+import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
+import net.fabricmc.fabric.api.networking.v1.PacketByteBufs;
+import net.minecraft.client.MinecraftClient;
+import net.minecraft.client.font.TextRenderer;
+import net.minecraft.client.gui.DrawContext;
+import net.minecraft.client.gui.screen.Screen;
+import net.minecraft.client.render.DiffuseLighting;
+import net.minecraft.client.render.LightmapTextureManager;
+import net.minecraft.client.render.OverlayTexture;
+import net.minecraft.client.render.model.json.ModelTransformationMode;
+import net.minecraft.client.sound.PositionedSoundInstance;
+import net.minecraft.client.util.math.MatrixStack;
+import net.minecraft.entity.player.PlayerInventory;
+import net.minecraft.item.ItemStack;
+import net.minecraft.network.PacketByteBuf;
+import net.minecraft.text.Text;
+import net.minecraft.util.math.MathHelper;
+import net.minecraft.util.math.RotationAxis;
+
+import com.shutter_rig.AttachmentItem;
+import com.shutter_rig.AttachmentSlot;
+import com.shutter_rig.FrameMath;
+import com.shutter_rig.ModPackets;
+import com.shutter_rig.ModSounds;
+import com.shutter_rig.RigState;
+
+/**
+ * 부착물 교체 화면 (C).
+ *
+ * <p>왼쪽: 드래그로 돌려 보는 3D 리그 + 소켓 노드와 지시선. 오른쪽: 선택한 소켓에 맞는 인벤토리 부품 목록.
+ * 아래: 현재 조합 성능, 목록 위에 마우스를 올리면 바꿨을 때의 차이를 미리 보여 줍니다.
+ * 실제 교체는 equip_attachment 패킷으로 서버가 검증 후 처리합니다.
+ */
+public class RigAttachmentScreen extends Screen {
+	private static final int BG = 0xEE0E0F11;
+	private static final int PANE = 0xFF15171A;
+	private static final int LINE = 0xFF2A2D32;
+	private static final int TEXT = 0xFFE6E8EB;
+	private static final int DIM = 0xFF878D96;
+	private static final int FAINT = 0xFF4B5058;
+	private static final int ACCENT = 0xFFF2A93B;
+	private static final int GOOD = 0xFF8FCB7E;
+	private static final int BAD = 0xFFE0675C;
+	private static final int ROW_H = 22;
+
+	private AttachmentSlot selected = AttachmentSlot.LENS;
+	private float yaw = 208.0f;
+	private float pitch = 16.0f;
+	private boolean dragging;
+	private long lastInteract = System.currentTimeMillis();
+	private int scroll;
+
+	// 레이아웃 (init 에서 계산)
+	private int x0, y0, pw, ph, splitX, bodyTop, bodyBottom;
+
+	private final List<Row> rows = new ArrayList<>();
+	private Row hovered;
+	private boolean hoverDetach;
+
+	private record Row(int invSlot, ItemStack stack, int y) {
+	}
+
+	public RigAttachmentScreen() {
+		super(Text.translatable("screen.shutter_rig.configure"));
+	}
+
+	@Override
+	protected void init() {
+		this.pw = Math.min(this.width - 16, 430);
+		this.ph = Math.min(this.height - 16, 240);
+		this.x0 = (this.width - this.pw) / 2;
+		this.y0 = (this.height - this.ph) / 2;
+		this.splitX = this.x0 + (int) (this.pw * 0.58f);
+		this.bodyTop = this.y0 + 20;
+		this.bodyBottom = this.y0 + this.ph - 38;
+	}
+
+	@Override
+	public boolean shouldPause() {
+		return false;
+	}
+
+	private ItemStack camera() {
+		return this.client == null ? ItemStack.EMPTY : ClientRigState.heldCamera(this.client.player);
+	}
+
+	@Override
+	public void tick() {
+		if (camera().isEmpty()) {
+			this.close();
+		}
+	}
+
+	// ------------------------------------------------------------------------------------------
+	// 그리기
+
+	@Override
+	public void render(DrawContext ctx, int mouseX, int mouseY, float delta) {
+		this.renderBackground(ctx);
+		ItemStack cam = camera();
+		if (cam.isEmpty()) {
+			return;
+		}
+		TextRenderer tr = this.textRenderer;
+		ctx.fill(this.x0, this.y0, this.x0 + this.pw, this.y0 + this.ph, BG);
+		ClientRigHud.outline(ctx, this.x0, this.y0, this.pw, this.ph, LINE);
+
+		// 헤더
+		ClientRigHud.text(ctx, tr, "SHUTTERRIG", this.x0 + 8, this.y0 + 6, TEXT);
+		ClientRigHud.small(ctx, tr, "/  " + Text.translatable("screen.shutter_rig.configure").getString().toUpperCase(Locale.ROOT),
+				this.x0 + 8 + tr.getWidth("SHUTTERRIG") + 6, this.y0 + 7, DIM);
+		RigState.Mode mode = RigState.getMode(cam);
+		String sc = String.format(Locale.ROOT, "SC %04d", RigState.getShutterCount(cam) % 10000);
+		String m = mode == RigState.Mode.ATTACK ? "ATK" : "PHOTO";
+		int right = this.x0 + this.pw - 8;
+		int scw = (int) (tr.getWidth(sc) * 0.75f);
+		ClientRigHud.small(ctx, tr, sc, right - scw, this.y0 + 7, DIM);
+		int mw = (int) (tr.getWidth(m) * 0.75f) + 6;
+		int mx = right - scw - 8 - mw;
+		ClientRigHud.outline(ctx, mx, this.y0 + 5, mw, 9, mode == RigState.Mode.ATTACK ? ACCENT : 0xFF86CFE0);
+		ClientRigHud.small(ctx, tr, m, mx + 3, this.y0 + 7, mode == RigState.Mode.ATTACK ? ACCENT : 0xFF86CFE0);
+		ctx.fill(this.x0 + 1, this.y0 + 18, this.x0 + this.pw - 1, this.y0 + 19, LINE);
+
+		// 왼쪽: 3D 미리보기
+		ctx.fill(this.splitX, this.bodyTop, this.splitX + 1, this.bodyBottom, LINE);
+		renderPreview(ctx, cam, mouseX, mouseY);
+
+		// 오른쪽: 부품 목록
+		renderList(ctx, cam, mouseX, mouseY);
+
+		// 아래: 성능
+		ctx.fill(this.x0 + 1, this.bodyBottom, this.x0 + this.pw - 1, this.bodyBottom + 1, LINE);
+		renderStats(ctx, cam);
+
+		super.render(ctx, mouseX, mouseY, delta);
+	}
+
+	private float viewYaw() {
+		long idle = System.currentTimeMillis() - this.lastInteract;
+		if (this.dragging || idle < 2500) {
+			return this.yaw;
+		}
+		return this.yaw + (float) Math.sin((idle - 2500) / 2600.0) * 22.0f;
+	}
+
+	private float previewScale() {
+		int labelW = 92;
+		int w = this.splitX - this.x0 - labelW;
+		int h = this.bodyBottom - this.bodyTop;
+		return Math.min(w * 0.78f, h * 1.05f);
+	}
+
+	private int previewCx() {
+		return this.x0 + 92 + (this.splitX - this.x0 - 92) / 2;
+	}
+
+	private int previewCy() {
+		return (this.bodyTop + this.bodyBottom) / 2 + 4;
+	}
+
+	private void renderPreview(DrawContext ctx, ItemStack cam, int mouseX, int mouseY) {
+		MinecraftClient mc = this.client;
+		float s = previewScale();
+		int cx = previewCx();
+		int cy = previewCy();
+		float vy = viewYaw();
+
+		// 바닥 그리드 (원근 없이 은은하게)
+		for (int i = -3; i <= 3; i++) {
+			ctx.fill(cx - (int) (s * 0.6f), cy + (int) (s * 0.42f) + i * 3, cx + (int) (s * 0.6f), cy + (int) (s * 0.42f) + i * 3 + 1,
+					i == 0 ? 0x22FFFFFF : 0x0CFFFFFF);
+		}
+
+		MatrixStack ms = ctx.getMatrices();
+		ms.push();
+		ms.translate(cx, cy, 220.0f);
+		ms.multiplyPositionMatrix(new Matrix4f().scaling(1.0f, -1.0f, 1.0f));
+		ms.scale(s, s, s);
+		ms.multiply(RotationAxis.POSITIVE_X.rotationDegrees(this.pitch));
+		ms.multiply(RotationAxis.POSITIVE_Y.rotationDegrees(vy));
+		DiffuseLighting.enableGuiDepthLighting();
+		mc.getItemRenderer().renderItem(cam, ModelTransformationMode.NONE, LightmapTextureManager.MAX_LIGHT_COORDINATE,
+				OverlayTexture.DEFAULT_UV, ms, ctx.getVertexConsumers(), mc.world, 0);
+		ctx.draw();
+		ms.pop();
+
+		// 소켓 라벨 + 지시선
+		CameraBodyRenderer.Fit fit = CameraBodyRenderer.fit(mc, cam);
+		TextRenderer tr = this.textRenderer;
+		int lx = this.x0 + 8;
+		int rowY = this.bodyTop + 10;
+		int rowStep = Math.max(30, (this.bodyBottom - this.bodyTop - 20) / 4);
+		for (AttachmentSlot slot : AttachmentSlot.VALUES) {
+			boolean sel = slot == this.selected;
+			boolean hover = mouseX >= lx - 2 && mouseX < lx + 84 && mouseY >= rowY - 2 && mouseY < rowY + 20;
+			ItemStack att = RigState.get(cam, slot);
+			int labelCol = sel ? ACCENT : hover ? TEXT : DIM;
+			if (sel) {
+				ctx.fill(lx - 4, rowY - 1, lx - 2, rowY + 18, ACCENT);
+			}
+			ClientRigHud.small(ctx, tr, slot.socketName().getString().toUpperCase(Locale.ROOT), lx, rowY, labelCol);
+			String name = att.isEmpty() ? "—" : att.getName().getString();
+			name = tr.trimToWidth(name, 82);
+			ctx.drawText(tr, name, lx, rowY + 8, att.isEmpty() ? FAINT : TEXT, false);
+
+			float[] node = nodePoint(mc, cam, slot);
+			float[] scr = project(node, fit, s, cx, cy, vy);
+			int nx = Math.round(scr[0]);
+			int ny = Math.round(scr[1]);
+			int lineCol = sel ? 0xCCF2A93B : 0x55FFFFFF;
+			int ex = lx + 86;
+			int ey = rowY + 4;
+			ctx.fill(ex, ey, Math.max(ex, nx - 0) + 1, ey + 1, lineCol);
+			ctx.fill(nx, Math.min(ey, ny), nx + 1, Math.max(ey, ny) + 1, lineCol);
+			ctx.fill(nx - 2, ny - 2, nx + 3, ny + 3, sel ? ACCENT : 0xFFFFFFFF);
+			ctx.fill(nx - 1, ny - 1, nx + 2, ny + 2, sel ? 0xFF1A1206 : 0xFF202226);
+			rowY += rowStep;
+		}
+		ClientRigHud.small(ctx, tr, Text.translatable("screen.shutter_rig.drag_hint").getString(), this.x0 + 8, this.bodyBottom - 9, FAINT);
+	}
+
+	/** 소켓 노드: 장착된 파츠는 파츠 경계 중심, 비어 있으면 소켓 좌표 (모델 픽셀). */
+	private static float[] nodePoint(MinecraftClient mc, ItemStack cam, AttachmentSlot slot) {
+		AttachmentItem att = RigState.attachment(cam, slot);
+		if (att == null) {
+			return new float[] {slot.socketX, slot.socketY, slot.socketZ};
+		}
+		float[] b = CameraBodyRenderer.bounds(mc.getBakedModelManager().getModel(att.getPartModel()));
+		AttachmentItem.Spec s = att.getSpec();
+		return new float[] {(b[0] + b[3]) * 0.5f + s.offsetX, (b[1] + b[4]) * 0.5f + s.offsetY, (b[2] + b[5]) * 0.5f + s.offsetZ};
+	}
+
+	/** 렌더러와 같은 변환으로 모델 픽셀 좌표를 화면 좌표로. */
+	private float[] project(float[] p, CameraBodyRenderer.Fit fit, float scale, int cx, int cy, float viewYaw) {
+		float[] c = CameraBodyRenderer.BODY_CENTRE;
+		Vector3f v = new Vector3f(
+				(c[0] + fit.scale() * (p[0] - fit.cx())) / 16.0f - 0.5f,
+				(c[1] + fit.scale() * (p[1] - fit.cy())) / 16.0f - 0.5f,
+				(c[2] + fit.scale() * (p[2] - fit.cz())) / 16.0f - 0.5f);
+		new Quaternionf().rotateX((float) Math.toRadians(this.pitch)).rotateY((float) Math.toRadians(viewYaw)).transform(v);
+		return new float[] {cx + v.x * scale, cy - v.y * scale};
+	}
+
+	private void renderList(DrawContext ctx, ItemStack cam, int mouseX, int mouseY) {
+		TextRenderer tr = this.textRenderer;
+		int lx = this.splitX + 8;
+		int rx = this.x0 + this.pw - 8;
+		int y = this.bodyTop + 6;
+		ClientRigHud.small(ctx, tr, Text.translatable("screen.shutter_rig.mount").getString().toUpperCase(Locale.ROOT) + "  ·  "
+				+ this.selected.socketName().getString().toUpperCase(Locale.ROOT), lx, y, DIM);
+		y += 12;
+
+		this.hovered = null;
+		this.hoverDetach = false;
+		ItemStack mounted = RigState.get(cam, this.selected);
+		ctx.fill(lx - 2, y - 2, rx + 2, y + ROW_H - 2, PANE);
+		if (mounted.isEmpty()) {
+			ctx.drawText(tr, Text.translatable("screen.shutter_rig.empty_socket"), lx + 2, y + 5, FAINT, false);
+		} else {
+			ctx.drawItem(mounted, lx, y + 1);
+			ctx.drawText(tr, tr.trimToWidth(mounted.getName().getString(), rx - lx - 70), lx + 20, y + 2, TEXT, false);
+			ClientRigHud.small(ctx, tr, subtitle(mounted), lx + 20, y + 11, DIM);
+			String detach = Text.translatable("screen.shutter_rig.detach").getString().toUpperCase(Locale.ROOT);
+			int dw = (int) (tr.getWidth(detach) * 0.75f) + 8;
+			int dx = rx - dw;
+			boolean hov = mouseX >= dx && mouseX < rx && mouseY >= y + 3 && mouseY < y + 15;
+			this.hoverDetach = hov;
+			ClientRigHud.outline(ctx, dx, y + 3, dw, 12, hov ? BAD : LINE);
+			ClientRigHud.small(ctx, tr, detach, dx + 4, y + 6, hov ? BAD : DIM);
+		}
+		y += ROW_H + 6;
+		ClientRigHud.small(ctx, tr, Text.translatable("screen.shutter_rig.inventory").getString().toUpperCase(Locale.ROOT), lx, y, FAINT);
+		y += 10;
+
+		// 호환 부품 목록
+		this.rows.clear();
+		List<int[]> found = new ArrayList<>();
+		PlayerInventory inv = this.client.player.getInventory();
+		for (int i = 0; i < inv.size(); i++) {
+			boolean allowed = (i < PlayerInventory.MAIN_SIZE || i == PlayerInventory.OFF_HAND_SLOT) && i != inv.selectedSlot;
+			ItemStack st = inv.getStack(i);
+			if (allowed && st.getItem() instanceof AttachmentItem att && att.getSlot() == this.selected) {
+				found.add(new int[] {i});
+			}
+		}
+		int listTop = y;
+		int listBottom = this.bodyBottom - 4;
+		int visible = Math.max(1, (listBottom - listTop) / ROW_H);
+		this.scroll = MathHelper.clamp(this.scroll, 0, Math.max(0, found.size() - visible));
+		if (found.isEmpty()) {
+			ClientRigHud.small(ctx, tr, Text.translatable("screen.shutter_rig.none_found").getString(), lx, y + 4, FAINT);
+		}
+		for (int k = this.scroll; k < found.size() && k < this.scroll + visible; k++) {
+			int invSlot = found.get(k)[0];
+			ItemStack st = inv.getStack(invSlot);
+			boolean hov = mouseX >= lx - 2 && mouseX < rx + 2 && mouseY >= y - 1 && mouseY < y + ROW_H - 3;
+			Row row = new Row(invSlot, st, y);
+			this.rows.add(row);
+			if (hov) {
+				this.hovered = row;
+				ctx.fill(lx - 2, y - 1, rx + 2, y + ROW_H - 3, 0x18FFFFFF);
+				ctx.fill(lx - 2, y - 1, lx - 1, y + ROW_H - 3, ACCENT);
+			}
+			ctx.drawItem(st, lx, y + 1);
+			ctx.drawText(tr, tr.trimToWidth(st.getName().getString(), rx - lx - 22), lx + 20, y + 1, hov ? TEXT : 0xFFC9CDD3, false);
+			ClientRigHud.small(ctx, tr, subtitle(st), lx + 20, y + 10, DIM);
+			y += ROW_H;
+		}
+		if (found.size() > visible) {
+			int trackH = listBottom - listTop;
+			int barH = Math.max(8, trackH * visible / found.size());
+			int barY = listTop + (trackH - barH) * this.scroll / Math.max(1, found.size() - visible);
+			ctx.fill(rx + 4, listTop, rx + 5, listBottom, LINE);
+			ctx.fill(rx + 4, barY, rx + 5, barY + barH, DIM);
+		}
+	}
+
+	private static String subtitle(ItemStack stack) {
+		if (!(stack.getItem() instanceof AttachmentItem att)) {
+			return "";
+		}
+		AttachmentItem.Spec s = att.getSpec();
+		if (att.getSlot() == AttachmentSlot.LENS) {
+			String focal = s.isZoom() ? String.format(Locale.ROOT, "%.0f–%.0fmm", s.focalMin, s.focalMax) : String.format(Locale.ROOT, "%.0fmm", s.focalMin);
+			return String.format(Locale.ROOT, "%s  ·  F%.1f  ·  %.0f–%.0fm", focal, s.apertureWide, s.rangeMin, s.rangeMax);
+		}
+		List<String> parts = new ArrayList<>();
+		if (s.dazzleTicks > 0) parts.add(String.format(Locale.ROOT, "dazzle %.1fs", s.dazzleTicks / 20f));
+		if (s.cooldownMult != 1f) parts.add(String.format(Locale.ROOT, "cd %+d%%", Math.round((s.cooldownMult - 1f) * 100)));
+		if (s.rangeBonus != 0) parts.add(String.format(Locale.ROOT, "range +%.0f", s.rangeBonus));
+		if (s.centerRadiusBonus != 0) parts.add(String.format(Locale.ROOT, "focus +%.0f%%", s.centerRadiusBonus * 100));
+		if (s.knockbackBonus != 0) parts.add(String.format(Locale.ROOT, "kb +%.2f", s.knockbackBonus));
+		if (s.aimMagnification != 1f) parts.add(String.format(Locale.ROOT, "×%.1f", s.aimMagnification));
+		return String.join("  ·  ", parts);
+	}
+
+	private void renderStats(DrawContext ctx, ItemStack cam) {
+		RigState.Stats cur = RigState.stats(cam);
+		RigState.Stats next = null;
+		if (this.hovered != null || this.hoverDetach) {
+			ItemStack copy = cam.copy();
+			RigState.set(copy, this.selected, this.hoverDetach ? ItemStack.EMPTY : this.hovered.stack());
+			next = RigState.stats(copy);
+		}
+		String[] labels = {"RANGE", "H-FOV", "FOCUS", "COOLDOWN", "BULB", "DAZZLE"};
+		float[] a = values(cur);
+		float[] b = next == null ? null : values(next);
+		float[] max = {80f, 110f, 4.5f, 1.4f, 16f, 3f};
+		boolean[] lowerBetter = {false, false, false, true, false, false};
+		String[] fmt = {"%.0fm", "%.0f°", "×%.1f", "%.2fs", "%.1fm", "%.1fs"};
+		TextRenderer tr = this.textRenderer;
+		int cols = labels.length;
+		int cw = (this.pw - 16) / cols;
+		int y = this.bodyBottom + 6;
+		for (int i = 0; i < cols; i++) {
+			int x = this.x0 + 8 + i * cw;
+			ClientRigHud.small(ctx, tr, labels[i], x, y, FAINT);
+			String v = cur.hasLens || i >= 5 ? String.format(Locale.ROOT, fmt[i], a[i]) : "—";
+			int vx = ClientRigHud.text(ctx, tr, v, x, y + 8, TEXT);
+			float shown = a[i];
+			if (b != null && Math.abs(b[i] - a[i]) > 0.005f) {
+				boolean better = lowerBetter[i] ? b[i] < a[i] : b[i] > a[i];
+				String nv = (next.hasLens || i >= 5) ? " → " + String.format(Locale.ROOT, fmt[i], b[i]) : " → —";
+				ClientRigHud.small(ctx, tr, nv, vx, y + 10, better ? GOOD : BAD);
+				shown = b[i];
+			}
+			int bw = cw - 10;
+			float t = MathHelper.clamp((lowerBetter[i] ? (max[i] - shown) : shown) / max[i], 0.0f, 1.0f);
+			float t0 = MathHelper.clamp((lowerBetter[i] ? (max[i] - a[i]) : a[i]) / max[i], 0.0f, 1.0f);
+			ctx.fill(x, y + 20, x + bw, y + 21, LINE);
+			ctx.fill(x, y + 20, x + (int) (bw * t0), y + 21, 0xFF9AA0A8);
+			if (b != null && Math.abs(t - t0) > 0.002f) {
+				int from = x + (int) (bw * Math.min(t, t0));
+				int to = x + (int) (bw * Math.max(t, t0));
+				ctx.fill(from, y + 19, to + 1, y + 22, t > t0 ? GOOD : BAD);
+			}
+		}
+	}
+
+	private static float[] values(RigState.Stats s) {
+		return new float[] {
+				s.rangeAt(s.focalMax),
+				(float) FrameMath.horizontalFovDeg(s.focalMin),
+				s.centerMult,
+				s.cooldownTicks / 20.0f,
+				s.bulbRadius,
+				s.hasFlash ? s.dazzleTicks / 20.0f : 0.0f};
+	}
+
+	// ------------------------------------------------------------------------------------------
+	// 입력
+
+	@Override
+	public boolean mouseClicked(double mouseX, double mouseY, int button) {
+		ItemStack cam = camera();
+		if (cam.isEmpty()) {
+			return super.mouseClicked(mouseX, mouseY, button);
+		}
+		this.lastInteract = System.currentTimeMillis();
+		// 소켓 라벨
+		int lx = this.x0 + 8;
+		int rowY = this.bodyTop + 10;
+		int rowStep = Math.max(30, (this.bodyBottom - this.bodyTop - 20) / 4);
+		for (AttachmentSlot slot : AttachmentSlot.VALUES) {
+			if (mouseX >= lx - 2 && mouseX < lx + 84 && mouseY >= rowY - 2 && mouseY < rowY + 20) {
+				select(slot);
+				return true;
+			}
+			rowY += rowStep;
+		}
+		if (button == 0 && this.hoverDetach) {
+			send(this.selected, -1);
+			return true;
+		}
+		if (button == 0 && this.hovered != null) {
+			send(this.selected, this.hovered.invSlot());
+			return true;
+		}
+		if (mouseX >= this.x0 && mouseX < this.splitX && mouseY >= this.bodyTop && mouseY < this.bodyBottom) {
+			this.yaw = viewYaw();
+			this.dragging = true;
+			return true;
+		}
+		return super.mouseClicked(mouseX, mouseY, button);
+	}
+
+	@Override
+	public boolean mouseDragged(double mouseX, double mouseY, int button, double deltaX, double deltaY) {
+		if (this.dragging) {
+			this.yaw += (float) deltaX * 1.1f;
+			this.pitch = MathHelper.clamp(this.pitch + (float) deltaY * 0.9f, -70.0f, 70.0f);
+			this.lastInteract = System.currentTimeMillis();
+			return true;
+		}
+		return super.mouseDragged(mouseX, mouseY, button, deltaX, deltaY);
+	}
+
+	@Override
+	public boolean mouseReleased(double mouseX, double mouseY, int button) {
+		this.dragging = false;
+		return super.mouseReleased(mouseX, mouseY, button);
+	}
+
+	@Override
+	public boolean mouseScrolled(double mouseX, double mouseY, double amount) {
+		if (mouseX >= this.splitX) {
+			this.scroll -= (int) Math.signum(amount);
+			return true;
+		}
+		return super.mouseScrolled(mouseX, mouseY, amount);
+	}
+
+	@Override
+	public boolean keyPressed(int keyCode, int scanCode, int modifiers) {
+		if (ShutterRigClient.keyConfigure.matchesKey(keyCode, scanCode)) {
+			this.close();
+			return true;
+		}
+		if (keyCode >= 49 && keyCode <= 52) {   // 1~4: 소켓 선택
+			select(AttachmentSlot.byIndex(keyCode - 49));
+			return true;
+		}
+		return super.keyPressed(keyCode, scanCode, modifiers);
+	}
+
+	private void select(AttachmentSlot slot) {
+		if (slot != null && slot != this.selected) {
+			this.selected = slot;
+			this.scroll = 0;
+			this.client.getSoundManager().play(PositionedSoundInstance.master(ModSounds.SHUTTER_FOCUS_BEEP, 1.7f, 0.18f));
+		}
+	}
+
+	private void send(AttachmentSlot slot, int invSlot) {
+		PacketByteBuf buf = PacketByteBufs.create();
+		buf.writeByte(slot.ordinal());
+		buf.writeVarInt(invSlot);
+		ClientPlayNetworking.send(ModPackets.EQUIP_ATTACHMENT, buf);
+	}
+}
+```
+
+## `src/client/java/com/shutter_rig/client/ClientRigState.java`
+
+```java
+package com.shutter_rig.client;
+
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+
+import net.minecraft.client.MinecraftClient;
+import net.minecraft.client.network.ClientPlayerEntity;
+import net.minecraft.client.render.Camera;
+import net.minecraft.client.sound.PositionedSoundInstance;
+import net.minecraft.entity.Entity;
+import net.minecraft.entity.LivingEntity;
+import net.minecraft.item.Item;
+import net.minecraft.item.ItemStack;
+import net.minecraft.util.math.Box;
+import net.minecraft.util.math.MathHelper;
+import net.minecraft.util.math.Vec3d;
+
+import com.shutter_rig.AttachmentSlot;
+import com.shutter_rig.CameraBodyItem;
+import com.shutter_rig.FrameMath;
+import com.shutter_rig.ModSounds;
+import com.shutter_rig.RigState;
+
+/** 클라이언트 전용 상태: 서버 동기화 값, 줌, 조준 보간, AF 추적, 화면 연출 타이머. */
+public final class ClientRigState {
+	// --- S2C sync_state ----------------------------------------------------------------------
+	public static float exposure = 100.0f;
+	public static int cooldownEnd;
+	public static int cooldownTotal = 1;
+	public static float bulbCharge = -1.0f;
+
+	// --- 시간 ---------------------------------------------------------------------------------
+	public static int ticks;
+
+	// --- 줌 / 조준 ----------------------------------------------------------------------------
+	private static final Map<Item, Float> FOCAL = new HashMap<>();
+	public static float aim;
+	public static float prevAim;
+	public static boolean aimingNow;
+	public static float lastWorldFov = 70.0f;
+	public static float lastVanillaFov = 70.0f;
+	private static int lastZoomSoundTick;
+
+	// --- 연출 ---------------------------------------------------------------------------------
+	public static long flashStartNanos;
+	public static float flashStrength;
+	public static long flashDurationNanos = 80_000_000L;
+	public static long lastShotNanos;
+
+	// --- AF ----------------------------------------------------------------------------------
+	public record AfTarget(Entity entity, boolean center) {
+	}
+
+	public static final List<AfTarget> AF = new ArrayList<>();
+	public static boolean centerLocked;
+	private static int lastBeepTick = -100;
+
+	// --- 사진 모드 장노출 (클라이언트 전용) -----------------------------------------------------
+	public static boolean photoBulbHolding;
+	public static int photoBulbStart;
+
+	private ClientRigState() {
+	}
+
+	public static void reset() {
+		exposure = 100.0f;
+		cooldownEnd = 0;
+		cooldownTotal = 1;
+		bulbCharge = -1.0f;
+		aim = prevAim = 0.0f;
+		aimingNow = false;
+		AF.clear();
+		centerLocked = false;
+		photoBulbHolding = false;
+	}
+
+	public static ItemStack heldCamera(ClientPlayerEntity player) {
+		if (player == null) {
+			return ItemStack.EMPTY;
+		}
+		ItemStack stack = player.getMainHandStack();
+		return stack.getItem() instanceof CameraBodyItem ? stack : ItemStack.EMPTY;
+	}
+
+	public static int cooldownRemaining() {
+		return Math.max(0, cooldownEnd - ticks);
+	}
+
+	public static float cooldownProgress(float tickDelta) {
+		float rem = Math.max(0.0f, cooldownEnd - ticks - tickDelta);
+		return MathHelper.clamp(rem / Math.max(1, cooldownTotal), 0.0f, 1.0f);
+	}
+
+	// ------------------------------------------------------------------------------------------
+	// 초점거리
+
+	public static float focal(RigState.Stats stats) {
+		if (stats.lens == null) {
+			return 50.0f;
+		}
+		Float f = FOCAL.get(stats.lens);
+		return stats.clampFocal(f == null ? stats.focalMin : f);
+	}
+
+	public static float zoomFactor(RigState.Stats stats) {
+		return focal(stats) / Math.max(1.0f, stats.focalMin);
+	}
+
+	public static boolean handleScroll(long window, double amount) {
+		MinecraftClient mc = MinecraftClient.getInstance();
+		if (mc.player == null || mc.currentScreen != null || window != mc.getWindow().getHandle() || !aimingNow || amount == 0) {
+			return false;
+		}
+		ItemStack cam = heldCamera(mc.player);
+		if (cam.isEmpty()) {
+			return false;
+		}
+		RigState.Stats stats = RigState.stats(cam);
+		if (stats.lens == null || !stats.isZoom()) {
+			return true;   // 단렌즈: 스크롤만 삼킴(핫바가 넘어가지 않도록)
+		}
+		float f = focal(stats);
+		float next = stats.clampFocal((float) (f * Math.pow(1.07, amount)));
+		if (Math.abs(next - f) > 0.01f) {
+			FOCAL.put(stats.lens, next);
+			if (ticks - lastZoomSoundTick >= 3) {
+				lastZoomSoundTick = ticks;
+				mc.getSoundManager().play(PositionedSoundInstance.master(ModSounds.LENS_ZOOM, 0.9f + (next - stats.focalMin)
+						/ Math.max(1.0f, stats.focalMax - stats.focalMin) * 0.3f, 0.35f));
+			}
+		}
+		return true;
+	}
+
+	// ------------------------------------------------------------------------------------------
+	// FOV (GameRendererMixin 에서 호출)
+
+	public static float aimDelta(float tickDelta) {
+		float t = MathHelper.lerp(tickDelta, prevAim, aim);
+		return t * t * (3.0f - 2.0f * t);
+	}
+
+	public static double modifyFov(double vanilla, float tickDelta) {
+		lastVanillaFov = (float) vanilla;
+		float t = aimDelta(tickDelta);
+		if (t <= 0.001f) {
+			return vanilla;
+		}
+		MinecraftClient mc = MinecraftClient.getInstance();
+		ItemStack cam = heldCamera(mc.player);
+		if (cam.isEmpty()) {
+			return vanilla;
+		}
+		RigState.Stats stats = RigState.stats(cam);
+		if (!stats.hasLens) {
+			return vanilla;
+		}
+		double half = FrameMath.halfTanV(focal(stats)) / stats.aimMagnification;
+		double target = Math.toDegrees(2.0 * Math.atan(half));
+		return vanilla + (target - vanilla) * t;
+	}
+
+	/** 줌 정도에 맞춰 마우스 감도를 낮춤 (망원 350mm 에서도 조준 가능하도록). */
+	public static double sensitivityScale() {
+		if (aim <= 0.001f) {
+			return 1.0;
+		}
+		double a = Math.tan(Math.toRadians(lastWorldFov * 0.5));
+		double b = Math.tan(Math.toRadians(lastVanillaFov * 0.5));
+		return MathHelper.clamp(a / Math.max(1.0E-4, b), 0.02, 1.0);
+	}
+
+	public static boolean hideFirstPersonModel() {
+		return aim > 0.55f;
+	}
+
+	// ------------------------------------------------------------------------------------------
+	// 연출
+
+	public static void flash(float strength, long durationMs) {
+		flashStartNanos = System.nanoTime();
+		flashStrength = strength;
+		flashDurationNanos = durationMs * 1_000_000L;
+	}
+
+	public static float flashAlpha() {
+		long dt = System.nanoTime() - flashStartNanos;
+		if (dt < 0 || dt > flashDurationNanos || flashStrength <= 0) {
+			return 0.0f;
+		}
+		float t = dt / (float) flashDurationNanos;
+		return flashStrength * (1.0f - t) * (1.0f - t);
+	}
+
+	// ------------------------------------------------------------------------------------------
+	// AF 추적 (매 틱)
+
+	public static void updateAf(MinecraftClient mc, ItemStack cam, RigState.Stats stats) {
+		AF.clear();
+		boolean show = stats.hasLens && (aimingNow || stats.afAssist);
+		if (!show || mc.world == null || mc.player == null) {
+			centerLocked = false;
+			return;
+		}
+		Camera camera = mc.gameRenderer.getCamera();
+		Vec3d eye = camera.getPos();
+		FrameMath.Basis basis = FrameMath.Basis.of(camera.getPitch(), camera.getYaw());
+		float f = focal(stats);
+		double halfTan = FrameMath.halfTanV(f * (aimingNow ? stats.aimMagnification : 1.0f));
+		double range = stats.rangeAt(f);
+		double centerR = stats.centerRadius(aimingNow);
+		boolean anyCenter = false;
+		for (Entity e : mc.world.getOtherEntities(mc.player, new Box(eye, eye).expand(range),
+				e -> e instanceof LivingEntity && e.isAlive() && !e.isSpectator() && !e.isInvisible())) {
+			FrameMath.Projection pr = FrameMath.project(eye, basis, e.getBoundingBox().getCenter(), halfTan);
+			if (!pr.inFrame() || pr.depth() > range) {
+				continue;
+			}
+			boolean center = pr.radial() <= centerR;
+			anyCenter |= center;
+			AF.add(new AfTarget(e, center));
+			if (AF.size() >= 16) {
+				break;
+			}
+		}
+		if (anyCenter && !centerLocked && aimingNow && ticks - lastBeepTick > 10) {
+			lastBeepTick = ticks;
+			mc.getSoundManager().play(PositionedSoundInstance.master(ModSounds.SHUTTER_FOCUS_BEEP, 1.0f, 0.35f));
+		}
+		centerLocked = anyCenter;
+	}
+
+	public static boolean slotFilled(ItemStack cam, AttachmentSlot slot) {
+		return !RigState.get(cam, slot).isEmpty();
+	}
+}
+```
+
+## `src/client/java/com/shutter_rig/client/CameraBodyRenderer.java`
+
+```java
+package com.shutter_rig.client;
+
+import java.util.IdentityHashMap;
+import java.util.Map;
+
+import net.fabricmc.fabric.api.client.rendering.v1.BuiltinItemRendererRegistry;
+import net.minecraft.client.MinecraftClient;
+import net.minecraft.client.render.TexturedRenderLayers;
+import net.minecraft.client.render.VertexConsumer;
+import net.minecraft.client.render.VertexConsumerProvider;
+import net.minecraft.client.render.model.BakedModel;
+import net.minecraft.client.render.model.BakedQuad;
+import net.minecraft.client.render.model.json.ModelTransformationMode;
+import net.minecraft.client.util.math.MatrixStack;
+import net.minecraft.item.ItemStack;
+import net.minecraft.util.Identifier;
+import net.minecraft.util.math.Direction;
+import net.minecraft.util.math.RotationAxis;
+import net.minecraft.util.math.random.Random;
+
+import com.shutter_rig.AttachmentItem;
+import com.shutter_rig.AttachmentSlot;
+import com.shutter_rig.RigState;
+
+/**
+ * 모듈형 카메라 렌더러 (BuiltinItemRenderer).
+ *
+ * <p>camera_body.json 은 builtin/entity 로 디스플레이 변환만 정의하고, 실제 형상은
+ * camera_body_base(바디) + 장착된 부착물 파츠 모델을 소켓 오프셋으로 옮겨 합성합니다.
+ * GUI·액자·바닥 모드에서는 망원 렌즈·그립처럼 큰 조합도 칸 안에 들어오도록 자동으로 크기를 맞춥니다.
+ */
+public class CameraBodyRenderer implements BuiltinItemRendererRegistry.DynamicItemRenderer {
+	private static final Direction[] FACES = {Direction.DOWN, Direction.UP, Direction.NORTH, Direction.SOUTH, Direction.WEST, Direction.EAST, null};
+	private static final Random RANDOM = Random.create();
+	private static final Map<BakedModel, float[]> BOUNDS = new IdentityHashMap<>();
+	/** camera_body.json 디스플레이 변환이 기준으로 삼는 중심 (모델 픽셀). */
+	public static final float[] BODY_CENTRE = {8.0f, 8.4f, 7.2f};
+	/** 바디 + 기본 렌즈 조합의 최대 길이 (모델 픽셀). 이보다 크면 축소. */
+	private static final float REFERENCE_EXTENT = 19.6f;
+	private static BakedModel lastBody;
+
+	@Override
+	public void render(ItemStack stack, ModelTransformationMode mode, MatrixStack matrices, VertexConsumerProvider vertexConsumers,
+			int light, int overlay) {
+		if (mode.isFirstPerson() && ClientRigState.hideFirstPersonModel()) {
+			return;   // 뷰파인더로 들여다보는 중에는 1인칭 모델 숨김
+		}
+		MinecraftClient mc = MinecraftClient.getInstance();
+		BakedModel body = model(mc, ShutterRigClient.BODY_MODEL);
+		checkReload(body);
+		VertexConsumer vc = vertexConsumers.getBuffer(TexturedRenderLayers.getEntityCutout());
+
+		matrices.push();
+		if (mode == ModelTransformationMode.GUI || mode == ModelTransformationMode.FIXED
+				|| mode == ModelTransformationMode.GROUND || mode == ModelTransformationMode.NONE) {
+			applyFit(fit(mc, stack), matrices);
+		}
+		if (mode.isFirstPerson()) {
+			applyRecoil(matrices);
+		}
+		drawModel(body, matrices, vc, light, overlay);
+		for (AttachmentSlot slot : AttachmentSlot.VALUES) {
+			AttachmentItem att = RigState.attachment(stack, slot);
+			if (att == null) {
+				continue;
+			}
+			AttachmentItem.Spec s = att.getSpec();
+			matrices.push();
+			matrices.translate(s.offsetX / 16.0f, s.offsetY / 16.0f, s.offsetZ / 16.0f);
+			drawModel(model(mc, att.getPartModel()), matrices, vc, light, overlay);
+			matrices.pop();
+		}
+		matrices.pop();
+	}
+
+	private static BakedModel model(MinecraftClient mc, Identifier id) {
+		return mc.getBakedModelManager().getModel(id);
+	}
+
+	/** 리소스 리로드로 모델 인스턴스가 바뀌면 경계 캐시를 비웁니다. */
+	private static void checkReload(BakedModel body) {
+		if (body != lastBody) {
+			BOUNDS.clear();
+			lastBody = body;
+		}
+	}
+
+	private static void drawModel(BakedModel model, MatrixStack matrices, VertexConsumer vc, int light, int overlay) {
+		MatrixStack.Entry entry = matrices.peek();
+		for (Direction face : FACES) {
+			RANDOM.setSeed(42L);
+			for (BakedQuad quad : model.getQuads(null, face, RANDOM)) {
+				vc.quad(entry, quad, 1.0f, 1.0f, 1.0f, light, overlay);
+			}
+		}
+	}
+
+	/** 셔터를 누른 직후 0.18초 동안 반동 (렌즈가 살짝 들리고 몸 쪽으로). */
+	private static void applyRecoil(MatrixStack matrices) {
+		double dt = (System.nanoTime() - ClientRigState.lastShotNanos) / 1.0E9;
+		if (dt < 0.0 || dt > 0.18) {
+			return;
+		}
+		float k = (float) ((1.0 - dt / 0.18) * (1.0 - dt / 0.18));
+		float cx = BODY_CENTRE[0] / 16f, cy = BODY_CENTRE[1] / 16f, cz = BODY_CENTRE[2] / 16f;
+		matrices.translate(0.0f, 0.0f, 0.035f * k);
+		matrices.translate(cx, cy, cz);
+		matrices.multiply(RotationAxis.POSITIVE_X.rotationDegrees(5.5f * k));
+		matrices.translate(-cx, -cy, -cz);
+	}
+
+	// ------------------------------------------------------------------------------------------
+	// 자동 크기 맞춤
+
+	/** scale + 조합 중심 (모델 픽셀). */
+	public record Fit(float scale, float cx, float cy, float cz) {
+	}
+
+	public static Fit fit(MinecraftClient mc, ItemStack stack) {
+		BakedModel body = model(mc, ShutterRigClient.BODY_MODEL);
+		checkReload(body);
+		float[] b = bounds(body).clone();
+		for (AttachmentSlot slot : AttachmentSlot.VALUES) {
+			AttachmentItem att = RigState.attachment(stack, slot);
+			if (att == null) {
+				continue;
+			}
+			float[] p = bounds(model(mc, att.getPartModel()));
+			AttachmentItem.Spec s = att.getSpec();
+			b[0] = Math.min(b[0], p[0] + s.offsetX);
+			b[1] = Math.min(b[1], p[1] + s.offsetY);
+			b[2] = Math.min(b[2], p[2] + s.offsetZ);
+			b[3] = Math.max(b[3], p[3] + s.offsetX);
+			b[4] = Math.max(b[4], p[4] + s.offsetY);
+			b[5] = Math.max(b[5], p[5] + s.offsetZ);
+		}
+		float ext = Math.max(b[3] - b[0], Math.max(b[4] - b[1], b[5] - b[2]));
+		float scale = ext <= 0.0f ? 1.0f : Math.min(1.0f, REFERENCE_EXTENT / ext);
+		return new Fit(scale, (b[0] + b[3]) * 0.5f, (b[1] + b[4]) * 0.5f, (b[2] + b[5]) * 0.5f);
+	}
+
+	/** 조합 중심을 BODY_CENTRE 로 옮기고 scale 만큼 축소. */
+	public static void applyFit(Fit fit, MatrixStack matrices) {
+		matrices.translate(BODY_CENTRE[0] / 16f, BODY_CENTRE[1] / 16f, BODY_CENTRE[2] / 16f);
+		matrices.scale(fit.scale(), fit.scale(), fit.scale());
+		matrices.translate(-fit.cx() / 16f, -fit.cy() / 16f, -fit.cz() / 16f);
+	}
+
+	/** 모델 정점 경계 (모델 픽셀, minX minY minZ maxX maxY maxZ). 모델 인스턴스별로 캐시. */
+	public static float[] bounds(BakedModel model) {
+		return BOUNDS.computeIfAbsent(model, m -> {
+			float[] b = {Float.MAX_VALUE, Float.MAX_VALUE, Float.MAX_VALUE, -Float.MAX_VALUE, -Float.MAX_VALUE, -Float.MAX_VALUE};
+			boolean any = false;
+			for (Direction face : FACES) {
+				RANDOM.setSeed(42L);
+				for (BakedQuad quad : m.getQuads(null, face, RANDOM)) {
+					int[] data = quad.getVertexData();
+					int stride = data.length / 4;
+					for (int v = 0; v < 4; v++) {
+						for (int a = 0; a < 3; a++) {
+							float c = Float.intBitsToFloat(data[v * stride + a]) * 16.0f;
+							b[a] = Math.min(b[a], c);
+							b[a + 3] = Math.max(b[a + 3], c);
+						}
+						any = true;
+					}
+				}
+			}
+			return any ? b : new float[] {0, 0, 0, 16, 16, 16};
+		});
+	}
+
+	public static void clearCache() {
+		BOUNDS.clear();
+	}
+}
+```
+
+## `src/client/java/com/shutter_rig/client/PhotoCapture.java`
+
+```java
+package com.shutter_rig.client;
+
+import java.io.File;
+import java.time.LocalDateTime;
+import java.time.format.DateTimeFormatter;
+import java.util.Locale;
+
+import net.minecraft.client.MinecraftClient;
+import net.minecraft.client.texture.NativeImage;
+import net.minecraft.client.texture.NativeImageBackedTexture;
+import net.minecraft.client.util.ScreenshotRecorder;
+import net.minecraft.text.ClickEvent;
+import net.minecraft.text.Text;
+import net.minecraft.util.Formatting;
+import net.minecraft.util.Identifier;
+import net.minecraft.util.Util;
+import net.minecraft.util.math.MathHelper;
+
+import com.shutter_rig.FrameMath;
+import com.shutter_rig.RigState;
+import com.shutter_rig.ShutterRigMod;
+
+/**
+ * 사진 모드: 실제 스크린샷 촬영.
+ *
+ * <ol>
+ *   <li>셔터를 누르면 요청만 걸어 두고</li>
+ *   <li>WorldRenderEvents.END (월드는 다 그렸고 손·HUD 는 아직) 시점에 프레임버퍼를 읽어</li>
+ *   <li>HUD 프레임과 똑같은 영역(렌즈 화각, 3:2)으로 자르고, 비네팅·플래시 필·장노출 게인을 입혀</li>
+ *   <li>IO 스레드에서 .minecraft/screenshots/shutter_rig/ 에 PNG 로 저장, 화면 구석에 리뷰 썸네일 표시</li>
+ * </ol>
+ */
+public final class PhotoCapture {
+	public static final Identifier REVIEW_TEXTURE = ShutterRigMod.id("photo_review");
+	private static final DateTimeFormatter STAMP = DateTimeFormatter.ofPattern("yyyyMMdd_HHmmss", Locale.ROOT);
+
+	private static Request pending;
+
+	// HUD 리뷰 썸네일
+	public static boolean reviewReady;
+	public static int reviewWidth;
+	public static int reviewHeight;
+	public static long reviewStartNanos;
+	public static String reviewName = "";
+
+	private PhotoCapture() {
+	}
+
+	private record Request(float focal, float magnification, float vignette, boolean flash, float longExposure, int frameNo) {
+	}
+
+	public static void request(RigState.Stats stats, float focal, float longExposureSeconds, int frameNo) {
+		pending = new Request(focal, ClientRigState.aim > 0.5f ? stats.aimMagnification : 1.0f, stats.vignette, stats.hasFlash,
+				longExposureSeconds, frameNo);
+		if (stats.hasFlash) {
+			ClientRigState.flash(0.7f, 90);
+		}
+	}
+
+	/** 렌더 스레드, 월드 렌더 직후. */
+	public static void onWorldRenderEnd() {
+		Request req = pending;
+		if (req == null) {
+			return;
+		}
+		pending = null;
+		MinecraftClient mc = MinecraftClient.getInstance();
+		NativeImage shot;
+		try {
+			shot = ScreenshotRecorder.takeScreenshot(mc.getFramebuffer());
+		} catch (Exception e) {
+			ShutterRigMod.LOGGER.error("[ShutterRig] framebuffer read failed", e);
+			return;
+		}
+		float screenFov = ClientRigState.lastWorldFov;
+		File dir = new File(mc.runDirectory, "screenshots/shutter_rig");
+		Util.getIoWorkerExecutor().execute(() -> develop(mc, shot, req, screenFov, dir));
+	}
+
+	/** IO 스레드: 자르기 + 현상 + 저장 + 썸네일. */
+	private static void develop(MinecraftClient mc, NativeImage shot, Request req, float screenFov, File dir) {
+		NativeImage out = null;
+		try {
+			int w = shot.getWidth();
+			int h = shot.getHeight();
+			// HUD 프레임과 같은 영역: 렌즈 수직 화각 / 화면 수직 화각, 3:2
+			double lensHalf = FrameMath.halfTanV(req.focal()) / req.magnification();
+			double screenHalf = Math.tan(Math.toRadians(screenFov * 0.5));
+			double frac = MathHelper.clamp(lensHalf / screenHalf, 0.08, 1.0);
+			int ch = (int) Math.round(h * frac);
+			int cw = (int) Math.round(ch * FrameMath.ASPECT);
+			if (cw > w) {
+				cw = w;
+				ch = (int) Math.round(w / FrameMath.ASPECT);
+			}
+			cw = Math.max(16, cw);
+			ch = Math.max(16, ch);
+			int x0 = (w - cw) / 2;
+			int y0 = (h - ch) / 2;
+
+			float gain = (float) Math.min(6.0, Math.pow(2.0, req.longExposure() * 1.2));
+			float vig = req.vignette();
+			out = new NativeImage(cw, ch, false);
+			float hx = cw * 0.5f, hy = ch * 0.5f;
+			float invDiag = 1.0f / (float) Math.sqrt(hx * hx + hy * hy);
+			for (int y = 0; y < ch; y++) {
+				float dy = (y - hy);
+				for (int x = 0; x < cw; x++) {
+					float dx = (x - hx);
+					float r = (float) Math.sqrt(dx * dx + dy * dy) * invDiag;   // 0 중심 ~ 1 모서리
+					float g = gain * (1.0f - vig * r * r * (0.6f + 0.4f * r));
+					if (req.flash()) {
+						g *= 1.0f + 0.55f * (float) Math.exp(-r * r * 2.2f);
+					}
+					int abgr = shot.getColor(x0 + x, y0 + y);
+					int rr = tone((abgr) & 0xFF, g);
+					int gg = tone((abgr >> 8) & 0xFF, g);
+					int bb = tone((abgr >> 16) & 0xFF, g);
+					out.setColor(x, y, 0xFF000000 | (bb << 16) | (gg << 8) | rr);
+				}
+			}
+			shot.close();
+
+			dir.mkdirs();
+			String name = String.format(Locale.ROOT, "SR_%s_%04d.png", LocalDateTime.now().format(STAMP), req.frameNo() % 10000);
+			File file = new File(dir, name);
+			out.writeTo(file);
+
+			int tw = 132;
+			int th = Math.max(8, Math.round(tw / (float) FrameMath.ASPECT));
+			NativeImage thumb = new NativeImage(tw, th, false);
+			out.resizeSubRectTo(0, 0, cw, ch, thumb);
+			out.close();
+			out = null;
+
+			mc.execute(() -> {
+				mc.getTextureManager().registerTexture(REVIEW_TEXTURE, new NativeImageBackedTexture(thumb));
+				reviewReady = true;
+				reviewWidth = tw;
+				reviewHeight = th;
+				reviewName = name;
+				reviewStartNanos = System.nanoTime();
+				Text link = Text.literal(name).formatted(Formatting.UNDERLINE)
+						.styled(s -> s.withClickEvent(new ClickEvent(ClickEvent.Action.OPEN_FILE, file.getAbsolutePath())));
+				mc.inGameHud.getChatHud().addMessage(Text.translatable("message.shutter_rig.photo_saved", link).formatted(Formatting.GRAY));
+			});
+		} catch (Exception e) {
+			ShutterRigMod.LOGGER.error("[ShutterRig] photo develop failed", e);
+			if (out != null) {
+				out.close();
+			}
+		} finally {
+			shot.close();   // NativeImage.close() 는 여러 번 불러도 안전
+		}
+	}
+
+	/** 부드러운 하이라이트 숄더가 있는 게인 커브. */
+	private static int tone(int c, float gain) {
+		float x = c / 255.0f * gain;
+		float y = x <= 0.8f ? x : 0.8f + (1.0f - (float) Math.exp(-(x - 0.8f) * 5.0f)) * 0.2f;
+		return MathHelper.clamp(Math.round(y * 255.0f), 0, 255);
+	}
+}
+```
+
+## `src/client/java/com/shutter_rig/client/CaptureEffects.java`
+
+```java
+package com.shutter_rig.client;
+
+import net.minecraft.client.MinecraftClient;
+import net.minecraft.client.world.ClientWorld;
+import net.minecraft.particle.ParticleTypes;
+import net.minecraft.util.math.Vec3d;
+
+import com.shutter_rig.ModPackets;
+import com.shutter_rig.ShutterRigMod;
+
+/** S2C capture_fx 연출: 초점 브라켓 파티클, 화이트 플래시 오버레이, 피격자 눈부심. */
+public final class CaptureEffects {
+	private CaptureEffects() {
+	}
+
+	public static void play(MinecraftClient client, ModPackets.CaptureFx fx) {
+		ClientWorld world = client.world;
+		if (world == null || client.player == null) {
+			return;
+		}
+		int me = client.player.getId();
+		boolean mine = fx.shooterId == me;
+		boolean bulb = fx.has(ModPackets.CaptureFx.FLAG_BULB);
+		boolean flash = fx.has(ModPackets.CaptureFx.FLAG_FLASH);
+
+		for (ModPackets.CaptureFx.Hit hit : fx.hits) {
+			double color = bulb ? 2.0 : (hit.center() ? 1.0 : 0.0);
+			world.addParticle(ShutterRigMod.FOCUS_BRACKET, true, hit.x(), hit.y(), hit.z(), hit.size(), color, bulb ? 1.4 : 1.0);
+			if (hit.center() && !bulb) {
+				world.addParticle(ShutterRigMod.FOCUS_BRACKET, true, hit.x(), hit.y(), hit.z(), hit.size() * 0.45, 1.0, 0.7);
+			}
+			if (hit.entityId() == me && (flash || bulb)) {
+				ClientRigState.flash(bulb ? 0.95f : 0.8f, bulb ? 520 : 380);   // 내가 찍힘: 눈부심
+			}
+		}
+
+		if (mine) {
+			if (bulb) {
+				ClientRigState.flash(1.0f, 220);
+				ClientRigState.lastShotNanos = System.nanoTime();
+			}
+			return;
+		}
+		// 다른 사람이 찍을 때: 플래시가 있으면 카메라 앞에 섬광 입자
+		if (flash || bulb) {
+			Vec3d o = fx.origin;
+			world.addParticle(ParticleTypes.FLASH, o.x, o.y + 0.2, o.z, 0.0, 0.0, 0.0);
+		}
+		if (bulb && fx.radius > 0) {
+			int n = 18;
+			for (int i = 0; i < n; i++) {
+				double a = Math.PI * 2 * i / n;
+				world.addParticle(ShutterRigMod.FOCUS_BRACKET, true, fx.origin.x + Math.cos(a) * fx.radius * 0.5,
+						fx.origin.y - 0.4, fx.origin.z + Math.sin(a) * fx.radius * 0.5, 0.5, 2.0, 0.8);
+			}
+		}
+	}
+}
+```
+
+## `src/client/java/com/shutter_rig/client/FocusBracketParticle.java`
+
+```java
+package com.shutter_rig.client;
+
+import net.minecraft.client.particle.Particle;
+import net.minecraft.client.particle.ParticleFactory;
+import net.minecraft.client.particle.ParticleTextureSheet;
+import net.minecraft.client.particle.SpriteBillboardParticle;
+import net.minecraft.client.particle.SpriteProvider;
+import net.minecraft.client.render.LightmapTextureManager;
+import net.minecraft.client.world.ClientWorld;
+import net.minecraft.particle.DefaultParticleType;
+import net.minecraft.util.math.MathHelper;
+
+/**
+ * 초점 브라켓 "[ + ]" 파티클. 크게 나타났다가 AF 락처럼 수축하고 사라집니다.
+ * 속도 인자 재활용: vx = 크기(블록), vy = 색(0 흰색 / 1 앰버 / 2 적색), vz = 수명 배율.
+ */
+public class FocusBracketParticle extends SpriteBillboardParticle {
+	private final float baseScale;
+
+	protected FocusBracketParticle(ClientWorld world, double x, double y, double z, double size, double color, double life,
+			SpriteProvider sprites) {
+		super(world, x, y, z, 0.0, 0.0, 0.0);
+		this.velocityX = 0.0;
+		this.velocityY = 0.0;
+		this.velocityZ = 0.0;
+		this.gravityStrength = 0.0f;
+		this.collidesWithWorld = false;
+		this.maxAge = Math.max(4, (int) (14 * (life <= 0 ? 1.0 : life)));
+		this.baseScale = (float) MathHelper.clamp(size, 0.15, 4.0);
+		this.scale = this.baseScale * 1.6f;
+		int c = (int) Math.round(color);
+		if (c == 1) {
+			this.setColor(1.0f, 0.70f, 0.24f);
+		} else if (c == 2) {
+			this.setColor(1.0f, 0.36f, 0.30f);
+		} else {
+			this.setColor(1.0f, 1.0f, 1.0f);
+		}
+		this.alpha = 0.95f;
+		this.setSprite(sprites);
+	}
+
+	@Override
+	public void tick() {
+		super.tick();
+		float t = this.age / (float) this.maxAge;
+		this.scale = this.baseScale * (t < 0.25f ? MathHelper.lerp(t / 0.25f, 1.6f, 1.0f) : 1.0f);
+		this.alpha = t > 0.6f ? 0.95f * (1.0f - (t - 0.6f) / 0.4f) : 0.95f;
+	}
+
+	@Override
+	public ParticleTextureSheet getType() {
+		return ParticleTextureSheet.PARTICLE_SHEET_TRANSLUCENT;
+	}
+
+	@Override
+	protected int getBrightness(float tint) {
+		return LightmapTextureManager.MAX_LIGHT_COORDINATE;
+	}
+
+	public static final class Factory implements ParticleFactory<DefaultParticleType> {
+		private final SpriteProvider sprites;
+
+		public Factory(SpriteProvider sprites) {
+			this.sprites = sprites;
+		}
+
+		@Override
+		public Particle createParticle(DefaultParticleType type, ClientWorld world, double x, double y, double z,
+				double vx, double vy, double vz) {
+			return new FocusBracketParticle(world, x, y, z, vx, vy, vz, this.sprites);
+		}
+	}
+}
+```
+
+## `src/client/java/com/shutter_rig/mixin/client/GameRendererMixin.java`
+
+```java
+package com.shutter_rig.mixin.client;
+
+import org.spongepowered.asm.mixin.Mixin;
+import org.spongepowered.asm.mixin.injection.At;
+import org.spongepowered.asm.mixin.injection.Inject;
+import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
+
+import net.minecraft.client.render.Camera;
+import net.minecraft.client.render.GameRenderer;
+
+import com.shutter_rig.client.ClientRigState;
+
+/** 우클릭 홀드 시 렌즈 초점거리에 맞는 실제 화각으로 줌 (월드 렌더용 FOV 만, 손 렌더는 그대로). */
+@Mixin(GameRenderer.class)
+public abstract class GameRendererMixin {
+	@Inject(method = "getFov", at = @At("RETURN"), cancellable = true)
+	private void shutter_rig$lensFov(Camera camera, float tickDelta, boolean changingFov, CallbackInfoReturnable<Double> cir) {
+		if (!changingFov) {
+			return;
+		}
+		double vanilla = cir.getReturnValue();
+		double fov = ClientRigState.modifyFov(vanilla, tickDelta);
+		ClientRigState.lastWorldFov = (float) fov;
+		if (fov != vanilla) {
+			cir.setReturnValue(fov);
+		}
+	}
+}
+```
+
+## `src/client/java/com/shutter_rig/mixin/client/MinecraftClientMixin.java`
+
+```java
+package com.shutter_rig.mixin.client;
+
+import org.spongepowered.asm.mixin.Mixin;
+import org.spongepowered.asm.mixin.injection.At;
+import org.spongepowered.asm.mixin.injection.Inject;
+import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
+import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
+
+import net.minecraft.client.MinecraftClient;
+
+import com.shutter_rig.client.ShutterRigClient;
+
+/** 카메라를 들고 있으면 좌클릭 = 셔터, 블록 부수기 없음. */
+@Mixin(MinecraftClient.class)
+public abstract class MinecraftClientMixin {
+	@Inject(method = "doAttack", at = @At("HEAD"), cancellable = true)
+	private void shutter_rig$shutter(CallbackInfoReturnable<Boolean> cir) {
+		if (ShutterRigClient.interceptAttack((MinecraftClient) (Object) this)) {
+			cir.setReturnValue(false);
+		}
+	}
+
+	@Inject(method = "handleBlockBreaking", at = @At("HEAD"), cancellable = true)
+	private void shutter_rig$noBlockBreaking(boolean breaking, CallbackInfo ci) {
+		if (ShutterRigClient.isHoldingCamera((MinecraftClient) (Object) this)) {
+			ci.cancel();
+		}
+	}
+}
+```
+
+## `src/client/java/com/shutter_rig/mixin/client/MouseMixin.java`
+
+```java
+package com.shutter_rig.mixin.client;
+
+import org.spongepowered.asm.mixin.Mixin;
+import org.spongepowered.asm.mixin.injection.At;
+import org.spongepowered.asm.mixin.injection.Inject;
+import org.spongepowered.asm.mixin.injection.ModifyArg;
+import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
+
+import net.minecraft.client.Mouse;
+
+import com.shutter_rig.client.ClientRigState;
+
+/** 조준 중 마우스 휠 = 줌 링, 줌 배율만큼 시점 감도 감소. */
+@Mixin(Mouse.class)
+public abstract class MouseMixin {
+	@Inject(method = "onMouseScroll", at = @At("HEAD"), cancellable = true)
+	private void shutter_rig$zoomRing(long window, double horizontal, double vertical, CallbackInfo ci) {
+		if (ClientRigState.handleScroll(window, vertical)) {
+			ci.cancel();
+		}
+	}
+
+	@ModifyArg(method = "updateMouse", at = @At(value = "INVOKE",
+			target = "Lnet/minecraft/client/network/ClientPlayerEntity;changeLookDirection(DD)V"), index = 0, require = 0)
+	private double shutter_rig$sensX(double dx) {
+		return dx * ClientRigState.sensitivityScale();
+	}
+
+	@ModifyArg(method = "updateMouse", at = @At(value = "INVOKE",
+			target = "Lnet/minecraft/client/network/ClientPlayerEntity;changeLookDirection(DD)V"), index = 1, require = 0)
+	private double shutter_rig$sensY(double dy) {
+		return dy * ClientRigState.sensitivityScale();
+	}
+}
+```
+
+## `src/main/resources/assets/shutter_rig/sounds.json`
+
+```json
+{
+  "shutter_click": {
+    "subtitle": "subtitles.shutter_rig.shutter_click",
+    "sounds": [
+      {
+        "name": "shutter_rig:shutter_click",
+        "stream": false
+      }
+    ]
+  },
+  "shutter_focus_beep": {
+    "subtitle": "subtitles.shutter_rig.shutter_focus_beep",
+    "sounds": [
+      {
+        "name": "shutter_rig:shutter_focus_beep",
+        "stream": false
+      }
+    ]
+  },
+  "lens_zoom": {
+    "subtitle": "subtitles.shutter_rig.lens_zoom",
+    "sounds": [
+      {
+        "name": "shutter_rig:lens_zoom",
+        "stream": false
+      }
+    ]
+  },
+  "flash_capacitor_whine": {
+    "subtitle": "subtitles.shutter_rig.flash_capacitor_whine",
+    "sounds": [
+      {
+        "name": "shutter_rig:flash_capacitor_whine",
+        "stream": false
+      }
+    ]
+  },
+  "bulb_exposure_burst": {
+    "subtitle": "subtitles.shutter_rig.bulb_exposure_burst",
+    "sounds": [
+      {
+        "name": "shutter_rig:bulb_exposure_burst",
+        "stream": false
+      }
+    ]
+  },
+  "attachment_snap": {
+    "subtitle": "subtitles.shutter_rig.attachment_snap",
+    "sounds": [
+      {
+        "name": "shutter_rig:attachment_snap",
+        "stream": false
+      }
+    ]
+  }
+}
+```
+
+## `src/main/resources/assets/shutter_rig/models/item/camera_body.json`
+
+```json
+{
+  "parent": "builtin/entity",
+  "gui_light": "side",
+  "textures": {
+    "particle": "shutter_rig:item/rig/body_matte"
+  },
+  "display": {
+    "gui": {
+      "rotation": [
+        24,
+        152,
+        0
+      ],
+      "translation": [
+        0.833,
+        -0.048,
+        -0.501
+      ],
+      "scale": [
+        0.62,
+        0.62,
+        0.62
+      ]
+    },
+    "ground": {
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "translation": [
+        0.0,
+        1.872,
+        0.256
+      ],
+      "scale": [
+        0.32,
+        0.32,
+        0.32
+      ]
+    },
+    "fixed": {
+      "rotation": [
+        0,
+        180,
+        0
+      ],
+      "translation": [
+        0.0,
+        -0.248,
+        -0.496
+      ],
+      "scale": [
+        0.62,
+        0.62,
+        0.62
+      ]
+    },
+    "head": {
+      "rotation": [
+        0,
+        180,
+        0
+      ],
+      "translation": [
+        0.0,
+        4.72,
+        -0.56
+      ],
+      "scale": [
+        0.7,
+        0.7,
+        0.7
+      ]
+    },
+    "thirdperson_righthand": {
+      "rotation": [
+        90,
+        0,
+        0
+      ],
+      "translation": [
+        -2.8,
+        -0.4,
+        -0.4
+      ],
+      "scale": [
+        0.5,
+        0.5,
+        0.5
+      ]
+    },
+    "firstperson_righthand": {
+      "rotation": [
+        0,
+        -6,
+        0
+      ],
+      "translation": [
+        -3.635,
+        3.032,
+        -1.266
+      ],
+      "scale": [
+        0.42,
+        0.42,
+        0.42
+      ]
+    },
+    "firstperson_lefthand": {
+      "rotation": [
+        0,
+        -6,
+        0
+      ],
+      "translation": [
+        -3.635,
+        3.032,
+        -1.266
+      ],
+      "scale": [
+        0.42,
+        0.42,
+        0.42
+      ]
+    }
+  }
+}
+```
+
+## `src/main/resources/assets/shutter_rig/models/item/lens_sigma_18_50.json`
+
+```json
+{
+  "parent": "shutter_rig:item/rig/lens_sigma_18_50",
+  "display": {
+    "gui": {
+      "rotation": [
+        25,
+        155,
+        0
+      ],
+      "translation": [
+        -3.684,
+        -3.339,
+        7.16
+      ],
+      "scale": [
+        0.949,
+        0.949,
+        0.949
+      ]
+    },
+    "ground": {
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "translation": [
+        0.0,
+        2.0,
+        -4.354
+      ],
+      "scale": [
+        0.474,
+        0.474,
+        0.474
+      ]
+    },
+    "fixed": {
+      "rotation": [
+        0,
+        180,
+        0
+      ],
+      "translation": [
+        -0.0,
+        0.0,
+        7.844
+      ],
+      "scale": [
+        0.854,
+        0.854,
+        0.854
+      ]
+    },
+    "thirdperson_righthand": {
+      "rotation": [
+        75,
+        45,
+        0
+      ],
+      "translation": [
+        -2.773,
+        5.179,
+        -0.718
+      ],
+      "scale": [
+        0.427,
+        0.427,
+        0.427
+      ]
+    },
+    "firstperson_righthand": {
+      "rotation": [
+        0,
+        45,
+        0
+      ],
+      "translation": [
+        -3.079,
+        1.0,
+        -3.079
+      ],
+      "scale": [
+        0.474,
+        0.474,
+        0.474
+      ]
+    },
+    "firstperson_lefthand": {
+      "rotation": [
+        0,
+        -45,
+        0
+      ],
+      "translation": [
+        3.079,
+        1.0,
+        -3.079
+      ],
+      "scale": [
+        0.474,
+        0.474,
+        0.474
+      ]
+    },
+    "head": {
+      "rotation": [
+        0,
+        180,
+        0
+      ],
+      "translation": [
+        -0.0,
+        6.0,
+        6.972
+      ],
+      "scale": [
+        0.759,
+        0.759,
+        0.759
+      ]
+    }
+  }
+}
+```
+
+## `src/main/resources/assets/shutter_rig/models/item/lens_telephoto.json`
+
+```json
+{
+  "parent": "shutter_rig:item/rig/lens_telephoto",
+  "display": {
+    "gui": {
+      "rotation": [
+        25,
+        155,
+        0
+      ],
+      "translation": [
+        -1.089,
+        -0.987,
+        2.116
+      ],
+      "scale": [
+        0.566,
+        0.566,
+        0.566
+      ]
+    },
+    "ground": {
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "translation": [
+        0.0,
+        2.0,
+        -1.288
+      ],
+      "scale": [
+        0.283,
+        0.283,
+        0.283
+      ]
+    },
+    "fixed": {
+      "rotation": [
+        0,
+        180,
+        0
+      ],
+      "translation": [
+        -0.0,
+        0.0,
+        2.317
+      ],
+      "scale": [
+        0.509,
+        0.509,
+        0.509
+      ]
+    },
+    "thirdperson_righthand": {
+      "rotation": [
+        75,
+        45,
+        0
+      ],
+      "translation": [
+        -0.821,
+        3.293,
+        -0.212
+      ],
+      "scale": [
+        0.255,
+        0.255,
+        0.255
+      ]
+    },
+    "firstperson_righthand": {
+      "rotation": [
+        0,
+        45,
+        0
+      ],
+      "translation": [
+        -0.911,
+        1.0,
+        -0.911
+      ],
+      "scale": [
+        0.283,
+        0.283,
+        0.283
+      ]
+    },
+    "firstperson_lefthand": {
+      "rotation": [
+        0,
+        -45,
+        0
+      ],
+      "translation": [
+        0.911,
+        1.0,
+        -0.911
+      ],
+      "scale": [
+        0.283,
+        0.283,
+        0.283
+      ]
+    },
+    "head": {
+      "rotation": [
+        0,
+        180,
+        0
+      ],
+      "translation": [
+        -0.0,
+        6.0,
+        2.062
+      ],
+      "scale": [
+        0.453,
+        0.453,
+        0.453
+      ]
+    }
+  }
+}
+```
+
+## `src/main/resources/assets/shutter_rig/models/item/lens_wide.json`
+
+```json
+{
+  "parent": "shutter_rig:item/rig/lens_wide",
+  "display": {
+    "gui": {
+      "rotation": [
+        25,
+        155,
+        0
+      ],
+      "translation": [
+        -4.431,
+        -4.016,
+        8.613
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    "ground": {
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "translation": [
+        0.0,
+        2.0,
+        -5.243
+      ],
+      "scale": [
+        0.5,
+        0.5,
+        0.5
+      ]
+    },
+    "fixed": {
+      "rotation": [
+        0,
+        180,
+        0
+      ],
+      "translation": [
+        -0.0,
+        0.0,
+        9.437
+      ],
+      "scale": [
+        0.9,
+        0.9,
+        0.9
+      ]
+    },
+    "thirdperson_righthand": {
+      "rotation": [
+        75,
+        45,
+        0
+      ],
+      "translation": [
+        -3.336,
+        5.723,
+        -0.864
+      ],
+      "scale": [
+        0.45,
+        0.45,
+        0.45
+      ]
+    },
+    "firstperson_righthand": {
+      "rotation": [
+        0,
+        45,
+        0
+      ],
+      "translation": [
+        -3.707,
+        1.0,
+        -3.707
+      ],
+      "scale": [
+        0.5,
+        0.5,
+        0.5
+      ]
+    },
+    "firstperson_lefthand": {
+      "rotation": [
+        0,
+        -45,
+        0
+      ],
+      "translation": [
+        3.707,
+        1.0,
+        -3.707
+      ],
+      "scale": [
+        0.5,
+        0.5,
+        0.5
+      ]
+    },
+    "head": {
+      "rotation": [
+        0,
+        180,
+        0
+      ],
+      "translation": [
+        -0.0,
+        6.0,
+        8.388
+      ],
+      "scale": [
+        0.8,
+        0.8,
+        0.8
+      ]
+    }
+  }
+}
+```
+
+## `src/main/resources/assets/shutter_rig/models/item/lens_macro.json`
+
+```json
+{
+  "parent": "shutter_rig:item/rig/lens_macro",
+  "display": {
+    "gui": {
+      "rotation": [
+        25,
+        155,
+        0
+      ],
+      "translation": [
+        -5.202,
+        -4.715,
+        10.111
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    "ground": {
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "translation": [
+        0.0,
+        2.0,
+        -6.155
+      ],
+      "scale": [
+        0.5,
+        0.5,
+        0.5
+      ]
+    },
+    "fixed": {
+      "rotation": [
+        0,
+        180,
+        0
+      ],
+      "translation": [
+        -0.0,
+        0.0,
+        11.079
+      ],
+      "scale": [
+        0.9,
+        0.9,
+        0.9
+      ]
+    },
+    "thirdperson_righthand": {
+      "rotation": [
+        75,
+        45,
+        0
+      ],
+      "translation": [
+        -3.917,
+        6.284,
+        -1.014
+      ],
+      "scale": [
+        0.45,
+        0.45,
+        0.45
+      ]
+    },
+    "firstperson_righthand": {
+      "rotation": [
+        0,
+        45,
+        0
+      ],
+      "translation": [
+        -4.352,
+        1.0,
+        -4.352
+      ],
+      "scale": [
+        0.5,
+        0.5,
+        0.5
+      ]
+    },
+    "firstperson_lefthand": {
+      "rotation": [
+        0,
+        -45,
+        0
+      ],
+      "translation": [
+        4.352,
+        1.0,
+        -4.352
+      ],
+      "scale": [
+        0.5,
+        0.5,
+        0.5
+      ]
+    },
+    "head": {
+      "rotation": [
+        0,
+        180,
+        0
+      ],
+      "translation": [
+        -0.0,
+        6.0,
+        9.848
+      ],
+      "scale": [
+        0.8,
+        0.8,
+        0.8
+      ]
+    }
+  }
+}
+```
+
+## `src/main/resources/assets/shutter_rig/models/item/flash_speedlite.json`
+
+```json
+{
+  "parent": "shutter_rig:item/rig/flash_speedlite",
+  "display": {
+    "gui": {
+      "rotation": [
+        25,
+        215,
+        0
+      ],
+      "translation": [
+        -0.256,
+        -1.263,
+        -0.969
+      ],
+      "scale": [
+        0.825,
+        0.825,
+        0.825
+      ]
+    },
+    "ground": {
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "translation": [
+        0.006,
+        1.224,
+        0.214
+      ],
+      "scale": [
+        0.412,
+        0.412,
+        0.412
+      ]
+    },
+    "fixed": {
+      "rotation": [
+        0,
+        180,
+        0
+      ],
+      "translation": [
+        -0.011,
+        -1.397,
+        -0.386
+      ],
+      "scale": [
+        0.742,
+        0.742,
+        0.742
+      ]
+    },
+    "thirdperson_righthand": {
+      "rotation": [
+        75,
+        45,
+        0
+      ],
+      "translation": [
+        0.14,
+        2.191,
+        -0.641
+      ],
+      "scale": [
+        0.371,
+        0.371,
+        0.371
+      ]
+    },
+    "firstperson_righthand": {
+      "rotation": [
+        0,
+        45,
+        0
+      ],
+      "translation": [
+        0.156,
+        0.224,
+        0.147
+      ],
+      "scale": [
+        0.412,
+        0.412,
+        0.412
+      ]
+    },
+    "firstperson_lefthand": {
+      "rotation": [
+        0,
+        -45,
+        0
+      ],
+      "translation": [
+        -0.147,
+        0.224,
+        0.156
+      ],
+      "scale": [
+        0.412,
+        0.412,
+        0.412
+      ]
+    },
+    "head": {
+      "rotation": [
+        0,
+        180,
+        0
+      ],
+      "translation": [
+        -0.01,
+        4.757,
+        -0.343
+      ],
+      "scale": [
+        0.66,
+        0.66,
+        0.66
+      ]
+    }
+  }
+}
+```
+
+## `src/main/resources/assets/shutter_rig/models/item/flash_mini.json`
+
+```json
+{
+  "parent": "shutter_rig:item/rig/flash_mini",
+  "display": {
+    "gui": {
+      "rotation": [
+        25,
+        215,
+        0
+      ],
+      "translation": [
+        -0.244,
+        1.914,
+        0.509
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    "ground": {
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "translation": [
+        0.0,
+        2.975,
+        0.212
+      ],
+      "scale": [
+        0.5,
+        0.5,
+        0.5
+      ]
+    },
+    "fixed": {
+      "rotation": [
+        0,
+        180,
+        0
+      ],
+      "translation": [
+        0.0,
+        1.755,
+        -0.382
+      ],
+      "scale": [
+        0.9,
+        0.9,
+        0.9
+      ]
+    },
+    "thirdperson_righthand": {
+      "rotation": [
+        75,
+        45,
+        0
+      ],
+      "translation": [
+        0.135,
+        2.596,
+        0.883
+      ],
+      "scale": [
+        0.45,
+        0.45,
+        0.45
+      ]
+    },
+    "firstperson_righthand": {
+      "rotation": [
+        0,
+        45,
+        0
+      ],
+      "translation": [
+        0.15,
+        1.975,
+        0.15
+      ],
+      "scale": [
+        0.5,
+        0.5,
+        0.5
+      ]
+    },
+    "firstperson_lefthand": {
+      "rotation": [
+        0,
+        -45,
+        0
+      ],
+      "translation": [
+        -0.15,
+        1.975,
+        0.15
+      ],
+      "scale": [
+        0.5,
+        0.5,
+        0.5
+      ]
+    },
+    "head": {
+      "rotation": [
+        0,
+        180,
+        0
+      ],
+      "translation": [
+        0.0,
+        7.56,
+        -0.34
+      ],
+      "scale": [
+        0.8,
+        0.8,
+        0.8
+      ]
+    }
+  }
+}
+```
+
+## `src/main/resources/assets/shutter_rig/models/item/grip_shooting.json`
+
+```json
+{
+  "parent": "shutter_rig:item/rig/grip_shooting",
+  "display": {
+    "gui": {
+      "rotation": [
+        25,
+        215,
+        0
+      ],
+      "translation": [
+        0.102,
+        -4.287,
+        -2.055
+      ],
+      "scale": [
+        0.562,
+        0.562,
+        0.562
+      ]
+    },
+    "ground": {
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "translation": [
+        -0.056,
+        -0.377,
+        -0.008
+      ],
+      "scale": [
+        0.281,
+        0.281,
+        0.281
+      ]
+    },
+    "fixed": {
+      "rotation": [
+        0,
+        180,
+        0
+      ],
+      "translation": [
+        0.101,
+        -4.28,
+        0.015
+      ],
+      "scale": [
+        0.506,
+        0.506,
+        0.506
+      ]
+    },
+    "thirdperson_righthand": {
+      "rotation": [
+        75,
+        45,
+        0
+      ],
+      "translation": [
+        -0.041,
+        1.917,
+        -2.059
+      ],
+      "scale": [
+        0.253,
+        0.253,
+        0.253
+      ]
+    },
+    "firstperson_righthand": {
+      "rotation": [
+        0,
+        45,
+        0
+      ],
+      "translation": [
+        -0.046,
+        -1.377,
+        0.034
+      ],
+      "scale": [
+        0.281,
+        0.281,
+        0.281
+      ]
+    },
+    "firstperson_lefthand": {
+      "rotation": [
+        0,
+        -45,
+        0
+      ],
+      "translation": [
+        -0.034,
+        -1.377,
+        -0.046
+      ],
+      "scale": [
+        0.281,
+        0.281,
+        0.281
+      ]
+    },
+    "head": {
+      "rotation": [
+        0,
+        180,
+        0
+      ],
+      "translation": [
+        0.09,
+        2.194,
+        0.013
+      ],
+      "scale": [
+        0.45,
+        0.45,
+        0.45
+      ]
+    }
+  }
+}
+```
+
+## `src/main/resources/assets/shutter_rig/models/item/grip_cage.json`
+
+```json
+{
+  "parent": "shutter_rig:item/rig/grip_cage",
+  "display": {
+    "gui": {
+      "rotation": [
+        25,
+        215,
+        0
+      ],
+      "translation": [
+        -0.73,
+        0.138,
+        -0.454
+      ],
+      "scale": [
+        0.73,
+        0.73,
+        0.73
+      ]
+    },
+    "ground": {
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "translation": [
+        0.164,
+        1.967,
+        0.402
+      ],
+      "scale": [
+        0.365,
+        0.365,
+        0.365
+      ]
+    },
+    "fixed": {
+      "rotation": [
+        0,
+        180,
+        0
+      ],
+      "translation": [
+        -0.296,
+        -0.06,
+        -0.723
+      ],
+      "scale": [
+        0.657,
+        0.657,
+        0.657
+      ]
+    },
+    "thirdperson_righthand": {
+      "rotation": [
+        75,
+        45,
+        0
+      ],
+      "translation": [
+        0.361,
+        2.346,
+        0.01
+      ],
+      "scale": [
+        0.329,
+        0.329,
+        0.329
+      ]
+    },
+    "firstperson_righthand": {
+      "rotation": [
+        0,
+        45,
+        0
+      ],
+      "translation": [
+        0.4,
+        0.967,
+        0.168
+      ],
+      "scale": [
+        0.365,
+        0.365,
+        0.365
+      ]
+    },
+    "firstperson_lefthand": {
+      "rotation": [
+        0,
+        -45,
+        0
+      ],
+      "translation": [
+        -0.168,
+        0.967,
+        0.4
+      ],
+      "scale": [
+        0.365,
+        0.365,
+        0.365
+      ]
+    },
+    "head": {
+      "rotation": [
+        0,
+        180,
+        0
+      ],
+      "translation": [
+        -0.263,
+        5.947,
+        -0.642
+      ],
+      "scale": [
+        0.584,
+        0.584,
+        0.584
+      ]
+    }
+  }
+}
+```
+
+## `src/main/resources/assets/shutter_rig/models/item/finder_loupe.json`
+
+```json
+{
+  "parent": "shutter_rig:item/rig/finder_loupe",
+  "display": {
+    "gui": {
+      "rotation": [
+        25,
+        35,
+        0
+      ],
+      "translation": [
+        -1.893,
+        1.143,
+        -2.451
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    "ground": {
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "translation": [
+        0.0,
+        2.0,
+        -1.651
+      ],
+      "scale": [
+        0.5,
+        0.5,
+        0.5
+      ]
+    },
+    "fixed": {
+      "rotation": [
+        0,
+        180,
+        0
+      ],
+      "translation": [
+        -0.0,
+        0.0,
+        2.971
+      ],
+      "scale": [
+        0.9,
+        0.9,
+        0.9
+      ]
+    },
+    "thirdperson_righthand": {
+      "rotation": [
+        75,
+        45,
+        0
+      ],
+      "translation": [
+        -1.05,
+        3.515,
+        -0.272
+      ],
+      "scale": [
+        0.45,
+        0.45,
+        0.45
+      ]
+    },
+    "firstperson_righthand": {
+      "rotation": [
+        0,
+        45,
+        0
+      ],
+      "translation": [
+        -1.167,
+        1.0,
+        -1.167
+      ],
+      "scale": [
+        0.5,
+        0.5,
+        0.5
+      ]
+    },
+    "firstperson_lefthand": {
+      "rotation": [
+        0,
+        -45,
+        0
+      ],
+      "translation": [
+        1.167,
+        1.0,
+        -1.167
+      ],
+      "scale": [
+        0.5,
+        0.5,
+        0.5
+      ]
+    },
+    "head": {
+      "rotation": [
+        0,
+        180,
+        0
+      ],
+      "translation": [
+        -0.0,
+        6.0,
+        2.641
+      ],
+      "scale": [
+        0.8,
+        0.8,
+        0.8
+      ]
+    }
+  }
+}
+```
+
+## `src/main/resources/assets/shutter_rig/models/item/finder_eyecup.json`
+
+```json
+{
+  "parent": "shutter_rig:item/rig/finder_eyecup",
+  "display": {
+    "gui": {
+      "rotation": [
+        25,
+        35,
+        0
+      ],
+      "translation": [
+        -0.295,
+        0.538,
+        -1.272
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    "ground": {
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "translation": [
+        0.275,
+        1.975,
+        -0.65
+      ],
+      "scale": [
+        0.5,
+        0.5,
+        0.5
+      ]
+    },
+    "fixed": {
+      "rotation": [
+        0,
+        180,
+        0
+      ],
+      "translation": [
+        -0.495,
+        -0.045,
+        1.17
+      ],
+      "scale": [
+        0.9,
+        0.9,
+        0.9
+      ]
+    },
+    "thirdperson_righthand": {
+      "rotation": [
+        75,
+        45,
+        0
+      ],
+      "translation": [
+        -0.239,
+        3.063,
+        -0.174
+      ],
+      "scale": [
+        0.45,
+        0.45,
+        0.45
+      ]
+    },
+    "firstperson_righthand": {
+      "rotation": [
+        0,
+        45,
+        0
+      ],
+      "translation": [
+        -0.265,
+        0.975,
+        -0.654
+      ],
+      "scale": [
+        0.5,
+        0.5,
+        0.5
+      ]
+    },
+    "firstperson_lefthand": {
+      "rotation": [
+        0,
+        -45,
+        0
+      ],
+      "translation": [
+        0.654,
+        0.975,
+        -0.265
+      ],
+      "scale": [
+        0.5,
+        0.5,
+        0.5
+      ]
+    },
+    "head": {
+      "rotation": [
+        0,
+        180,
+        0
+      ],
+      "translation": [
+        -0.44,
+        5.96,
+        1.04
+      ],
+      "scale": [
+        0.8,
+        0.8,
+        0.8
+      ]
+    }
+  }
+}
+```
+
+## `src/main/resources/assets/shutter_rig/particles/focus_bracket.json`
+
+```json
+{
+  "textures": [
+    "shutter_rig:focus_bracket"
+  ]
+}
+```
+
+## `src/main/resources/data/shutter_rig/recipes/camera_body.json`
+
+```json
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "equipment",
+  "pattern": [
+    "IBI",
+    "GOG",
+    "IDI"
+  ],
+  "key": {
+    "I": {
+      "item": "minecraft:iron_ingot"
+    },
+    "B": {
+      "item": "minecraft:stone_button"
+    },
+    "G": {
+      "item": "minecraft:tinted_glass"
+    },
+    "O": {
+      "item": "minecraft:observer"
+    },
+    "D": {
+      "item": "minecraft:diamond"
+    }
+  },
+  "result": {
+    "item": "shutter_rig:camera_body",
+    "count": 1
+  }
+}
+```
+
+## `src/main/resources/data/shutter_rig/recipes/finder_eyecup.json`
+
+```json
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "equipment",
+  "pattern": [
+    " L ",
+    "LGL",
+    " L "
+  ],
+  "key": {
+    "L": {
+      "item": "minecraft:leather"
+    },
+    "G": {
+      "item": "minecraft:glass_pane"
+    }
+  },
+  "result": {
+    "item": "shutter_rig:finder_eyecup",
+    "count": 1
+  }
+}
+```
+
+## `src/main/resources/data/shutter_rig/recipes/finder_loupe.json`
+
+```json
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "equipment",
+  "pattern": [
+    "CGC",
+    "C C",
+    "IGI"
+  ],
+  "key": {
+    "C": {
+      "item": "minecraft:black_dye"
+    },
+    "G": {
+      "item": "minecraft:glass_pane"
+    },
+    "I": {
+      "item": "minecraft:iron_ingot"
+    }
+  },
+  "result": {
+    "item": "shutter_rig:finder_loupe",
+    "count": 1
+  }
+}
+```
+
+## `src/main/resources/data/shutter_rig/recipes/flash_mini.json`
+
+```json
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "equipment",
+  "pattern": [
+    "CGC",
+    "ITI"
+  ],
+  "key": {
+    "C": {
+      "item": "minecraft:black_dye"
+    },
+    "G": {
+      "item": "minecraft:glass_pane"
+    },
+    "T": {
+      "item": "minecraft:glowstone_dust"
+    },
+    "I": {
+      "item": "minecraft:iron_ingot"
+    }
+  },
+  "result": {
+    "item": "shutter_rig:flash_mini",
+    "count": 1
+  }
+}
+```
+
+## `src/main/resources/data/shutter_rig/recipes/flash_speedlite.json`
+
+```json
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "equipment",
+  "pattern": [
+    "CGC",
+    "CTC",
+    "IRI"
+  ],
+  "key": {
+    "C": {
+      "item": "minecraft:black_dye"
+    },
+    "G": {
+      "item": "minecraft:glass_pane"
+    },
+    "T": {
+      "item": "minecraft:glowstone"
+    },
+    "I": {
+      "item": "minecraft:iron_ingot"
+    },
+    "R": {
+      "item": "minecraft:redstone"
+    }
+  },
+  "result": {
+    "item": "shutter_rig:flash_speedlite",
+    "count": 1
+  }
+}
+```
+
+## `src/main/resources/data/shutter_rig/recipes/grip_cage.json`
+
+```json
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "equipment",
+  "pattern": [
+    "III",
+    "ICI",
+    "III"
+  ],
+  "key": {
+    "I": {
+      "item": "minecraft:iron_ingot"
+    },
+    "C": {
+      "item": "minecraft:black_dye"
+    }
+  },
+  "result": {
+    "item": "shutter_rig:grip_cage",
+    "count": 1
+  }
+}
+```
+
+## `src/main/resources/data/shutter_rig/recipes/grip_shooting.json`
+
+```json
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "equipment",
+  "pattern": [
+    " I ",
+    "CLC",
+    " L "
+  ],
+  "key": {
+    "I": {
+      "item": "minecraft:iron_ingot"
+    },
+    "C": {
+      "item": "minecraft:black_dye"
+    },
+    "L": {
+      "item": "minecraft:leather"
+    }
+  },
+  "result": {
+    "item": "shutter_rig:grip_shooting",
+    "count": 1
+  }
+}
+```
+
+## `src/main/resources/data/shutter_rig/recipes/lens_macro.json`
+
+```json
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "equipment",
+  "pattern": [
+    "QGQ",
+    "QAQ",
+    "QIQ"
+  ],
+  "key": {
+    "Q": {
+      "item": "minecraft:quartz"
+    },
+    "G": {
+      "item": "minecraft:glass"
+    },
+    "A": {
+      "item": "minecraft:amethyst_shard"
+    },
+    "I": {
+      "item": "minecraft:iron_ingot"
+    }
+  },
+  "result": {
+    "item": "shutter_rig:lens_macro",
+    "count": 1
+  }
+}
+```
+
+## `src/main/resources/data/shutter_rig/recipes/lens_sigma_18_50.json`
+
+```json
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "equipment",
+  "pattern": [
+    "CGC",
+    "CGC",
+    "III"
+  ],
+  "key": {
+    "C": {
+      "item": "minecraft:black_dye"
+    },
+    "G": {
+      "item": "minecraft:glass"
+    },
+    "I": {
+      "item": "minecraft:iron_ingot"
+    }
+  },
+  "result": {
+    "item": "shutter_rig:lens_sigma_18_50",
+    "count": 1
+  }
+}
+```
+
+## `src/main/resources/data/shutter_rig/recipes/lens_telephoto.json`
+
+```json
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "equipment",
+  "pattern": [
+    "CGC",
+    "CSC",
+    "IGI"
+  ],
+  "key": {
+    "C": {
+      "item": "minecraft:black_dye"
+    },
+    "G": {
+      "item": "minecraft:glass"
+    },
+    "S": {
+      "item": "minecraft:spyglass"
+    },
+    "I": {
+      "item": "minecraft:iron_ingot"
+    }
+  },
+  "result": {
+    "item": "shutter_rig:lens_telephoto",
+    "count": 1
+  }
+}
+```
+
+## `src/main/resources/data/shutter_rig/recipes/lens_wide.json`
+
+```json
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "equipment",
+  "pattern": [
+    "CGC",
+    "GAG",
+    "III"
+  ],
+  "key": {
+    "C": {
+      "item": "minecraft:black_dye"
+    },
+    "G": {
+      "item": "minecraft:glass"
+    },
+    "A": {
+      "item": "minecraft:amethyst_shard"
+    },
+    "I": {
+      "item": "minecraft:iron_ingot"
+    }
+  },
+  "result": {
+    "item": "shutter_rig:lens_wide",
+    "count": 1
+  }
+}
+```
+
+## `src/main/resources/assets/shutter_rig/lang/en_us.json`
+
+```json
+{
+  "itemGroup.shutter_rig.main": "ShutterRig",
+  "item.shutter_rig.camera_body": "ShutterRig Camera Body",
+  "item.shutter_rig.lens_sigma_18_50": "Sigma 18-50mm F2.8 DC DN",
+  "item.shutter_rig.lens_telephoto": "70-350mm F4.5-6.3 Telephoto Zoom",
+  "item.shutter_rig.lens_wide": "10-18mm F4 Ultra-Wide Zoom",
+  "item.shutter_rig.lens_macro": "30mm F3.5 Macro",
+  "item.shutter_rig.flash_speedlite": "Mini Speedlite",
+  "item.shutter_rig.flash_mini": "Clip-on Flash",
+  "item.shutter_rig.grip_shooting": "Shooting Grip",
+  "item.shutter_rig.grip_cage": "Rig Cage",
+  "item.shutter_rig.finder_loupe": "3x LCD Loupe",
+  "item.shutter_rig.finder_eyecup": "Oversize Eyecup",
+  "key.categories.shutter_rig": "ShutterRig",
+  "key.shutter_rig.capture": "Shutter (frame capture)",
+  "key.shutter_rig.bulb": "Bulb exposure (hold)",
+  "key.shutter_rig.configure": "Attachments",
+  "key.shutter_rig.mode": "Attack / Photo mode",
+  "slot.shutter_rig.lens": "Lens",
+  "slot.shutter_rig.flash": "Flash",
+  "slot.shutter_rig.grip": "Grip",
+  "slot.shutter_rig.viewfinder": "Finder",
+  "socket.shutter_rig.lens_mount": "Lens mount",
+  "socket.shutter_rig.flash_hotshoe": "Hot shoe",
+  "socket.shutter_rig.grip_mount": "Grip mount",
+  "socket.shutter_rig.finder_mount": "Finder mount",
+  "mode.shutter_rig.attack": "Attack",
+  "mode.shutter_rig.photo": "Photo",
+  "tooltip.shutter_rig.slot": "Fits: %s",
+  "tooltip.shutter_rig.empty": "empty",
+  "tooltip.shutter_rig.mode": "Mode: %s",
+  "tooltip.shutter_rig.summary": "Range %sm · Focus ×%s · Cooldown %ss",
+  "tooltip.shutter_rig.shutter_count": "Shutter count %s",
+  "tooltip.shutter_rig.controls": "LMB/R shoot · RMB zoom · G bulb · C parts · J mode",
+  "tooltip.shutter_rig.af_assist": "AF tracking without aiming",
+  "stat.shutter_rig.range": "Range",
+  "stat.shutter_rig.center": "Focus crit",
+  "stat.shutter_rig.cooldown": "Cooldown",
+  "stat.shutter_rig.bulb": "Bulb",
+  "stat.shutter_rig.center_radius": "Focus zone",
+  "stat.shutter_rig.dazzle": "Dazzle",
+  "stat.shutter_rig.flash_power": "Flash damage",
+  "stat.shutter_rig.knockback": "Knockback",
+  "stat.shutter_rig.bulb_rate": "Bulb charge",
+  "stat.shutter_rig.bulb_radius": "Bulb radius",
+  "stat.shutter_rig.regen": "Exposure regen",
+  "stat.shutter_rig.magnify": "Aim magnify",
+  "message.shutter_rig.no_lens": "No lens mounted — press C to attach one",
+  "message.shutter_rig.low_exposure": "Exposure too low for a bulb shot",
+  "message.shutter_rig.bulb_fizzle": "Exposure too short — bulb cancelled",
+  "message.shutter_rig.mode": "Mode: %s",
+  "message.shutter_rig.photo_saved": "Photo saved: %s",
+  "screen.shutter_rig.configure": "Configurator",
+  "screen.shutter_rig.drag_hint": "drag to rotate · 1-4 select socket",
+  "screen.shutter_rig.mount": "Mount",
+  "screen.shutter_rig.empty_socket": "Socket empty",
+  "screen.shutter_rig.detach": "Detach",
+  "screen.shutter_rig.inventory": "In inventory",
+  "screen.shutter_rig.none_found": "No compatible parts in your inventory",
+  "subtitles.shutter_rig.shutter_click": "Shutter clicks",
+  "subtitles.shutter_rig.shutter_focus_beep": "Focus confirms",
+  "subtitles.shutter_rig.lens_zoom": "Lens zooms",
+  "subtitles.shutter_rig.flash_capacitor_whine": "Flash charges",
+  "subtitles.shutter_rig.bulb_exposure_burst": "Bulb exposure bursts",
+  "subtitles.shutter_rig.attachment_snap": "Attachment snaps on"
+}
+```
+
+## `src/main/resources/assets/shutter_rig/lang/ko_kr.json`
+
+```json
+{
+  "itemGroup.shutter_rig.main": "셔터리그",
+  "item.shutter_rig.camera_body": "셔터리그 카메라 바디",
+  "item.shutter_rig.lens_sigma_18_50": "시그마 18-50mm F2.8 DC DN",
+  "item.shutter_rig.lens_telephoto": "70-350mm F4.5-6.3 망원 줌",
+  "item.shutter_rig.lens_wide": "10-18mm F4 초광각 줌",
+  "item.shutter_rig.lens_macro": "30mm F3.5 매크로",
+  "item.shutter_rig.flash_speedlite": "미니 스피드라이트",
+  "item.shutter_rig.flash_mini": "클립온 플래시",
+  "item.shutter_rig.grip_shooting": "슈팅 그립",
+  "item.shutter_rig.grip_cage": "리그 케이지",
+  "item.shutter_rig.finder_loupe": "3배 LCD 루페",
+  "item.shutter_rig.finder_eyecup": "대형 아이컵",
+  "key.categories.shutter_rig": "셔터리그",
+  "key.shutter_rig.capture": "셔터 (프레임 촬영)",
+  "key.shutter_rig.bulb": "벌브 장노출 (꾹)",
+  "key.shutter_rig.configure": "부착물 교체",
+  "key.shutter_rig.mode": "공격 / 사진 모드",
+  "slot.shutter_rig.lens": "렌즈",
+  "slot.shutter_rig.flash": "플래시",
+  "slot.shutter_rig.grip": "그립",
+  "slot.shutter_rig.viewfinder": "파인더",
+  "socket.shutter_rig.lens_mount": "렌즈 마운트",
+  "socket.shutter_rig.flash_hotshoe": "핫슈",
+  "socket.shutter_rig.grip_mount": "그립 마운트",
+  "socket.shutter_rig.finder_mount": "파인더 마운트",
+  "mode.shutter_rig.attack": "공격",
+  "mode.shutter_rig.photo": "사진",
+  "tooltip.shutter_rig.slot": "장착 위치: %s",
+  "tooltip.shutter_rig.empty": "비어 있음",
+  "tooltip.shutter_rig.mode": "모드: %s",
+  "tooltip.shutter_rig.summary": "사거리 %sm · 중앙 ×%s · 쿨다운 %s초",
+  "tooltip.shutter_rig.shutter_count": "셔터 카운트 %s",
+  "tooltip.shutter_rig.controls": "좌클릭/R 촬영 · 우클릭 줌 · G 벌브 · C 부착물 · J 모드",
+  "tooltip.shutter_rig.af_assist": "조준하지 않아도 AF 추적 표시",
+  "stat.shutter_rig.range": "사거리",
+  "stat.shutter_rig.center": "중앙 크리티컬",
+  "stat.shutter_rig.cooldown": "쿨다운",
+  "stat.shutter_rig.bulb": "벌브",
+  "stat.shutter_rig.center_radius": "중앙 영역",
+  "stat.shutter_rig.dazzle": "눈부심",
+  "stat.shutter_rig.flash_power": "플래시 피해",
+  "stat.shutter_rig.knockback": "넉백",
+  "stat.shutter_rig.bulb_rate": "벌브 충전",
+  "stat.shutter_rig.bulb_radius": "벌브 반경",
+  "stat.shutter_rig.regen": "노출 회복",
+  "stat.shutter_rig.magnify": "조준 확대",
+  "message.shutter_rig.no_lens": "렌즈가 없습니다 — C 키로 장착하세요",
+  "message.shutter_rig.low_exposure": "노출 게이지가 부족해 벌브 촬영을 할 수 없습니다",
+  "message.shutter_rig.bulb_fizzle": "노출 시간이 너무 짧아 벌브가 취소됐습니다",
+  "message.shutter_rig.mode": "모드: %s",
+  "message.shutter_rig.photo_saved": "사진 저장: %s",
+  "screen.shutter_rig.configure": "구성",
+  "screen.shutter_rig.drag_hint": "드래그로 회전 · 1-4 소켓 선택",
+  "screen.shutter_rig.mount": "장착",
+  "screen.shutter_rig.empty_socket": "소켓이 비어 있음",
+  "screen.shutter_rig.detach": "해제",
+  "screen.shutter_rig.inventory": "인벤토리",
+  "screen.shutter_rig.none_found": "인벤토리에 맞는 부품이 없습니다",
+  "subtitles.shutter_rig.shutter_click": "셔터 찰칵",
+  "subtitles.shutter_rig.shutter_focus_beep": "초점 확인음",
+  "subtitles.shutter_rig.lens_zoom": "렌즈 줌 구동",
+  "subtitles.shutter_rig.flash_capacitor_whine": "플래시 충전",
+  "subtitles.shutter_rig.bulb_exposure_burst": "벌브 노출 폭발",
+  "subtitles.shutter_rig.attachment_snap": "부착물 체결"
+}
+```
+
+## `tools/gen_assets.py`
+
+```python
+#!/usr/bin/env python3
+"""
+ShutterRig asset generator.
+
+  python3 tools/gen_assets.py            # textures + models + particle + lang-free json
+  python3 tools/gen_assets.py --preview  # also renders preview PNGs into build/preview/
+
+All geometry is authored in millimetres and converted with MM (1 model unit = 7.5 mm),
+using the measured sizes of the reference gear:
+  - body   : a6400-class APS-C mirrorless, 120 x 66.9 x 59.7 mm, rangefinder layout
+  - lens   : 18-50 F2.8 DC DN class standard zoom, dia ~65 x 74.5 mm + petal hood
+  - flash  : TT350-class mini speedlite, 62 x 140 x 38 mm (W x H x D)
+  - grip   : shooting-grip / mini tripod class, 49.5 x 173 x 42 mm
+  - finder : oversize semi-oval eyecup, 3" LCD loupe
+Cylinders are built from 8 overlapping strips (16-gon), hoods/eyecups from 16 thin panels so
+they stay hollow. No brand marks are painted anywhere.
+"""
+import json, math, os, sys
+import numpy as np
+from PIL import Image, ImageDraw
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+ASSETS = os.path.join(ROOT, "src/main/resources/assets/shutter_rig")
+TEX_DIR = os.path.join(ASSETS, "textures/item/rig")
+MODEL_DIR = os.path.join(ASSETS, "models/item")
+NS = "shutter_rig"
+MM = 1.0 / 7.5
+T16 = math.tan(math.radians(11.25))
+T8 = math.tan(math.radians(22.5))
+
+TEXTURES = {}   # name -> PIL image
+
+
+def rnd(seed):
+    return np.random.default_rng(seed)
+
+
+# ----------------------------------------------------------------------------------------------
+# tiny 3x5 pixel font for printed markings
+FONT = {
+    "0": ["111", "101", "101", "101", "111"], "1": ["010", "110", "010", "010", "111"],
+    "2": ["111", "001", "111", "100", "111"], "3": ["111", "001", "011", "001", "111"],
+    "4": ["101", "101", "111", "001", "001"], "5": ["111", "100", "111", "001", "111"],
+    "6": ["111", "100", "111", "101", "111"], "7": ["111", "001", "010", "010", "010"],
+    "8": ["111", "101", "111", "101", "111"], "9": ["111", "101", "111", "001", "111"],
+    "M": ["101", "111", "111", "101", "101"], "F": ["111", "100", "110", "100", "100"],
+    "A": ["010", "101", "111", "101", "101"], "O": ["111", "101", "101", "101", "111"],
+    "N": ["101", "111", "111", "111", "101"], "T": ["111", "010", "010", "010", "010"],
+    "W": ["101", "101", "111", "111", "101"], "X": ["101", "101", "010", "101", "101"],
+    "C": ["111", "100", "100", "100", "111"], "-": ["000", "000", "111", "000", "000"],
+    ".": ["000", "000", "000", "000", "010"], ":": ["000", "010", "000", "010", "000"],
+    " ": ["000", "000", "000", "000", "000"],
+}
+
+
+def draw_text(arr, x, y, text, color):
+    cx = x
+    for ch in text:
+        g = FONT.get(ch, FONT[" "])
+        for j, row in enumerate(g):
+            for i, c in enumerate(row):
+                if c == "1" and 0 <= y + j < arr.shape[0] and 0 <= cx + i < arr.shape[1]:
+                    arr[y + j, cx + i] = color
+        cx += 4
+
+
+def text_width(text):
+    return len(text) * 4 - 1
+
+
+# ----------------------------------------------------------------------------------------------
+# texture helpers (RGBA uint8 arrays)
+def solid(w, h, rgb, noise=0, seed=0, alpha=255):
+    a = np.zeros((h, w, 4), np.float32)
+    a[..., :3] = rgb
+    if noise:
+        n = rnd(seed).normal(0, noise, (h, w, 1))
+        a[..., :3] += n
+    a[..., 3] = alpha
+    return a
+
+
+def finish(a):
+    return np.clip(a, 0, 255).astype(np.uint8)
+
+
+def save_tex(name, a):
+    img = Image.fromarray(finish(a), "RGBA")
+    TEXTURES[name] = img
+    os.makedirs(TEX_DIR, exist_ok=True)
+    img.save(os.path.join(TEX_DIR, name + ".png"))
+
+
+def radial_tex(name, size, fn, ss=4):
+    """fn(r, theta) -> (r,g,b,a) arrays; r normalised so 1.0 = edge of the disc (inscribed)."""
+    n = size * ss
+    yy, xx = np.mgrid[0:n, 0:n].astype(np.float32)
+    cx = (n - 1) / 2.0
+    dx, dy = (xx - cx) / (n / 2.0), (yy - cx) / (n / 2.0)
+    r = np.sqrt(dx * dx + dy * dy)
+    th = np.arctan2(dy, dx)
+    rgba = fn(r, th)
+    img = np.stack(rgba, -1).astype(np.float32)
+    img = img.reshape(size, ss, size, ss, 4).mean(axis=(1, 3))
+    save_tex(name, img)
+
+
+def band(r, a, b):
+    return ((r >= a) & (r < b)).astype(np.float32)
+
+
+def mix(*pairs, base=(0, 0, 0)):
+    """pairs: (mask, (r,g,b)) painted in order."""
+    out = [np.full_like(pairs[0][0], base[i]) for i in range(3)]
+    for m, col in pairs:
+        for i in range(3):
+            c = col[i] if np.isscalar(col[i]) else col[i]
+            out[i] = out[i] * (1 - m) + m * c
+    return out
+
+
+def make_textures():
+    # --- body shell & trim --------------------------------------------------------------------
+    a = solid(32, 32, (40, 41, 45), noise=3.0, seed=1)
+    a[..., :3] += rnd(2).normal(0, 1.5, (32, 32, 1)) * (rnd(3).random((32, 32, 1)) > 0.85)
+    save_tex("body_matte", a)
+
+    # pebbled grip leather: voronoi edges
+    pts = rnd(4).random((40, 2)) * 32
+    yy, xx = np.mgrid[0:32, 0:32]
+    d = np.full((32, 32), 1e9); d2 = np.full((32, 32), 1e9)
+    for ox in (-32, 0, 32):
+        for oy in (-32, 0, 32):
+            for p in pts:
+                dd = (xx - p[0] - ox) ** 2 + (yy - p[1] - oy) ** 2
+                m = dd < d
+                d2 = np.where(m, d, np.minimum(d2, dd)); d = np.where(m, dd, d)
+    edge = np.clip((np.sqrt(d2) - np.sqrt(d)) / 2.2, 0, 1)
+    a = solid(32, 32, (24, 24, 26))
+    a[..., :3] += (edge[..., None] * 13.0) - 4 + rnd(5).normal(0, 1.2, (32, 32, 1))
+    save_tex("leather", a)
+
+    save_tex("rubber", solid(32, 32, (24, 23, 23), noise=1.6, seed=6))
+
+    a = solid(32, 32, (176, 180, 186))
+    a[..., :3] += rnd(7).normal(0, 9, (32, 1, 1)) + rnd(8).normal(0, 3, (32, 32, 1))
+    save_tex("metal_silver", a)
+    a = solid(32, 32, (58, 61, 66), noise=3, seed=9)
+    a[..., :3] += rnd(10).normal(0, 4, (32, 1, 1))
+    save_tex("metal_dark", a)
+    a = solid(32, 32, (40, 41, 45), noise=2, seed=11)
+    a[0, :, :3] += 18; a[:, 0, :3] += 10; a[-1, :, :3] -= 8
+    save_tex("button", a)
+
+    # knurl: vertical ridges (u = circumferential, ridges run along v)
+    a = solid(16, 16, (22, 23, 25))
+    for x in range(16):
+        a[:, x, :3] += [16, 7, -3, 7][x % 4]
+    save_tex("knurl", a)
+
+    # sensor: iridescent dichroic stack
+    yy, xx = np.mgrid[0:32, 0:48].astype(np.float32)
+    t = (xx / 47 + yy / 31) / 2
+    a = np.zeros((32, 48, 4), np.float32)
+    a[..., 0] = 70 + 60 * np.sin(t * 5.0 + 0.5) ** 2
+    a[..., 1] = 40 + 90 * np.sin(t * 4.0 + 2.1) ** 2
+    a[..., 2] = 110 + 90 * np.sin(t * 3.0 + 1.0) ** 2
+    a[..., :3] *= 0.85
+    a[(xx.astype(int) % 2 == 0) & (yy.astype(int) % 2 == 0), :3] *= 0.92
+    a[..., 3] = 255
+    a[:1, :, :3] = 18; a[-1:, :, :3] = 18; a[:, :1, :3] = 18; a[:, -1:, :3] = 18
+    save_tex("sensor", a)
+
+    # LCD: dark gloss with a diagonal reflection + faint guide lines
+    yy, xx = np.mgrid[0:40, 0:64].astype(np.float32)
+    a = solid(64, 40, (13, 15, 17))
+    refl = np.clip(1.0 - np.abs((xx * 0.55 + yy) - 26) / 14.0, 0, 1) ** 2
+    a[..., :3] += refl[..., None] * np.array([22, 25, 30])
+    a[..., :3] += (1 - yy[..., None] / 40.0) * 6
+    a[0, :, :3] = 34; a[-1, :, :3] = 34; a[:, 0, :3] = 34; a[:, -1, :3] = 34
+    save_tex("lcd", a)
+
+    yy, xx = np.mgrid[0:16, 0:16].astype(np.float32)
+    a = solid(16, 16, (9, 11, 16))
+    a[..., :3] += np.clip(1 - np.hypot(xx - 5, yy - 4) / 5, 0, 1)[..., None] * np.array([30, 48, 70])
+    save_tex("evf_glass", a)
+
+    a = solid(16, 16, (30, 31, 34), noise=1.5, seed=12)
+    for y in range(2, 15, 3):
+        for x in range(2, 15, 3):
+            a[y, x, :3] = 8
+    save_tex("grille", a)
+
+    a = solid(32, 16, (20, 21, 23), noise=1.5, seed=13)
+    for x in range(4, 29, 3):
+        a[5:11, x, :3] = (196, 158, 74)
+    save_tex("shoe_contacts", a)
+
+    a = solid(32, 32, (25, 24, 24), noise=1.4, seed=14)
+    a[3, 3:29, :3] -= 10; a[28, 3:29, :3] -= 10; a[3:29, 3, :3] -= 10; a[3:29, 28, :3] -= 10
+    save_tex("port_door", a)
+
+    a = solid(64, 32, (30, 31, 34), noise=2.5, seed=15)
+    yy, xx = np.mgrid[0:32, 0:64].astype(np.float32)
+    ring = np.abs(np.hypot(xx - 29, yy - 16) - 3.2) < 0.9
+    a[ring, :3] = (120, 124, 130)
+    a[np.hypot(xx - 29, yy - 16) < 2.2, :3] = (14, 14, 15)
+    a[4, 44:62, :3] -= 12; a[27, 44:62, :3] -= 12; a[4:28, 44, :3] -= 12; a[4:28, 61, :3] -= 12
+    save_tex("body_bottom", a)
+
+    yy, xx = np.mgrid[0:16, 0:16].astype(np.float32)
+    a = solid(16, 16, (120, 70, 20))
+    a[..., :3] += np.clip(1 - np.hypot(xx - 6, yy - 6) / 8, 0, 1)[..., None] * np.array([110, 90, 40])
+    save_tex("af_lamp", a)
+
+    # --- radial caps (16-fold symmetric so the 8 rotated strips line up) --------------------
+    def mount_face(r, th):
+        c = mix((band(r, 0.0, 0.74), (11, 11, 13)),
+                (band(r, 0.74, 0.79), (34, 35, 38)),
+                (band(r, 0.79, 0.97), (186, 190, 196)),
+                (band(r, 0.97, 9), (60, 62, 66)), base=(0, 0, 0))
+        chrome = band(r, 0.79, 0.97) * (20 * np.sin((r - 0.79) / 0.18 * math.pi * 2))
+        c = [c[0] + chrome, c[1] + chrome, c[2] + chrome]
+        deep = band(r, 0, 0.74) * (r / 0.74) * 10
+        c = [c[i] + deep for i in range(3)]
+        return c + [np.full_like(r, 255)]
+    radial_tex("mount_face", 64, mount_face)
+
+    def dial_cap(r, th):
+        lathe = np.sin(r * 90) * 5
+        c = mix((band(r, 0, 0.92), (44, 45, 49)), (band(r, 0.92, 9), (64, 66, 70)))
+        return [c[0] + lathe, c[1] + lathe, c[2] + lathe, np.full_like(r, 255)]
+    radial_tex("dial_cap", 32, dial_cap)
+
+    def wheel_face(r, th):
+        ridges = (np.sin(th * 48) > 0).astype(np.float32)
+        c = mix((band(r, 0, 0.55), (128, 131, 136)), (band(r, 0.55, 0.62), (14, 14, 16)),
+                (band(r, 0.62, 9), (30, 31, 34)))
+        k = band(r, 0.62, 9) * ridges * 16 + band(r, 0, 0.55) * np.sin(r * 70) * 6
+        return [c[0] + k, c[1] + k, c[2] + k, np.full_like(r, 255)]
+    radial_tex("wheel_face", 32, wheel_face)
+
+    def movie_btn(r, th):
+        c = mix((band(r, 0, 0.5), (36, 37, 40)), (band(r, 0.5, 0.82), (196, 36, 38)),
+                (band(r, 0.82, 9), (36, 37, 40)))
+        return c + [np.full_like(r, 255)]
+    radial_tex("movie_btn", 16, movie_btn)
+
+    def glass(r, core, rings, rim_r):
+        g = np.clip(1 - r / rim_r, 0, 1)
+        out = [np.full_like(r, core[i]) + g * 8 for i in range(3)]
+        for rr, w, col in rings:
+            m = np.exp(-((r - rr) / w) ** 2)
+            for i in range(3):
+                out[i] = out[i] + m * col[i]
+        return out
+
+    def lens_front_factory(glass_r, ring_cols, rim=(18, 18, 19), extra=None):
+        def fn(r, th):
+            gl = glass(r, (9, 12, 20), ring_cols, glass_r)
+            ridges = (np.sin(th * 96) > 0).astype(np.float32)
+            outer = [np.full_like(r, rim[i]) for i in range(3)]
+            knurl = band(r, 0.90, 0.97) * ridges * 10
+            outer = [outer[i] + knurl for i in range(3)]
+            thread = band(r, glass_r, glass_r + 0.06)
+            m_g = band(r, 0, glass_r)
+            out = [outer[i] * (1 - m_g) + gl[i] * m_g for i in range(3)]
+            out = [out[i] * (1 - thread) + thread * (26 + 10 * np.sin(r * 400)) for i in range(3)]
+            edge = band(r, 0.97, 9)
+            out = [out[i] * (1 - edge) + edge * 42 for i in range(3)]
+            if extra:
+                out = extra(r, th, out)
+            return out + [np.full_like(r, 255)]
+        return fn
+
+    radial_tex("lens_front", 64, lens_front_factory(0.72, [(0.58, 0.05, (30, 70, 55)), (0.36, 0.06, (70, 30, 80)),
+                                                         (0.12, 0.05, (60, 70, 90))]))
+    radial_tex("wide_front", 64, lens_front_factory(0.84, [(0.72, 0.05, (40, 80, 60)), (0.48, 0.07, (80, 40, 90)),
+                                                         (0.22, 0.06, (40, 60, 95))]))
+    radial_tex("tele_front", 64, lens_front_factory(0.86, [(0.70, 0.04, (30, 55, 80)), (0.45, 0.05, (55, 85, 60)),
+                                                         (0.18, 0.05, (90, 50, 80))]))
+
+    def macro_extra(r, th, out):
+        # deep recessed front: matte black well with a small glass core
+        well = band(r, 0.38, 0.90)
+        depth = 6 + (r - 0.38) * 18
+        return [out[i] * (1 - well) + well * depth for i in range(3)]
+    radial_tex("macro_front", 64, lens_front_factory(0.38, [(0.26, 0.04, (40, 80, 70)), (0.12, 0.04, (80, 40, 70))],
+                                                     rim=(150, 154, 160), extra=macro_extra))
+
+    def lens_rear(r, th):
+        c = mix((band(r, 0, 0.62), (10, 22, 18)), (band(r, 0.62, 0.8), (16, 16, 17)),
+                (band(r, 0.8, 9), (188, 192, 198)))
+        sh = band(r, 0, 0.62) * (np.exp(-((r - 0.35) / 0.06) ** 2) * 40)
+        return [c[0] + sh * 0.6, c[1] + sh, c[2] + sh * 0.8, np.full_like(r, 255)]
+    radial_tex("lens_rear", 32, lens_rear)
+
+    def loupe_glass(r, th):
+        c = glass(r, (8, 12, 18), [(0.5, 0.08, (30, 60, 90)), (0.2, 0.06, (40, 80, 60))], 1.0)
+        return c + [np.full_like(r, 255)]
+    radial_tex("loupe_glass", 32, loupe_glass)
+
+    def rubber_pad(r, th):
+        rings = (np.sin(r * 60) > 0.3).astype(np.float32) * 6
+        c = mix((band(r, 0, 0.22), (150, 154, 160)), (band(r, 0.22, 9), (26, 25, 25)))
+        return [c[0] + rings * band(r, 0.22, 9), c[1] + rings * band(r, 0.22, 9),
+                c[2] + rings * band(r, 0.22, 9), np.full_like(r, 255)]
+    radial_tex("rubber_pad", 32, rubber_pad)
+
+    # --- lens barrels ------------------------------------------------------------------------
+    save_tex("lens_barrel", solid(32, 32, (28, 28, 30), noise=1.4, seed=20))
+    a = solid(32, 32, (17, 17, 18))
+    for x in range(32):  # coarse ribs, vertical (run along the lens axis)
+        a[:, x, :3] += [20, 14, 2, -4][x % 4]
+    a[..., :3] += rnd(21).normal(0, 1, (32, 32, 1))
+    save_tex("lens_rib_coarse", a)
+    a = solid(32, 32, (17, 17, 18))
+    for x in range(32):
+        a[:, x, :3] += [14, -3][x % 2]
+    save_tex("lens_rib_fine", a)
+    a = solid(32, 32, (150, 154, 161))
+    a[..., :3] += rnd(22).normal(0, 6, (1, 32, 1)) + rnd(23).normal(0, 2, (32, 32, 1))
+    save_tex("macro_silver", a)
+    save_tex("hood_outer", solid(32, 32, (30, 30, 32), noise=1.2, seed=24))
+    save_tex("hood_inner", solid(32, 32, (9, 9, 10), noise=2.2, seed=25))
+    save_tex("badge_silver", solid(8, 8, (200, 204, 210), noise=6, seed=26))
+    save_tex("index_white", solid(8, 8, (236, 236, 232)))
+    save_tex("accent_orange", solid(8, 8, (232, 120, 32)))
+
+    def scale_tex(name, labels, rgb=(19, 19, 20)):
+        a = solid(16 * len(labels), 8, rgb, noise=1.2, seed=27)
+        for i, lab in enumerate(labels):
+            x0 = i * 16 + (16 - text_width(lab)) // 2
+            draw_text(a, x0, 1, lab, (225, 225, 220, 255))
+            a[7, i * 16 + 7: i * 16 + 9, :3] = 225
+        save_tex(name, a)
+    scale_tex("scale_std", ["18", "24", "35", "50"])
+    scale_tex("scale_tele", ["70", "135", "200", "350"])
+    scale_tex("scale_wide", ["10", "12", "14", "18"])
+
+    a = solid(32, 32, (20, 20, 21), noise=1.2, seed=28)
+    for k, y0 in enumerate((5, 18)):
+        a[y0:y0 + 9, 9:23, :3] = 10
+        a[y0 + 1:y0 + 8, (10 if k == 0 else 16):(16 if k == 0 else 22), :3] = (110, 112, 118)
+    draw_text(a, 2, 1, "AF", (210, 210, 205, 255))
+    draw_text(a, 2, 14, "ON", (210, 210, 205, 255))
+    save_tex("tele_switch", a)
+
+    # --- flash ---------------------------------------------------------------------------------
+    save_tex("flash_body", solid(32, 32, (27, 27, 29), noise=1.6, seed=30))
+    a = solid(32, 20, (228, 228, 222))
+    for y in range(20):
+        a[y, :, :3] -= (y % 3 == 0) * 16
+    a[:, :2, :3] -= 18; a[:, -2:, :3] -= 18
+    save_tex("flash_fresnel", a)
+    a = solid(16, 16, (110, 16, 18))
+    a[..., :3] += np.clip(1 - np.hypot(*(np.mgrid[0:16, 0:16] - 6)) / 9, 0, 1)[..., None] * np.array([80, 20, 20])
+    save_tex("flash_sensor", a)
+    a = solid(64, 64, (26, 26, 28), noise=1.2, seed=31)
+    a[4:22, 6:58, :3] = (12, 12, 13)
+    a[6:20, 8:56, :3] = (176, 120, 38)               # amber back-lit LCD
+    draw_text(a, 10, 8, "M 1-16", (60, 36, 8, 255))
+    draw_text(a, 10, 14, "24MM", (60, 36, 8, 255))
+    for i, x in enumerate((8, 22, 36, 50)):
+        a[27:33, x:x + 8, :3] = (48, 49, 53)
+    yy, xx = np.mgrid[0:64, 0:64]
+    dial = np.hypot(xx - 32, yy - 46)
+    a[dial < 10, :3] = (40, 41, 45)
+    a[(dial < 10) & (np.sin(np.arctan2(yy - 46, xx - 32) * 24) > 0), :3] += 10
+    a[dial < 4.5, :3] = (62, 64, 68)
+    a[42:50, 6:14, :3] = (168, 30, 30)              # test / power
+    save_tex("flash_panel", a)
+    a = solid(32, 32, (26, 26, 28), noise=1.2, seed=32)
+    a[5:12, 6:26, :3] = (170, 116, 36)
+    for x in (6, 14, 22):
+        a[18:23, x:x + 5, :3] = (50, 51, 55)
+    save_tex("flash_mini_panel", a)
+    a = solid(32, 32, (70, 73, 78), noise=2, seed=33)
+    for x in range(6, 27, 4):
+        a[10:22, x, :3] = (190, 150, 70)
+    save_tex("flash_foot", a)
+
+    # --- grip / cage / finder ------------------------------------------------------------------
+    a = solid(32, 32, (25, 25, 27), noise=1.4, seed=40)
+    a[:, 10, :3] -= 9; a[:, 21, :3] -= 9                # tripod leg seams
+    save_tex("grip_body", a)
+    a = solid(32, 32, (25, 25, 27), noise=1.2, seed=41)
+    a[3:9, 6:26, :3] = (46, 47, 51); draw_text(a, 8, 4, "T  W", (200, 200, 196, 255))
+    yy, xx = np.mgrid[0:32, 0:32]
+    a[np.hypot(xx - 10, yy - 17) < 3.4, :3] = (50, 51, 55)
+    a[np.hypot(xx - 22, yy - 17) < 3.4, :3] = (178, 34, 36)
+    a[np.hypot(xx - 16, yy - 26) < 2.4, :3] = (50, 51, 55)
+    save_tex("grip_panel", a)
+    a = solid(32, 32, (34, 35, 39), noise=2, seed=42)
+    for y in range(4, 32, 8):
+        for x in range(4, 32, 8):
+            d = np.hypot(xx - x, yy - y)
+            a[d < 2.0, :3] = 10
+            a[(d >= 2.0) & (d < 2.6), :3] += 18
+    save_tex("cage", a)
+    a = solid(32, 32, (34, 35, 39), noise=2, seed=43)
+    a[10:13, :, :3] = 14; a[20:23, :, :3] = 14; a[9, :, :3] += 22; a[19, :, :3] += 22
+    save_tex("cage_rail", a)
+    save_tex("loupe_body", solid(32, 32, (28, 28, 30), noise=1.5, seed=44))
+
+
+# ----------------------------------------------------------------------------------------------
+# model building
+FACE_DIRS = ("north", "south", "east", "west", "up", "down")
+
+
+class Model:
+    def __init__(self, name):
+        self.name = name
+        self.elements = []
+        self.textures = {}
+
+    def t(self, key):
+        self.textures[key] = f"{NS}:item/rig/{key}"
+        return "#" + key
+
+    def box(self, frm, to, mat, faces=None, skip=(), uv_scale=1.0, rot=None, over=None, name=None):
+        """mat: texture key for all faces; over: {face: key | (key, uv) | (key, uv, rotation)}"""
+        frm = [round(v, 4) for v in frm]; to = [round(v, 4) for v in to]
+        el = {"from": frm, "to": to, "faces": {}}
+        if name:
+            el["name"] = name
+        if rot:
+            el["rotation"] = rot
+        dims = {"north": (to[0] - frm[0], to[1] - frm[1]), "south": (to[0] - frm[0], to[1] - frm[1]),
+                "east": (to[2] - frm[2], to[1] - frm[1]), "west": (to[2] - frm[2], to[1] - frm[1]),
+                "up": (to[0] - frm[0], to[2] - frm[2]), "down": (to[0] - frm[0], to[2] - frm[2])}
+        use = faces if faces else FACE_DIRS
+        for f in use:
+            if f in skip:
+                continue
+            key, uv, frot = mat, None, 0
+            if over and f in over:
+                o = over[f]
+                if o is None:
+                    continue
+                if isinstance(o, str):
+                    key = o
+                else:
+                    key = o[0]; uv = o[1] if len(o) > 1 else None; frot = o[2] if len(o) > 2 else 0
+            if uv is None:
+                w, h = dims[f]
+                uv = [0, 0, round(min(16, max(0.01, w * uv_scale)), 3), round(min(16, max(0.01, h * uv_scale)), 3)]
+            face = {"uv": uv, "texture": self.t(key)}
+            if frot:
+                face["rotation"] = frot
+            el["faces"][f] = face
+        self.elements.append(el)
+        return el
+
+    def rbox(self, frm, to, b, mat, axis="z", over=None, skip=()):
+        """box with chamfered edges parallel to `axis` (union of two slabs)."""
+        x0, y0, z0 = frm; x1, y1, z1 = to
+        if axis == "z":
+            self.box([x0 + b, y0, z0], [x1 - b, y1, z1], mat, over=over, skip=skip)
+            self.box([x0, y0 + b, z0 + 0.002], [x1, y1 - b, z1 - 0.002], mat, over=over,
+                     skip=tuple(skip) + ("up", "down"))
+        elif axis == "y":
+            self.box([x0 + b, y0, z0], [x1 - b, y1, z1], mat, over=over, skip=skip)
+            self.box([x0, y0 + 0.002, z0 + b], [x1, y1 - 0.002, z1 - b], mat, over=over,
+                     skip=tuple(skip) + ("north", "south"))
+        else:
+            self.box([x0, y0 + b, z0], [x1, y1 - b, z1], mat, over=over, skip=skip)
+            self.box([x0 + 0.002, y0, z0 + b], [x1 - 0.002, y1, z1 - b], mat, over=over,
+                     skip=tuple(skip) + ("east", "west"))
+
+    # 16-gon solid cylinder along an axis, built from 8 strips
+    def cyl(self, axis, c1, c2, r, a0, a1, side, cap_lo=None, cap_hi=None, side_scale=(1.0, 1.0),
+            side_over=None, segs=16):
+        """axis 'z': c1=x c2=y, extent a0..a1 along z.  cap_lo = face at a0 side, cap_hi at a1 side.
+        side_over: {angle_deg: (key, uv)} overrides individual outer faces (angle measured from +first-axis
+        toward +second-axis, right-hand about the cylinder axis)."""
+        w = r * (T16 if segs == 16 else T8)
+        if segs == 16:
+            strips = [("A", 0), ("A", 22.5), ("A", 45), ("B", -22.5), ("B", 0), ("B", 22.5), ("B", 45), ("A", -22.5)]
+        else:
+            strips = [("A", 0), ("A", 45), ("B", 0), ("B", 45)]
+        su, sa = side_scale
+        circ = round(min(16, 2 * w * su * 2), 3)
+        ax_len = round(min(16, abs(a1 - a0) * sa), 3)
+        for k, (base, ang) in enumerate(strips):
+            e = k * 0.0025
+            lo, hi = a0 - e, a1 + e
+            if axis == "z":
+                if base == "A":
+                    frm, to = [c1 - r, c2 - w, lo], [c1 + r, c2 + w, hi]
+                    pos, neg, lo_f, hi_f, rot_side = "east", "west", "north", "south", 90
+                else:
+                    frm, to = [c1 - w, c2 - r, lo], [c1 + w, c2 + r, hi]
+                    pos, neg, lo_f, hi_f, rot_side = "up", "down", "north", "south", 0
+                origin = [c1, c2, (a0 + a1) / 2]
+            elif axis == "y":
+                # first axis x, second axis z.  rotation about +y maps +z -> +x, so angle sign flips
+                if base == "A":
+                    frm, to = [c1 - r, lo, c2 - w], [c1 + r, hi, c2 + w]
+                    pos, neg, lo_f, hi_f, rot_side = "east", "west", "down", "up", 0
+                else:
+                    frm, to = [c1 - w, lo, c2 - r], [c1 + w, hi, c2 + r]
+                    pos, neg, lo_f, hi_f, rot_side = "south", "north", "down", "up", 0
+                origin = [c1, (a0 + a1) / 2, c2]
+            else:  # axis x: first axis y, second axis z
+                if base == "A":
+                    frm, to = [lo, c1 - r, c2 - w], [hi, c1 + r, c2 + w]
+                    pos, neg, lo_f, hi_f, rot_side = "up", "down", "west", "east", 90
+                else:
+                    frm, to = [lo, c1 - w, c2 - r], [hi, c1 + w, c2 + r]
+                    pos, neg, lo_f, hi_f, rot_side = "south", "north", "west", "east", 0
+                origin = [(a0 + a1) / 2, c1, c2]
+            over = {}
+            base_ang = 0 if base == "A" else 90
+            for face, face_ang in ((pos, base_ang + ang), (neg, base_ang + ang + 180)):
+                fa = face_ang % 360
+                if side_over and round(fa, 1) in side_over:
+                    key, uv = side_over[round(fa, 1)]
+                    over[face] = (key, uv, 0)
+                else:
+                    over[face] = (side, [0, 0, circ, ax_len], rot_side)
+            capw = 8 * w / r
+            cap_uv = [0, 8 - capw, 16, 8 + capw] if base == "A" else [8 - capw, 0, 8 + capw, 16]
+            if axis == "x":
+                cap_uv = [8 - capw, 0, 8 + capw, 16] if base == "A" else [0, 8 - capw, 16, 8 + capw]
+            over[lo_f] = (cap_lo, cap_uv) if cap_lo else None
+            over[hi_f] = (cap_hi, cap_uv) if cap_hi else None
+            rot = None
+            if ang != 0:
+                rot = {"origin": [round(v, 4) for v in origin], "axis": axis, "angle": ang}
+            self.box(frm, to, side, faces=(pos, neg, lo_f, hi_f), over=over, rot=rot)
+
+    # hollow 16-panel tube along z
+    def tube_z(self, cx, cy, r, t, z_back, z_front_fn, outer, inner, edge, back_edge=None):
+        """z_front_fn(angle_deg) -> front z (smaller z = further forward). z_back = rear edge."""
+        hw = r * T16
+        table = {0: ("R", 0), 22.5: ("R", 22.5), 45: ("R", 45), 67.5: ("T", -22.5), 90: ("T", 0),
+                 112.5: ("T", 22.5), 135: ("T", 45), 157.5: ("L", -22.5), 180: ("L", 0), 202.5: ("L", 22.5),
+                 225: ("L", 45), 247.5: ("D", -22.5), 270: ("D", 0), 292.5: ("D", 22.5), 315: ("D", 45),
+                 337.5: ("R", -22.5)}
+        for k, (angle, (base, rot)) in enumerate(sorted(table.items())):
+            zf = z_front_fn(angle) - (k % 2) * 0.002
+            zb = z_back + (k % 2) * 0.002
+            if base == "R":
+                frm, to = [cx + r - t, cy - hw, zf], [cx + r, cy + hw, zb]; of, inf = "east", "west"
+            elif base == "L":
+                frm, to = [cx - r, cy - hw, zf], [cx - r + t, cy + hw, zb]; of, inf = "west", "east"
+            elif base == "T":
+                frm, to = [cx - hw, cy + r - t, zf], [cx + hw, cy + r, zb]; of, inf = "up", "down"
+            else:
+                frm, to = [cx - hw, cy - r, zf], [cx + hw, cy - r + t, zb]; of, inf = "down", "up"
+            over = {of: outer, inf: inner, "north": edge, "south": back_edge or edge}
+            r_ = None
+            if rot:
+                r_ = {"origin": [cx, cy, round((zf + zb) / 2, 4)], "axis": "z", "angle": rot}
+            self.box(frm, to, outer, faces=(of, inf, "north", "south"), over=over, rot=r_)
+
+    def bounds(self):
+        lo = np.array([1e9] * 3); hi = -lo
+        for el in self.elements:
+            lo = np.minimum(lo, el["from"]); hi = np.maximum(hi, el["to"])
+        return lo, hi
+
+    def json(self, parent=None, display=None, particle=None):
+        d = {}
+        if parent:
+            d["parent"] = parent
+        tex = dict(self.textures)
+        tex["particle"] = particle or next(iter(tex.values()))
+        d["textures"] = tex
+        if display:
+            d["display"] = display
+        d["elements"] = self.elements
+        return d
+
+    def save(self, path, **kw):
+        full = os.path.join(MODEL_DIR, path + ".json")
+        os.makedirs(os.path.dirname(full), exist_ok=True)
+        with open(full, "w") as f:
+            json.dump(self.json(**kw), f, indent=1)
+
+
+def zc(anchor_z, d_mm):
+    """distance in front of an anchor plane (lens mounts face -z)"""
+    return anchor_z - d_mm * MM
+
+
+# ----------------------------------------------------------------------------------------------
+# camera body (a6400-class)   x: 0..16 (grip at +x, viewed from behind)  y: 4..12.6  z: front 6 / back 10
+MOUNT_C = (7.2, 8.9)
+MOUNT_Z = 5.5
+
+
+def build_body():
+    m = Model("camera_body_base")
+    # shell
+    m.rbox([0.0, 4.0, 6.0], [16.0, 12.6, 10.0], 0.35, "body_matte", axis="z",
+           over={"down": ("body_bottom", [0, 0, 16, 16])})
+    m.box([0.35, 12.6, 6.25], [15.65, 12.68, 9.75], "body_matte", skip=("down",))           # top plate lip
+    # grip (leather) protruding forward
+    m.rbox([12.15, 4.3, 3.45], [15.7, 11.75, 6.0], 0.4, "leather", axis="y")
+    m.rbox([12.45, 4.55, 3.04], [15.4, 11.45, 3.45], 0.35, "leather", axis="y", skip=("south",))
+    m.box([11.8, 4.6, 3.9], [12.15, 11.4, 6.0], "leather", skip=("east",))                   # finger curve
+    m.box([12.3, 11.75, 3.6], [15.55, 12.15, 6.0], "body_matte", skip=("down",))            # grip top
+    # shutter release + power collar
+    m.cyl("y", 13.9, 4.55, 0.85, 12.15, 12.32, "knurl", cap_hi="dial_cap", cap_lo="dial_cap")
+    m.cyl("y", 13.9, 4.55, 0.55, 12.32, 12.58, "metal_silver", cap_hi="dial_cap")
+    m.box([13.55, 12.15, 3.25], [14.25, 12.3, 3.75], "metal_dark")                          # power lever
+    # top controls: C1, movie, mode dial, control dial
+    m.cyl("y", 12.3, 8.0, 0.38, 12.6, 12.78, "button", cap_hi="dial_cap", segs=8)
+    m.cyl("y", 11.0, 8.9, 0.34, 12.6, 12.74, "button", cap_hi="movie_btn", segs=8)
+    m.cyl("y", 13.65, 8.55, 1.15, 12.62, 13.38, "knurl", cap_hi="dial_cap")
+    m.cyl("y", 13.65, 9.45, 1.25, 12.1, 12.6, "knurl", cap_hi="dial_cap", cap_lo="dial_cap")
+    # multi-interface hot shoe
+    m.box([6.05, 12.6, 6.6], [8.35, 12.75, 9.45], "metal_dark", skip=("down",))
+    m.box([6.5, 12.75, 6.9], [7.9, 12.77, 8.1], "shoe_contacts", faces=("up",), over={"up": ("shoe_contacts", [0, 0, 16, 16])})
+    m.box([5.95, 12.75, 6.6], [6.3, 12.98, 9.45], "metal_silver")
+    m.box([8.1, 12.75, 6.6], [8.45, 12.98, 9.45], "metal_silver")
+    m.box([5.95, 12.98, 6.6], [6.6, 13.06, 9.45], "metal_silver")
+    m.box([7.8, 12.98, 6.6], [8.45, 13.06, 9.45], "metal_silver")
+    # mic / speaker grilles
+    m.box([4.0, 12.68, 6.7], [5.1, 12.7, 7.4], "grille", faces=("up",), over={"up": ("grille", [0, 0, 16, 16])})
+    m.box([9.3, 12.68, 6.7], [10.4, 12.7, 7.4], "grille", faces=("up",), over={"up": ("grille", [0, 0, 16, 16])})
+    m.box([1.2, 12.68, 8.6], [3.2, 12.7, 9.4], "grille", faces=("up",), over={"up": ("grille", [0, 0, 16, 16])})
+    # E-mount
+    mx, my = MOUNT_C
+    m.cyl("z", mx, my, 3.75, 5.86, 6.0, "body_matte", cap_lo="body_matte")
+    m.cyl("z", mx, my, 3.5, MOUNT_Z, 5.86, "metal_silver", cap_lo="mount_face")
+    m.box([mx - 1.8, my - 1.25, MOUNT_Z - 0.014], [mx + 1.8, my + 1.25, MOUNT_Z - 0.006], "body_matte",
+          faces=("north",), over={"north": ("rubber", [0, 0, 4, 4])})
+    m.box([mx - 1.565, my - 1.04, MOUNT_Z - 0.022], [mx + 1.565, my + 1.04, MOUNT_Z - 0.016], "sensor",
+          faces=("north",), over={"north": ("sensor", [0, 0, 16, 16])})
+    m.cyl("z", 11.15, 6.05, 0.42, 5.62, 6.0, "metal_silver", cap_lo="dial_cap", segs=8)       # lens release
+    m.box([10.9, 11.3, 5.94], [11.6, 11.95, 6.0], "af_lamp", faces=("north",), over={"north": ("af_lamp", [0, 0, 16, 16])})
+    # strap lugs + left port door
+    m.box([-0.32, 11.05, 7.6], [0.0, 11.75, 8.45], "metal_silver", skip=("east",))
+    m.box([16.0, 11.05, 7.6], [16.32, 11.75, 8.45], "metal_silver", skip=("west",))
+    m.box([-0.03, 5.3, 6.7], [0.0, 10.6, 9.3], "port_door", faces=("west",), over={"west": ("port_door", [0, 0, 16, 16])})
+    # rear: tilting LCD
+    m.box([0.85, 4.45, 10.0], [10.75, 10.45, 10.6], "body_matte", skip=("north",))
+    m.box([1.1, 4.7, 10.6], [10.5, 10.2, 10.74], "lcd", faces=("south", "east", "west", "up", "down"),
+          over={"south": ("lcd", [0, 0, 16, 16])})
+    m.box([1.3, 10.45, 10.0], [10.3, 10.72, 10.38], "metal_dark", skip=("north",))
+    # rear: EVF + eyecup
+    m.box([0.55, 10.72, 10.0], [3.95, 12.45, 10.55], "body_matte", skip=("north",))
+    m.rbox([0.45, 10.62, 10.55], [4.05, 12.52, 11.25], 0.25, "rubber", axis="z")
+    m.box([1.1, 11.0, 11.25], [3.4, 12.15, 11.27], "evf_glass", faces=("south",), over={"south": ("evf_glass", [0, 0, 16, 16])})
+    # rear: thumb rest, wheel and buttons
+    m.rbox([11.0, 10.3, 10.0], [15.65, 12.3, 10.45], 0.2, "leather", axis="z", skip=("north",))
+    m.cyl("z", 13.55, 6.75, 1.18, 10.0, 10.3, "knurl", cap_hi="wheel_face")
+    for (bx, by, r) in ((12.25, 4.95, 0.34), (14.85, 4.95, 0.34), (14.9, 8.75, 0.36), (12.2, 8.75, 0.36),
+                        (5.4, 11.75, 0.3), (14.95, 11.3, 0.32)):
+        m.cyl("z", bx, by, r, 10.0, 10.16, "button", cap_hi="dial_cap", segs=8)
+    m.box([11.6, 9.7, 10.0], [12.6, 10.1, 10.22], "metal_dark", skip=("north",))            # AF/MF lever
+    return m
+
+
+# ----------------------------------------------------------------------------------------------
+# lenses.  Local anchor = (8, 8, 24): flange plane centre, lens extends toward -z.
+LA = (8.0, 8.0, 24.0)
+
+
+def lens_common(m, mount_r=26.0):
+    cx, cy, az = LA
+    m.cyl("z", cx, cy, mount_r * MM, zc(az, 2.5), zc(az, -0.15), "metal_silver", cap_hi="lens_rear")
+
+
+def build_lens_std():
+    m = Model("lens_sigma_18_50")
+    cx, cy, az = LA
+    lens_common(m)
+    seg = lambda d0, d1, rmm, tex, **kw: m.cyl("z", cx, cy, rmm * MM, zc(az, d1), zc(az, d0), tex, **kw)
+    seg(2.5, 5.0, 30.0, "lens_barrel", cap_hi="lens_barrel")
+    seg(5.0, 20.0, 32.4, "lens_barrel", cap_hi="lens_barrel")
+    scale = {135.0: ("scale_std", [0, 0, 4, 16]), 112.5: ("scale_std", [4, 0, 8, 16]),
+             90.0: ("scale_std", [8, 0, 12, 16]), 67.5: ("scale_std", [12, 0, 16, 16])}
+    seg(20.0, 24.0, 32.6, "lens_barrel", side_over=scale)
+    seg(24.0, 42.0, 33.0, "lens_rib_coarse", cap_hi="lens_barrel", cap_lo="lens_barrel", side_scale=(2.0, 1.0))
+    seg(42.0, 47.0, 32.2, "lens_barrel")
+    seg(47.0, 62.0, 32.8, "lens_rib_fine", cap_hi="lens_barrel", cap_lo="lens_barrel", side_scale=(2.0, 1.0))
+    seg(62.0, 74.5, 31.6, "lens_barrel", cap_lo="lens_front")
+    # badge + index marks
+    r = 32.4 * MM; zb = zc(az, 12)
+    m.box([cx + r - 0.02, cy - 0.26, zb - 0.26], [cx + r + 0.05, cy + 0.26, zb + 0.26], "badge_silver", skip=("west",))
+    zi = zc(az, 17)
+    m.box([cx - 0.07, cy + r - 0.02, zi - 0.07], [cx + 0.07, cy + r + 0.03, zi + 0.07], "index_white", skip=("down",))
+    # petal hood
+    hz = lambda d: zc(az, d)
+    m.tube_z(cx, cy, 35.0 * MM, 2.4 * MM, hz(63), lambda a: hz(80), "hood_outer", "hood_inner", "hood_outer")
+    m.tube_z(cx, cy, 40.0 * MM, 7.4 * MM, hz(79), lambda a: hz(81.2), "hood_outer", "hood_inner", "hood_outer")
+    petal = {0: 92, 22.5: 94, 45: 98, 67.5: 101, 90: 102.5}
+
+    def pf(a):
+        a = a % 180
+        a = 180 - a if a > 90 else a
+        return hz(petal[min(petal, key=lambda k: abs(k - a))])
+    m.tube_z(cx, cy, 41.2 * MM, 1.6 * MM, hz(81), pf, "hood_outer", "hood_inner", "hood_outer")
+    zt = hz(70)
+    m.box([cx - 0.08, cy + 35.0 * MM - 0.02, zt - 0.3], [cx + 0.08, cy + 35.0 * MM + 0.03, zt + 0.3], "index_white", skip=("down",))
+    return m
+
+
+def build_lens_tele():
+    m = Model("lens_telephoto")
+    cx, cy, az = LA
+    lens_common(m)
+    seg = lambda d0, d1, rmm, tex, **kw: m.cyl("z", cx, cy, rmm * MM, zc(az, d1), zc(az, d0), tex, **kw)
+    seg(2.5, 10.0, 34.0, "lens_barrel", cap_hi="lens_barrel")
+    seg(10.0, 40.0, 38.5, "lens_barrel", cap_hi="lens_barrel")
+    scale = {135.0: ("scale_tele", [0, 0, 4, 16]), 112.5: ("scale_tele", [4, 0, 8, 16]),
+             90.0: ("scale_tele", [8, 0, 12, 16]), 67.5: ("scale_tele", [12, 0, 16, 16])}
+    seg(40.0, 45.0, 38.7, "lens_barrel", side_over=scale)
+    seg(45.0, 80.0, 39.0, "lens_rib_coarse", cap_hi="lens_barrel", cap_lo="lens_barrel", side_scale=(2.0, 1.0))
+    seg(80.0, 94.0, 38.2, "lens_barrel")
+    seg(94.0, 114.0, 38.8, "lens_rib_fine", cap_hi="lens_barrel", cap_lo="lens_barrel", side_scale=(2.0, 1.0))
+    seg(114.0, 142.0, 39.2, "lens_barrel", cap_lo="tele_front", cap_hi="lens_barrel")
+    # switch panel on the left side (-x)
+    r = 38.5 * MM
+    m.box([cx - r - 0.12, cy - 1.15, zc(az, 34)], [cx - r + 0.02, cy + 1.05, zc(az, 16)], "lens_barrel",
+          over={"west": ("tele_switch", [0, 0, 16, 16])}, skip=("east",))
+    # accent ring + index
+    m.cyl("z", cx, cy, 39.3 * MM, zc(az, 81.5), zc(az, 80.5), "accent_orange")
+    zi = zc(az, 86)
+    m.box([cx - 0.08, cy + 38.2 * MM - 0.02, zi - 0.08], [cx + 0.08, cy + 38.2 * MM + 0.03, zi + 0.08], "index_white", skip=("down",))
+    # round hood
+    hz = lambda d: zc(az, d)
+    m.tube_z(cx, cy, 42.6 * MM, 3.2 * MM, hz(130), lambda a: hz(134), "hood_outer", "hood_inner", "hood_outer")
+    m.tube_z(cx, cy, 43.4 * MM, 1.6 * MM, hz(133.5), lambda a: hz(172), "hood_outer", "hood_inner", "hood_outer")
+    return m
+
+
+def build_lens_wide():
+    m = Model("lens_wide")
+    cx, cy, az = LA
+    lens_common(m)
+    seg = lambda d0, d1, rmm, tex, **kw: m.cyl("z", cx, cy, rmm * MM, zc(az, d1), zc(az, d0), tex, **kw)
+    seg(2.5, 8.0, 31.0, "lens_barrel", cap_hi="lens_barrel")
+    scale = {135.0: ("scale_wide", [0, 0, 4, 16]), 112.5: ("scale_wide", [4, 0, 8, 16]),
+             90.0: ("scale_wide", [8, 0, 12, 16]), 67.5: ("scale_wide", [12, 0, 16, 16])}
+    seg(8.0, 12.0, 34.6, "lens_barrel", side_over=scale, cap_hi="lens_barrel")
+    seg(12.0, 28.0, 35.0, "lens_rib_coarse", cap_lo="lens_barrel", side_scale=(2.0, 1.0))
+    seg(28.0, 34.0, 34.4, "lens_barrel")
+    seg(34.0, 50.0, 35.0, "lens_rib_fine", cap_hi="lens_barrel", cap_lo="lens_barrel", side_scale=(2.0, 1.0))
+    seg(50.0, 63.5, 35.0, "lens_barrel", cap_lo="wide_front")
+    hz = lambda d: zc(az, d)
+    m.tube_z(cx, cy, 37.6 * MM, 2.2 * MM, hz(52), lambda a: hz(64.5), "hood_outer", "hood_inner", "hood_outer")
+    m.tube_z(cx, cy, 44.0 * MM, 8.6 * MM, hz(64), lambda a: hz(66), "hood_outer", "hood_inner", "hood_outer")
+    petal = {0: 70, 22.5: 72, 45: 77.5, 67.5: 81.5, 90: 83}
+
+    def pf(a):
+        a = a % 180
+        a = 180 - a if a > 90 else a
+        return hz(petal[min(petal, key=lambda k: abs(k - a))])
+    m.tube_z(cx, cy, 45.2 * MM, 1.6 * MM, hz(65.8), pf, "hood_outer", "hood_inner", "hood_outer")
+    zi = zc(az, 6)
+    m.box([cx - 0.08, cy + 31 * MM - 0.02, zi - 0.08], [cx + 0.08, cy + 31 * MM + 0.03, zi + 0.08], "index_white", skip=("down",))
+    return m
+
+
+def build_lens_macro():
+    m = Model("lens_macro")
+    cx, cy, az = LA
+    lens_common(m)
+    seg = lambda d0, d1, rmm, tex, **kw: m.cyl("z", cx, cy, rmm * MM, zc(az, d1), zc(az, d0), tex, **kw)
+    seg(2.5, 10.0, 29.5, "macro_silver", cap_hi="macro_silver")
+    seg(10.0, 34.0, 31.0, "macro_silver", cap_hi="macro_silver")
+    seg(34.0, 48.0, 31.4, "lens_rib_fine", cap_hi="macro_silver", cap_lo="macro_silver", side_scale=(2.0, 1.0))
+    seg(48.0, 55.5, 30.6, "macro_silver", cap_lo="macro_front")
+    m.cyl("z", cx, cy, 31.2 * MM, zc(az, 20.6), zc(az, 20.0), "lens_barrel")
+    zi = zc(az, 30)
+    m.box([cx - 0.08, cy + 31 * MM - 0.02, zi - 0.08], [cx + 0.08, cy + 31 * MM + 0.03, zi + 0.08], "lens_barrel", skip=("down",))
+    return m
+
+
+# ----------------------------------------------------------------------------------------------
+# flashes.  Local anchor = (8, 2, 8): bottom centre of the hot-shoe foot.
+FA = (8.0, 2.0, 8.0)
+
+
+def flash_foot(m):
+    cx, y0, cz = FA
+    m.box([cx - 1.2, y0, cz - 1.3], [cx + 1.2, y0 + 0.27, cz + 1.3], "flash_foot",
+          over={"down": ("flash_foot", [0, 0, 16, 16])})
+    m.box([cx - 1.0, y0 + 0.27, cz - 1.1], [cx + 1.0, y0 + 0.6, cz + 1.1], "metal_dark")
+    m.cyl("y", cx, cz, 1.45, y0 + 0.6, y0 + 1.0, "knurl", cap_hi="dial_cap", cap_lo="dial_cap")
+
+
+def build_flash_speedlite():
+    m = Model("flash_speedlite")
+    cx, y0, cz = FA
+    flash_foot(m)
+    W, D = 62 * MM / 2, 38 * MM / 2
+    yb0, yb1 = y0 + 1.0, y0 + 1.0 + 66 * MM
+    m.rbox([cx - W, yb0, cz - D], [cx + W, yb1, cz + D], 0.35, "flash_body", axis="y")
+    m.box([cx - 1.3, yb1 - 2.1, cz - D - 0.02], [cx + 1.3, yb1 - 1.0, cz - D], "flash_sensor",
+          faces=("north",), over={"north": ("flash_sensor", [0, 0, 16, 16])})
+    m.box([cx - W + 0.5, yb0 + 0.55, cz + D], [cx + W - 0.5, yb1 - 0.55, cz + D + 0.06], "flash_body",
+          over={"south": ("flash_panel", [0, 0, 16, 16])}, skip=("north",))
+    # swivel neck
+    m.box([cx - 2.4, yb1, cz - 1.6], [cx + 2.4, yb1 + 0.6, cz + 1.6], "metal_dark")
+    m.cyl("y", cx, cz, 1.9, yb1 + 0.6, yb1 + 0.9, "flash_body", cap_hi="flash_body", cap_lo="flash_body")
+    # head
+    hy0, hy1 = yb1 + 0.9, yb1 + 0.9 + 38 * MM
+    hz0, hz1 = cz - 3.9, cz + 2.9
+    m.rbox([cx - W, hy0, hz0], [cx + W, hy1, hz1], 0.45, "flash_body", axis="x")
+    m.box([cx - W + 0.55, hy0 + 0.5, hz0 - 0.04], [cx + W - 0.55, hy1 - 0.5, hz0], "flash_fresnel",
+          faces=("north",), over={"north": ("flash_fresnel", [0, 0, 16, 16])})
+    m.box([cx - W - 0.03, hy0 + 1.2, cz - 1.5], [cx - W, hy0 + 2.4, cz + 1.5], "metal_dark", faces=("west",))
+    return m
+
+
+def build_flash_mini():
+    m = Model("flash_mini")
+    cx, y0, cz = FA
+    flash_foot(m)
+    W = 56 * MM / 2
+    yb0, yb1 = y0 + 1.0, y0 + 1.0 + 4.0
+    m.rbox([cx - W, yb0, cz - 3.4], [cx + W, yb1, cz + 2.5], 0.4, "flash_body", axis="y")
+    m.box([cx - W + 0.6, yb0 + 0.5, cz + 2.5], [cx + W - 0.6, yb1 - 0.5, cz + 2.55], "flash_body",
+          over={"south": ("flash_mini_panel", [0, 0, 16, 16])}, skip=("north",))
+    # bounce head tilted up 22.5 deg around its rear edge
+    rot = {"origin": [cx, yb1, cz + 1.6], "axis": "x", "angle": 22.5}
+    m.rbox([cx - W + 0.15, yb1, cz - 3.3], [cx + W - 0.15, yb1 + 3.1, cz + 1.6], 0.35, "flash_body", axis="x")
+    for el in m.elements[-2:]:
+        el["rotation"] = rot
+    m.box([cx - W + 0.6, yb1 + 0.45, cz - 3.34], [cx + W - 0.6, yb1 + 2.65, cz - 3.3], "flash_fresnel",
+          faces=("north",), over={"north": ("flash_fresnel", [0, 0, 16, 16])}, rot=rot)
+    m.cyl("x", yb1 - 0.3, cz + 1.6, 0.45, cx - W - 0.05, cx + W + 0.05, "metal_dark", cap_lo="dial_cap", cap_hi="dial_cap", segs=8)
+    return m
+
+
+# ----------------------------------------------------------------------------------------------
+# grips.  Shooting grip anchor = (8, 28, 8) top centre.  Cage is authored in body space.
+GA = (8.0, 28.0, 8.0)
+
+
+def build_grip_shooting():
+    m = Model("grip_shooting")
+    cx, ty, cz = GA
+    m.cyl("y", cx, cz, 2.6, ty - 0.4, ty, "rubber", cap_hi="rubber_pad", cap_lo="rubber")
+    m.box([cx - 1.6, ty - 2.2, cz - 1.6], [cx + 1.6, ty - 0.4, cz + 1.6], "metal_dark")
+    m.cyl("x", ty - 1.3, cz, 0.9, cx + 1.6, cx + 2.5, "knurl", cap_hi="dial_cap")
+    m.box([cx - 2.2, ty - 3.4, cz - 1.9], [cx + 2.2, ty - 2.2, cz + 1.9], "grip_body")
+    m.rbox([cx - 3.3, ty - 7.6, cz - 2.8], [cx + 3.3, ty - 3.4, cz + 2.8], 0.6, "grip_body", axis="y")
+    m.box([cx - 2.6, ty - 7.1, cz + 2.8], [cx + 2.6, ty - 3.9, cz + 2.86], "grip_panel",
+          faces=("south",), over={"south": ("grip_panel", [0, 0, 16, 16])})
+    m.rbox([cx - 3.0, ty - 16.0, cz - 2.6], [cx + 3.0, ty - 7.6, cz + 2.6], 0.75, "grip_body", axis="y")
+    m.rbox([cx - 3.25, ty - 22.8, cz - 2.78], [cx + 3.25, ty - 16.0, cz + 2.78], 0.8, "grip_body", axis="y")
+    m.rbox([cx - 3.0, ty - 23.1, cz - 2.55], [cx + 3.0, ty - 22.8, cz + 2.55], 0.6, "rubber", axis="y")
+    for k in range(3):   # finger ridges on the front
+        y = ty - 9.2 - k * 2.1
+        m.box([cx - 2.3, y - 0.35, cz - 2.72], [cx + 2.3, y + 0.35, cz - 2.6], "rubber", skip=("south",))
+    m.box([cx + 3.25, ty - 22.4, cz - 0.4], [cx + 3.7, ty - 21.2, cz + 0.4], "metal_dark")
+    return m
+
+
+CAGE_ANCHOR = (7.2, 4.0, 8.0)
+
+
+def build_grip_cage():
+    m = Model("grip_cage")
+    m.box([-0.45, 3.0, 5.2], [16.45, 4.0, 10.7], "cage",
+          over={"east": ("cage_rail", [0, 0, 16, 2]), "west": ("cage_rail", [0, 0, 16, 2])})
+    m.box([12.0, 3.0, 3.1], [15.8, 4.0, 5.2], "cage", skip=("south",))
+    m.box([-1.35, 3.0, 5.6], [-0.45, 12.0, 10.3], "cage")
+    m.box([-1.35, 12.0, 6.2], [-0.45, 12.7, 9.8], "cage")
+    m.box([-1.35, 12.7, 6.2], [4.6, 13.55, 9.8], "cage", over={"up": ("cage_rail", [0, 0, 16, 8], 90)})
+    m.box([1.0, 13.55, 6.7], [3.2, 13.75, 9.3], "metal_dark")
+    m.cyl("y", 7.2, 8.0, 0.95, 2.45, 3.0, "knurl", cap_lo="dial_cap")
+    return m
+
+
+# ----------------------------------------------------------------------------------------------
+# finders.  Eyecup anchor = (8,8,8) at rear face of the built-in eyepiece; loupe anchor = LCD centre.
+def build_finder_eyecup():
+    m = Model("finder_eyecup")
+    cx, cy, z0 = 7.4, 8.0, 8.0
+    d = 2.6
+    m.box([cx - 2.8, cy + 1.3, z0], [cx + 3.0, cy + 2.5, z0 + d], "rubber")
+    m.box([cx - 2.8, cy - 2.4, z0], [cx + 3.0, cy - 1.3, z0 + d], "rubber")
+    m.box([cx - 3.4, cy - 1.8, z0], [cx - 2.0, cy + 1.9, z0 + d], "rubber")
+    m.box([cx + 2.0, cy - 1.8, z0], [cx + 3.5, cy + 1.9, z0 + d], "rubber")
+    for sx in (-1, 1):   # rounded corners
+        for sy in (-1, 1):
+            x0 = cx + (2.8 if sx > 0 else -3.15); y0c = cy + (1.75 if sy > 0 else -2.15)
+            m.box([x0 - 0.05, y0c - 0.2, z0 + 0.003], [x0 + 0.4, y0c + 0.6, z0 + d - 0.003], "rubber")
+    # soft rear lip: thin rings slightly larger than the cup
+    m.box([cx - 3.0, cy + 2.5, z0 + d - 0.4], [cx + 3.2, cy + 2.7, z0 + d], "rubber")
+    m.box([cx - 3.0, cy - 2.6, z0 + d - 0.4], [cx + 3.2, cy - 2.4, z0 + d], "rubber")
+    m.box([cx - 3.6, cy - 1.9, z0 + d - 0.4], [cx - 3.4, cy + 2.0, z0 + d], "rubber")
+    m.box([cx + 3.5, cy - 1.9, z0 + d - 0.4], [cx + 3.7, cy + 2.0, z0 + d], "rubber")
+    m.box([cx - 2.0, cy - 1.3, z0 + 0.02], [cx + 2.0, cy + 1.3, z0 + 0.1], "evf_glass",
+          faces=("south",), over={"south": ("evf_glass", [0, 0, 16, 16])})
+    return m
+
+
+def build_finder_loupe():
+    m = Model("finder_loupe")
+    cx, cy, z0 = 8.0, 8.0, 8.0
+    m.box([cx - 5.15, cy - 3.35, z0], [cx + 5.15, cy + 3.35, z0 + 0.4], "metal_dark")
+    m.rbox([cx - 4.8, cy - 3.0, z0 + 0.4], [cx + 4.8, cy + 3.0, z0 + 2.6], 0.4, "loupe_body", axis="z")
+    m.rbox([cx - 3.6, cy - 2.4, z0 + 2.6], [cx + 3.6, cy + 2.4, z0 + 3.8], 0.5, "loupe_body", axis="z")
+    m.cyl("z", cx, cy, 2.0, z0 + 3.8, z0 + 5.4, "loupe_body", cap_hi="loupe_glass")
+    m.cyl("z", cx, cy, 2.18, z0 + 4.2, z0 + 4.9, "knurl")
+    m.tube_z(cx, cy, 2.45, 0.42, z0 + 6.6, lambda a: z0 + 5.3, "rubber", "rubber", "rubber")
+    m.box([cx + 4.8, cy - 0.5, z0 + 1.0], [cx + 4.86, cy + 0.5, z0 + 2.0], "accent_orange", faces=("east",))
+    return m
+
+
+# ----------------------------------------------------------------------------------------------
+# display transforms
+def rot_xyz(deg):
+    x, y, z = [math.radians(v) for v in deg]
+    rx = np.array([[1, 0, 0], [0, math.cos(x), -math.sin(x)], [0, math.sin(x), math.cos(x)]])
+    ry = np.array([[math.cos(y), 0, math.sin(y)], [0, 1, 0], [-math.sin(y), 0, math.cos(y)]])
+    rz = np.array([[math.cos(z), -math.sin(z), 0], [math.sin(z), math.cos(z), 0], [0, 0, 1]])
+    return rx @ ry @ rz
+
+
+def centred(rotation, scale, centre, extra=(0, 0, 0)):
+    """translation (in 1/16 block) that puts model point `centre` at the origin after rotate+scale."""
+    c = (np.array(centre) - 8.0)
+    t = -(rot_xyz(rotation) @ (c * scale)) + np.array(extra)
+    t = np.clip(t, -80, 80)
+    return [round(float(v), 3) for v in t]
+
+
+def disp(rotation, scale, centre, extra=(0, 0, 0)):
+    return {"rotation": rotation, "translation": centred(rotation, scale, centre, extra), "scale": [scale] * 3}
+
+
+def part_display(m, gui_rot=(25, 150, 0), size=13.0):
+    lo, hi = m.bounds()
+    c = (lo + hi) / 2
+    ext = float(np.max(hi - lo))
+    s = round(min(1.0, size / ext), 3)
+    return {
+        "gui": disp(list(gui_rot), s, c),
+        "ground": disp([0, 0, 0], round(s * 0.5, 3), c, (0, 2, 0)),
+        "fixed": disp([0, 180, 0], round(s * 0.9, 3), c),
+        "thirdperson_righthand": disp([75, 45, 0], round(s * 0.45, 3), c, (0, 2.5, 0)),
+        "firstperson_righthand": disp([0, 45, 0], round(s * 0.5, 3), c, (0, 1, 0)),
+        "firstperson_lefthand": disp([0, -45, 0], round(s * 0.5, 3), c, (0, 1, 0)),
+        "head": disp([0, 180, 0], round(s * 0.8, 3), c, (0, 6, 0)),
+    }
+
+
+BODY_CENTRE = (8.0, 8.4, 7.2)
+
+
+def camera_display():
+    c = BODY_CENTRE
+    return {
+        "gui": disp([24, 152, 0], 0.62, c, (0.6, 0, 0)),
+        "ground": disp([0, 0, 0], 0.32, c, (0, 2, 0)),
+        "fixed": disp([0, 180, 0], 0.62, c),
+        "head": disp([0, 180, 0], 0.7, c, (0, 5, 0)),
+        "thirdperson_righthand": disp([90, 0, 0], 0.5, (13.6, 8.0, 5.2), (0, 1.0, -0.4)),
+        "firstperson_righthand": disp([0, -6, 0], 0.42, c, (-3.6, 3.2, -1.6)),
+        "firstperson_lefthand": disp([0, -6, 0], 0.42, c, (-3.6, 3.2, -1.6)),
+    }
+
+
+# ----------------------------------------------------------------------------------------------
+# tiny software renderer for previews
+def element_faces(el):
+    f, t = np.array(el["from"], float), np.array(el["to"], float)
+    x0, y0, z0 = f; x1, y1, z1 = t
+    corners = {   # TL, TR, BR, BL as seen from outside, matching MC uv orientation
+        "north": [(x1, y1, z0), (x0, y1, z0), (x0, y0, z0), (x1, y0, z0)],
+        "south": [(x0, y1, z1), (x1, y1, z1), (x1, y0, z1), (x0, y0, z1)],
+        "east": [(x1, y1, z1), (x1, y1, z0), (x1, y0, z0), (x1, y0, z1)],
+        "west": [(x0, y1, z0), (x0, y1, z1), (x0, y0, z1), (x0, y0, z0)],
+        "up": [(x0, y1, z0), (x1, y1, z0), (x1, y1, z1), (x0, y1, z1)],
+        "down": [(x0, y0, z1), (x1, y0, z1), (x1, y0, z0), (x0, y0, z0)],
+    }
+    R = None
+    if "rotation" in el:
+        r = el["rotation"]; a = math.radians(r["angle"]); o = np.array(r["origin"], float)
+        c, s = math.cos(a), math.sin(a)
+        if r["axis"] == "x":
+            R = np.array([[1, 0, 0], [0, c, -s], [0, s, c]])
+        elif r["axis"] == "y":
+            R = np.array([[c, 0, s], [0, 1, 0], [-s, 0, c]])
+        else:
+            R = np.array([[c, -s, 0], [s, c, 0], [0, 0, 1]])
+    out = []
+    for name, face in el["faces"].items():
+        pts = np.array(corners[name], float)
+        if R is not None:
+            pts = (pts - o) @ R.T + o
+        out.append((name, pts, face))
+    return out
+
+
+def render(models, rotation, size=512, scale=None, centre=(8, 8, 8), bg=(238, 238, 236, 255)):
+    """models: list of (Model, offset(dx,dy,dz)).  Orthographic, like the GUI."""
+    Rv = rot_xyz(rotation)
+    tris = []
+    for m, off in models:
+        for el in m.elements:
+            for name, pts, face in element_faces(el):
+                key = m.textures[face["texture"][1:]].split("/")[-1]
+                tex = TEXTURES[key]
+                p = (pts + np.array(off) - np.array(centre)) @ Rv.T
+                tris.append((p, face, tex))
+    allp = np.concatenate([t[0] for t in tris])
+    if scale is None:
+        ext = max(np.ptp(allp[:, 0]), np.ptp(allp[:, 1]))
+        scale = size * 0.86 / ext
+        mid = (allp.min(0) + allp.max(0)) / 2
+    else:
+        mid = np.zeros(3)
+    img = np.zeros((size, size, 3), np.float32); img[:] = bg[:3]
+    zbuf = np.full((size, size), -1e9, np.float32)
+    L = np.array([-0.35, 0.8, 0.55]); L /= np.linalg.norm(L)
+    for p, face, tex in tris:
+        s = (p - mid) * scale
+        sx = s[:, 0] + size / 2; sy = -s[:, 1] + size / 2; sz = s[:, 2]
+        n = np.cross(p[3] - p[0], p[1] - p[0])
+        nl = np.linalg.norm(n)
+        if nl < 1e-9:
+            continue
+        n /= nl
+        if n[2] <= 0:      # back-face culled (viewer at +z)
+            continue
+        shade = 0.42 + 0.58 * max(0.0, float(n @ L)) + 0.12 * max(0.0, n[2])
+        uv = face["uv"]; tw, th = tex.size
+        u0, v0, u1, v1 = [c / 16.0 for c in uv]
+        quv = [(u0, v0), (u1, v0), (u1, v1), (u0, v1)]
+        rot = face.get("rotation", 0) // 90
+        quv = quv[-rot:] + quv[:-rot] if rot else quv
+        tarr = np.asarray(tex, np.float32)
+        for tri in ((0, 1, 2), (0, 2, 3)):
+            ax, ay = sx[list(tri)], sy[list(tri)]
+            xmin, xmax = int(max(0, math.floor(ax.min()))), int(min(size - 1, math.ceil(ax.max())))
+            ymin, ymax = int(max(0, math.floor(ay.min()))), int(min(size - 1, math.ceil(ay.max())))
+            if xmin > xmax or ymin > ymax:
+                continue
+            yy, xx = np.mgrid[ymin:ymax + 1, xmin:xmax + 1].astype(np.float32) + 0.5
+            (x0, x1, x2), (y0, y1, y2) = ax, ay
+            den = (y1 - y2) * (x0 - x2) + (x2 - x1) * (y0 - y2)
+            if abs(den) < 1e-9:
+                continue
+            w0 = ((y1 - y2) * (xx - x2) + (x2 - x1) * (yy - y2)) / den
+            w1 = ((y2 - y0) * (xx - x2) + (x0 - x2) * (yy - y2)) / den
+            w2 = 1 - w0 - w1
+            inside = (w0 >= -1e-4) & (w1 >= -1e-4) & (w2 >= -1e-4)
+            if not inside.any():
+                continue
+            zz = w0 * sz[tri[0]] + w1 * sz[tri[1]] + w2 * sz[tri[2]]
+            uu = w0 * quv[tri[0]][0] + w1 * quv[tri[1]][0] + w2 * quv[tri[2]][0]
+            vv = w0 * quv[tri[0]][1] + w1 * quv[tri[1]][1] + w2 * quv[tri[2]][1]
+            ti = np.clip((uu * tw).astype(int), 0, tw - 1); tj = np.clip((vv * th).astype(int), 0, th - 1)
+            col = tarr[tj, ti]
+            sub = zbuf[ymin:ymax + 1, xmin:xmax + 1]
+            m = inside & (zz > sub) & (col[..., 3] > 127)
+            sub[m] = zz[m]
+            img[ymin:ymax + 1, xmin:xmax + 1][m] = col[..., :3][m] * shade
+    return Image.fromarray(np.clip(img, 0, 255).astype(np.uint8))
+
+
+# ----------------------------------------------------------------------------------------------
+SOCKETS = {   # body-space socket anchors (must match AttachmentSlot.java)
+    "lens": (MOUNT_C[0], MOUNT_C[1], MOUNT_Z - 0.02),
+    "flash": (7.2, 12.75, 8.0),
+    "grip": (7.2, 4.0, 8.0),
+    "viewfinder": (2.25, 11.56, 11.27),
+    "viewfinder_loupe": (5.8, 7.45, 10.74),
+}
+
+
+def offset(socket, anchor):
+    return tuple(np.array(SOCKETS[socket]) - np.array(anchor))
+
+
+def main():
+    make_textures()
+    body = build_body()
+    parts = {
+        "lens_sigma_18_50": (build_lens_std(), "lens", LA, "lens"),
+        "lens_telephoto": (build_lens_tele(), "lens", LA, "lens"),
+        "lens_wide": (build_lens_wide(), "lens", LA, "lens"),
+        "lens_macro": (build_lens_macro(), "lens", LA, "lens"),
+        "flash_speedlite": (build_flash_speedlite(), "flash", FA, "flash"),
+        "flash_mini": (build_flash_mini(), "flash", FA, "flash"),
+        "grip_shooting": (build_grip_shooting(), "grip", GA, "grip"),
+        "grip_cage": (build_grip_cage(), "grip", CAGE_ANCHOR, "grip"),
+        "finder_eyecup": (build_finder_eyecup(), "viewfinder", (8.0, 8.0, 8.0), "viewfinder"),
+        "finder_loupe": (build_finder_loupe(), "viewfinder", (8.0, 8.0, 8.0), "viewfinder_loupe"),
+    }
+    body.save("rig/camera_body_base", particle=f"{NS}:item/rig/body_matte")
+    for name, (m, slot, anchor, sock) in parts.items():
+        m.save("rig/" + name)
+        gui_rot = {"lens": (25, 155, 0), "viewfinder": (25, 35, 0)}.get(slot, (25, 215, 0))
+        item = {"parent": f"{NS}:item/rig/{name}", "display": part_display(m, gui_rot=gui_rot)}
+        with open(os.path.join(MODEL_DIR, name + ".json"), "w") as f:
+            json.dump(item, f, indent=2)
+    cam = {"parent": "builtin/entity", "gui_light": "side",
+           "textures": {"particle": f"{NS}:item/rig/body_matte"}, "display": camera_display()}
+    with open(os.path.join(MODEL_DIR, "camera_body.json"), "w") as f:
+        json.dump(cam, f, indent=2)
+
+    # particle texture: focus bracket "[ + ]"
+    a = np.zeros((32, 32, 4), np.float32)
+    w = (255, 255, 255, 255)
+    for (x0, y0, dx, dy) in ((2, 2, 1, 1), (29, 2, -1, 1), (2, 29, 1, -1), (29, 29, -1, -1)):
+        for i in range(8):
+            for t in range(2):
+                a[y0 + t * dy, x0 + i * dx] = w; a[y0 + i * dy, x0 + t * dx] = w
+    a[15:17, 11:21] = w; a[11:21, 15:17] = w
+    pdir = os.path.join(ASSETS, "textures/particle"); os.makedirs(pdir, exist_ok=True)
+    Image.fromarray(finish(a), "RGBA").save(os.path.join(pdir, "focus_bracket.png"))
+    with open(os.path.join(ASSETS, "particles/focus_bracket.json") if os.path.isdir(os.path.join(ASSETS, "particles"))
+              else (os.makedirs(os.path.join(ASSETS, "particles")) or os.path.join(ASSETS, "particles/focus_bracket.json")), "w") as f:
+        json.dump({"textures": [f"{NS}:focus_bracket"]}, f, indent=2)
+
+    print("elements:", "body", len(body.elements), {k: len(v[0].elements) for k, v in parts.items()})
+
+    if "--preview" in sys.argv or "--icon" in sys.argv:
+        out = os.path.join(ROOT, "build/preview"); os.makedirs(out, exist_ok=True)
+        full = [(body, (0, 0, 0)), (parts["lens_sigma_18_50"][0], offset("lens", LA))]
+        icon = render(full, [24, 152, 0], size=128)
+        icon.save(os.path.join(ASSETS, "icon.png"))
+        if "--preview" in sys.argv:
+            render([(body, (0, 0, 0))], [20, 150, 0]).save(os.path.join(out, "body_front.png"))
+            render([(body, (0, 0, 0))], [20, -30, 0]).save(os.path.join(out, "body_back.png"))
+            render(full, [24, 152, 0]).save(os.path.join(out, "rig_std.png"))
+            render(full, [10, 90, 0]).save(os.path.join(out, "rig_side.png"))
+            loaded = [(body, (0, 0, 0)), (parts["lens_telephoto"][0], offset("lens", LA)),
+                      (parts["flash_speedlite"][0], offset("flash", FA)),
+                      (parts["grip_shooting"][0], offset("grip", GA)),
+                      (parts["finder_loupe"][0], offset("viewfinder_loupe", (8, 8, 8)))]
+            render(loaded, [18, 140, 0]).save(os.path.join(out, "rig_full_front.png"))
+            render(loaded, [18, -40, 0]).save(os.path.join(out, "rig_full_back.png"))
+            alt = [(body, (0, 0, 0)), (parts["lens_wide"][0], offset("lens", LA)),
+                   (parts["flash_mini"][0], offset("flash", FA)),
+                   (parts["grip_cage"][0], offset("grip", CAGE_ANCHOR)),
+                   (parts["finder_eyecup"][0], offset("viewfinder", (8, 8, 8)))]
+            render(alt, [22, 145, 0]).save(os.path.join(out, "rig_alt_front.png"))
+            render(alt, [22, -35, 0]).save(os.path.join(out, "rig_alt_back.png"))
+            render([(body, (0, 0, 0)), (parts["lens_macro"][0], offset("lens", LA))], [24, 152, 0]).save(
+                os.path.join(out, "rig_macro.png"))
+            for name, (m, *_r) in parts.items():
+                render([(m, (0, 0, 0))], [25, 155, 0] if "lens" in name else [25, 215, 0], size=256).save(
+                    os.path.join(out, "part_" + name + ".png"))
+
+
+if __name__ == "__main__":
+    main()
+```
+
+## `tools/gen_sounds.py`
+
+```python
+#!/usr/bin/env python3
+"""Synthesises the six ShutterRig sound events (mono OGG, 44.1 kHz) with numpy + ffmpeg."""
+import os, subprocess, tempfile, wave
+import numpy as np
+
+SR = 44100
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+OUT = os.path.join(ROOT, "src/main/resources/assets/shutter_rig/sounds")
+rng = np.random.default_rng(7)
+
+
+def t(sec):
+    return np.arange(int(SR * sec)) / SR
+
+
+def bandpass(x, lo, hi):
+    X = np.fft.rfft(x)
+    f = np.fft.rfftfreq(len(x), 1 / SR)
+    X[(f < lo) | (f > hi)] = 0
+    return np.fft.irfft(X, len(x))
+
+
+def env(n, attack, decay):
+    tt = np.arange(n) / SR
+    a = np.clip(tt / max(attack, 1e-4), 0, 1)
+    return a * np.exp(-tt / decay)
+
+
+def place(buf, sig, at):
+    i = int(at * SR)
+    end = min(len(buf), i + len(sig))
+    buf[i:end] += sig[:end - i]
+
+
+def click(strength=1.0, ring=3400, body=180):
+    n = int(SR * 0.09)
+    tt = np.arange(n) / SR
+    noise = bandpass(rng.normal(0, 1, n), 1800, 9000) * env(n, 0.0004, 0.006)
+    thump = np.sin(2 * np.pi * body * tt) * env(n, 0.0008, 0.018) * 0.8
+    metal = (np.sin(2 * np.pi * ring * tt) + 0.5 * np.sin(2 * np.pi * ring * 1.47 * tt)) * env(n, 0.0005, 0.025) * 0.18
+    return (noise * 1.2 + thump + metal) * strength
+
+
+def normalise(x, peak=0.89):
+    x = x - np.mean(x)
+    return x / (np.max(np.abs(x)) + 1e-9) * peak
+
+
+def fade(x, ms=6):
+    n = int(SR * ms / 1000)
+    x[-n:] *= np.linspace(1, 0, n)
+    return x
+
+
+def shutter_click():
+    b = np.zeros(int(SR * 0.22))
+    place(b, click(0.8, 3300, 170), 0.004)
+    place(b, click(1.0, 3600, 150), 0.052)
+    place(b, bandpass(rng.normal(0, 1, int(SR * 0.05)), 400, 2500) * env(int(SR * 0.05), 0.002, 0.012) * 0.25, 0.05)
+    return fade(normalise(b))
+
+
+def focus_beep():
+    b = np.zeros(int(SR * 0.2))
+    for at in (0.0, 0.09):
+        tt = t(0.055)
+        tone = np.sin(2 * np.pi * 2730 * tt) + 0.18 * np.sin(2 * np.pi * 8190 * tt)
+        e = np.clip(tt / 0.003, 0, 1) * np.clip((0.055 - tt) / 0.006, 0, 1)
+        place(b, tone * e, at)
+    return fade(normalise(b, 0.6))
+
+
+def lens_zoom():
+    d = 0.36
+    tt = t(d)
+    f = 210 + 60 * tt / d
+    ph = 2 * np.pi * np.cumsum(f) / SR
+    saw = sum(np.sin(k * ph) / k for k in range(1, 9))
+    gear = 0.6 + 0.4 * (np.sin(2 * np.pi * 58 * tt) > 0)
+    hiss = bandpass(rng.normal(0, 1, len(tt)), 2500, 7000) * 0.25
+    e = np.clip(tt / 0.04, 0, 1) * np.clip((d - tt) / 0.06, 0, 1)
+    return fade(normalise((saw * 0.5 * gear + hiss) * e, 0.55))
+
+
+def capacitor_whine():
+    d = 1.35
+    tt = t(d)
+    f = 1800 * (9600 / 1800) ** (np.clip(tt / 1.15, 0, 1) ** 0.8)
+    f = f * (1 + 0.004 * np.sin(2 * np.pi * 7 * tt))
+    ph = 2 * np.pi * np.cumsum(f) / SR
+    tone = np.sin(ph) + 0.12 * np.sin(2 * ph)
+    e = np.clip(tt / 0.15, 0, 1) * (0.35 + 0.65 * np.clip(tt / 0.9, 0, 1)) * np.clip((d - tt) / 0.08, 0, 1)
+    b = tone * e * 0.7
+    pip = np.zeros_like(b)
+    for at, fr in ((1.16, 3200), (1.24, 4300)):
+        ptt = t(0.05)
+        place(pip, np.sin(2 * np.pi * fr * ptt) * np.clip((0.05 - ptt) / 0.01, 0, 1) * 0.5, at)
+    return fade(normalise(b + pip, 0.5))
+
+
+def bulb_burst():
+    d = 1.15
+    n = int(SR * d)
+    b = np.zeros(n)
+    place(b, click(0.9, 3100, 160), 0.0)
+    tt = t(0.7)
+    f = 72 * np.exp(-tt * 1.2)
+    whomp = np.sin(2 * np.pi * np.cumsum(f) / SR) * env(len(tt), 0.006, 0.22) * 1.1
+    place(b, whomp, 0.03)
+    pop = bandpass(rng.normal(0, 1, int(SR * 0.4)), 3000, 16000) * env(int(SR * 0.4), 0.001, 0.07) * 0.9
+    place(b, pop, 0.03)
+    tt = t(0.9)
+    shimmer = sum(np.sin(2 * np.pi * fr * tt + rng.random() * 6) for fr in (5200, 6630, 7810, 9400, 11050))
+    place(b, shimmer * env(len(tt), 0.02, 0.25) * 0.08, 0.05)
+    place(b, click(1.0, 3700, 140), 0.92)
+    return fade(normalise(b))
+
+
+def attachment_snap():
+    b = np.zeros(int(SR * 0.24))
+    tt = t(0.07)
+    rub = bandpass(rng.normal(0, 1, len(tt)), 900, 3200) * np.clip(tt / 0.05, 0, 1) * 0.35
+    place(b, rub, 0.0)
+    n = int(SR * 0.12)
+    tt = np.arange(n) / SR
+    snap = bandpass(rng.normal(0, 1, n), 2500, 12000) * env(n, 0.0003, 0.003) * 1.4
+    ring = (np.sin(2 * np.pi * 4200 * tt) + 0.6 * np.sin(2 * np.pi * 6120 * tt)) * env(n, 0.0004, 0.035) * 0.3
+    body = np.sin(2 * np.pi * 240 * tt) * env(n, 0.0005, 0.02) * 0.5
+    place(b, snap + ring + body, 0.075)
+    return fade(normalise(b, 0.8))
+
+
+SOUNDS = {
+    "shutter_click": shutter_click, "shutter_focus_beep": focus_beep, "lens_zoom": lens_zoom,
+    "flash_capacitor_whine": capacitor_whine, "bulb_exposure_burst": bulb_burst, "attachment_snap": attachment_snap,
+}
+
+
+def main():
+    os.makedirs(OUT, exist_ok=True)
+    for name, fn in SOUNDS.items():
+        x = fn()
+        pcm = (np.clip(x, -1, 1) * 32767).astype(np.int16)
+        with tempfile.NamedTemporaryFile(suffix=".wav", delete=False) as tmp:
+            with wave.open(tmp.name, "wb") as w:
+                w.setnchannels(1); w.setsampwidth(2); w.setframerate(SR); w.writeframes(pcm.tobytes())
+            subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-i", tmp.name, "-ac", "1", "-c:a", "libvorbis",
+                            "-q:a", "6", os.path.join(OUT, name + ".ogg")], check=True)
+            os.unlink(tmp.name)
+        print(name, f"{len(x) / SR:.2f}s")
+
+
+if __name__ == "__main__":
+    main()
+```

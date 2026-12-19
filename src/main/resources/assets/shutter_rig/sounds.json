@@ -1,0 +1,56 @@
+{
+  "shutter_click": {
+    "subtitle": "subtitles.shutter_rig.shutter_click",
+    "sounds": [
+      {
+        "name": "shutter_rig:shutter_click",
+        "stream": false
+      }
+    ]
+  },
+  "shutter_focus_beep": {
+    "subtitle": "subtitles.shutter_rig.shutter_focus_beep",
+    "sounds": [
+      {
+        "name": "shutter_rig:shutter_focus_beep",
+        "stream": false
+      }
+    ]
+  },
+  "lens_zoom": {
+    "subtitle": "subtitles.shutter_rig.lens_zoom",
+    "sounds": [
+      {
+        "name": "shutter_rig:lens_zoom",
+        "stream": false
+      }
+    ]
+  },
+  "flash_capacitor_whine": {
+    "subtitle": "subtitles.shutter_rig.flash_capacitor_whine",
+    "sounds": [
+      {
+        "name": "shutter_rig:flash_capacitor_whine",
+        "stream": false
+      }
+    ]
+  },
+  "bulb_exposure_burst": {
+    "subtitle": "subtitles.shutter_rig.bulb_exposure_burst",
+    "sounds": [
+      {
+        "name": "shutter_rig:bulb_exposure_burst",
+        "stream": false
+      }
+    ]
+  },
+  "attachment_snap": {
+    "subtitle": "subtitles.shutter_rig.attachment_snap",
+    "sounds": [
+      {
+        "name": "shutter_rig:attachment_snap",
+        "stream": false
+      }
+    ]
+  }
+}

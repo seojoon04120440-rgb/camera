@@ -1,0 +1,281 @@
+package com.shutter_rig;
+
+import java.util.EnumMap;
+import java.util.Map;
+
+import org.jetbrains.annotations.Nullable;
+
+import net.minecraft.item.ItemStack;
+import net.minecraft.nbt.NbtCompound;
+import net.minecraft.nbt.NbtElement;
+import net.minecraft.util.math.MathHelper;
+
+/**
+ * 카메라 바디의 모듈 상태 (아이템 NBT 직렬화) + 조합 성능 계산 + 서버 런타임 상태.
+ *
+ * <pre>
+ * camera_body NBT
+ * └─ ShutterRig (compound)
+ *    ├─ lens / flash / grip / viewfinder : 장착된 부착물 ItemStack NBT (없으면 키 없음)
+ *    ├─ Mode    : byte  0 = 공격, 1 = 사진
+ *    ├─ Shutter : int   셔터 카운트 (실제 카메라처럼 누적)
+ *    └─ Init    : bool  기본 렌즈 장착 완료 여부
+ * </pre>
+ */
+public final class RigState {
+	public static final String ROOT = "ShutterRig";
+	private static final String MODE = "Mode";
+	private static final String SHUTTER = "Shutter";
+	private static final String INIT = "Init";
+
+	private RigState() {
+	}
+
+	public enum Mode {
+		ATTACK, PHOTO;
+
+		public Mode next() {
+			return this == ATTACK ? PHOTO : ATTACK;
+		}
+
+		public static Mode byId(int id) {
+			return id == 1 ? PHOTO : ATTACK;
+		}
+	}
+
+	// ------------------------------------------------------------------------------------------
+	// NBT
+
+	@Nullable
+	public static NbtCompound root(ItemStack camera) {
+		return camera.getSubNbt(ROOT);
+	}
+
+	public static NbtCompound rootOrCreate(ItemStack camera) {
+		return camera.getOrCreateSubNbt(ROOT);
+	}
+
+	/** 처음 만들어진 카메라에 기본 렌즈(시그마 18-50)를 장착합니다. 한 번만 동작합니다. */
+	public static void ensureInitialized(ItemStack camera) {
+		if (camera.isEmpty()) {
+			return;
+		}
+		NbtCompound root = root(camera);
+		if (root != null && root.getBoolean(INIT)) {
+			return;
+		}
+		root = rootOrCreate(camera);
+		root.putBoolean(INIT, true);
+		if (!root.contains(AttachmentSlot.LENS.key, NbtElement.COMPOUND_TYPE)) {
+			root.put(AttachmentSlot.LENS.key, new ItemStack(ModItems.LENS_SIGMA_18_50).writeNbt(new NbtCompound()));
+		}
+	}
+
+	public static ItemStack get(ItemStack camera, AttachmentSlot slot) {
+		NbtCompound root = root(camera);
+		if (root == null || !root.contains(slot.key, NbtElement.COMPOUND_TYPE)) {
+			return ItemStack.EMPTY;
+		}
+		ItemStack stack = ItemStack.fromNbt(root.getCompound(slot.key));
+		return stack.getItem() instanceof AttachmentItem ? stack : ItemStack.EMPTY;
+	}
+
+	public static void set(ItemStack camera, AttachmentSlot slot, ItemStack attachment) {
+		NbtCompound root = rootOrCreate(camera);
+		root.putBoolean(INIT, true);
+		if (attachment.isEmpty()) {
+			root.remove(slot.key);
+		} else {
+			ItemStack one = attachment.copyWithCount(1);
+			root.put(slot.key, one.writeNbt(new NbtCompound()));
+		}
+	}
+
+	@Nullable
+	public static AttachmentItem attachment(ItemStack camera, AttachmentSlot slot) {
+		ItemStack s = get(camera, slot);
+		return s.isEmpty() ? null : (AttachmentItem) s.getItem();
+	}
+
+	public static Map<AttachmentSlot, ItemStack> all(ItemStack camera) {
+		Map<AttachmentSlot, ItemStack> map = new EnumMap<>(AttachmentSlot.class);
+		for (AttachmentSlot slot : AttachmentSlot.VALUES) {
+			map.put(slot, get(camera, slot));
+		}
+		return map;
+	}
+
+	public static Mode getMode(ItemStack camera) {
+		NbtCompound root = root(camera);
+		return root == null ? Mode.ATTACK : Mode.byId(root.getByte(MODE));
+	}
+
+	public static void setMode(ItemStack camera, Mode mode) {
+		rootOrCreate(camera).putByte(MODE, (byte) mode.ordinal());
+	}
+
+	public static int getShutterCount(ItemStack camera) {
+		NbtCompound root = root(camera);
+		return root == null ? 0 : root.getInt(SHUTTER);
+	}
+
+	public static void incrementShutter(ItemStack camera) {
+		NbtCompound root = rootOrCreate(camera);
+		root.putInt(SHUTTER, root.getInt(SHUTTER) + 1);
+	}
+
+	// ------------------------------------------------------------------------------------------
+	// 조합 성능
+
+	public static Stats stats(ItemStack camera) {
+		Stats s = new Stats();
+		AttachmentItem lens = attachment(camera, AttachmentSlot.LENS);
+		if (lens != null) {
+			AttachmentItem.Spec l = lens.getSpec();
+			s.lens = lens;
+			s.hasLens = true;
+			s.focalMin = l.focalMin;
+			s.focalMax = l.focalMax;
+			s.apertureWide = l.apertureWide;
+			s.apertureTele = l.apertureTele;
+			s.rangeMin = l.rangeMin;
+			s.rangeMax = l.rangeMax;
+			s.centerRadius = l.centerRadius;
+			s.centerMult = l.centerMult;
+			s.baseDamage = l.baseDamage;
+			s.peripheralDamage = l.peripheralDamage;
+			s.knockback = l.knockback;
+			s.stunTicks = l.stunTicks;
+			s.cooldownTicks = l.cooldownTicks;
+			s.bulbRadius = l.bulbRadius;
+			s.bulbMult = l.bulbMult;
+			s.vignette = l.vignette;
+			s.lensLength = l.lensLength;
+		}
+		float cooldownMult = 1.0f;
+		for (AttachmentSlot slot : new AttachmentSlot[] {AttachmentSlot.FLASH, AttachmentSlot.GRIP, AttachmentSlot.VIEWFINDER}) {
+			AttachmentItem item = attachment(camera, slot);
+			if (item == null) {
+				continue;
+			}
+			AttachmentItem.Spec m = item.getSpec();
+			switch (slot) {
+				case FLASH -> s.hasFlash = true;
+				case GRIP -> s.hasGrip = true;
+				case VIEWFINDER -> s.hasFinder = true;
+				default -> { }
+			}
+			s.rangeMin += m.rangeBonus;
+			s.rangeMax += m.rangeBonus;
+			s.centerRadius += m.centerRadiusBonus;
+			s.centerMult += m.centerMultBonus;
+			cooldownMult *= m.cooldownMult;
+			s.dazzleTicks += m.dazzleTicks;
+			s.flashPower += m.flashPower;
+			s.knockback += m.knockbackBonus;
+			s.bulbRateMult *= m.bulbRateMult;
+			s.bulbRadius += m.bulbRadiusBonus;
+			s.regenMult *= m.regenMult;
+			s.aimMagnification *= m.aimMagnification;
+			s.afAssist |= m.afAssist;
+		}
+		s.cooldownTicks = Math.max(4, Math.round(s.cooldownTicks * cooldownMult));
+		s.centerRadius = MathHelper.clamp(s.centerRadius, 0.05f, 0.9f);
+		return s;
+	}
+
+	/** 장착 조합으로 계산된 최종 성능. */
+	public static final class Stats {
+		@Nullable
+		public AttachmentItem lens;
+		public boolean hasLens;
+		public boolean hasFlash;
+		public boolean hasGrip;
+		public boolean hasFinder;
+		public float focalMin = 18.0f;
+		public float focalMax = 18.0f;
+		public float apertureWide = 2.8f;
+		public float apertureTele = 2.8f;
+		public float rangeMin;
+		public float rangeMax;
+		public float centerRadius = 0.25f;
+		public float centerMult = 1.0f;
+		public float baseDamage;
+		public float peripheralDamage;
+		public float knockback;
+		public int stunTicks;
+		public int cooldownTicks = 20;
+		public float bulbRadius;
+		public float bulbMult = 1.0f;
+		public float vignette;
+		public float lensLength;
+		public int dazzleTicks;
+		public float flashPower;
+		public float bulbRateMult = 1.0f;
+		public float regenMult = 1.0f;
+		public float aimMagnification = 1.0f;
+		public boolean afAssist;
+
+		public boolean isZoom() {
+			return this.focalMax > this.focalMin + 0.01f;
+		}
+
+		public float clampFocal(float focal) {
+			return MathHelper.clamp(focal, this.focalMin, this.focalMax);
+		}
+
+		private float zoomT(float focal) {
+			return this.isZoom() ? MathHelper.clamp((focal - this.focalMin) / (this.focalMax - this.focalMin), 0.0f, 1.0f) : 1.0f;
+		}
+
+		/** 초점거리에 따른 사거리 (망원일수록 멀리). */
+		public float rangeAt(float focal) {
+			return MathHelper.lerp(this.zoomT(focal), this.rangeMin, this.rangeMax);
+		}
+
+		public float apertureAt(float focal) {
+			return MathHelper.lerp(this.zoomT(focal), this.apertureWide, this.apertureTele);
+		}
+
+		/** 조준(우클릭 홀드) 중이면 중앙 초점 영역과 배율이 15% 커집니다. */
+		public float centerRadius(boolean aiming) {
+			return this.centerRadius * (aiming ? 1.15f : 1.0f);
+		}
+
+		public float centerDamage(boolean aiming) {
+			return this.baseDamage * this.centerMult * (aiming ? 1.15f : 1.0f);
+		}
+
+		public float peripheralDamageTotal() {
+			return this.peripheralDamage + (this.hasFlash ? this.flashPower : 0.0f);
+		}
+
+		public float bulbDamage(float charge01) {
+			return (3.0f + 9.0f * charge01) * this.bulbMult;
+		}
+
+		public float bulbRadiusAt(float charge01) {
+			return this.bulbRadius * (0.45f + 0.55f * charge01);
+		}
+	}
+
+	// ------------------------------------------------------------------------------------------
+	// 서버 런타임 (플레이어별, 저장하지 않음)
+
+	public enum BulbSource { KEY, USE }
+
+	public static final class Runtime {
+		/** 노출 게이지 0~100. */
+		public float exposure = 100.0f;
+		public int cooldownUntil;
+		public int cooldownTotal = 1;
+		public boolean bulbActive;
+		public float bulbCharge;
+		public int bulbStart;
+		@Nullable
+		public BulbSource bulbSource;
+		public int lastSyncHash = Integer.MIN_VALUE;
+		public int syncTimer;
+		public boolean wasHolding;
+	}
+}

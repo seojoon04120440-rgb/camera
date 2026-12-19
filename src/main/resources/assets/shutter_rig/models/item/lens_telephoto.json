@@ -1,0 +1,124 @@
+{
+  "parent": "shutter_rig:item/rig/lens_telephoto",
+  "display": {
+    "gui": {
+      "rotation": [
+        25,
+        155,
+        0
+      ],
+      "translation": [
+        -1.089,
+        -0.987,
+        2.116
+      ],
+      "scale": [
+        0.566,
+        0.566,
+        0.566
+      ]
+    },
+    "ground": {
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "translation": [
+        0.0,
+        2.0,
+        -1.288
+      ],
+      "scale": [
+        0.283,
+        0.283,
+        0.283
+      ]
+    },
+    "fixed": {
+      "rotation": [
+        0,
+        180,
+        0
+      ],
+      "translation": [
+        -0.0,
+        0.0,
+        2.317
+      ],
+      "scale": [
+        0.509,
+        0.509,
+        0.509
+      ]
+    },
+    "thirdperson_righthand": {
+      "rotation": [
+        75,
+        45,
+        0
+      ],
+      "translation": [
+        -0.821,
+        3.293,
+        -0.212
+      ],
+      "scale": [
+        0.255,
+        0.255,
+        0.255
+      ]
+    },
+    "firstperson_righthand": {
+      "rotation": [
+        0,
+        45,
+        0
+      ],
+      "translation": [
+        -0.911,
+        1.0,
+        -0.911
+      ],
+      "scale": [
+        0.283,
+        0.283,
+        0.283
+      ]
+    },
+    "firstperson_lefthand": {
+      "rotation": [
+        0,
+        -45,
+        0
+      ],
+      "translation": [
+        0.911,
+        1.0,
+        -0.911
+      ],
+      "scale": [
+        0.283,
+        0.283,
+        0.283
+      ]
+    },
+    "head": {
+      "rotation": [
+        0,
+        180,
+        0
+      ],
+      "translation": [
+        -0.0,
+        6.0,
+        2.062
+      ],
+      "scale": [
+        0.453,
+        0.453,
+        0.453
+      ]
+    }
+  }
+}

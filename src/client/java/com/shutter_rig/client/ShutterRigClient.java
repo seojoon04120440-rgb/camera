@@ -1,0 +1,258 @@
+package com.shutter_rig.client;
+
+import java.util.ArrayList;
+import java.util.List;
+
+import org.lwjgl.glfw.GLFW;
+
+import net.fabricmc.api.ClientModInitializer;
+import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
+import net.fabricmc.fabric.api.client.keybinding.v1.KeyBindingHelper;
+import net.fabricmc.fabric.api.client.model.loading.v1.ModelLoadingPlugin;
+import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
+import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
+import net.fabricmc.fabric.api.client.particle.v1.ParticleFactoryRegistry;
+import net.fabricmc.fabric.api.client.rendering.v1.BuiltinItemRendererRegistry;
+import net.fabricmc.fabric.api.client.rendering.v1.HudRenderCallback;
+import net.fabricmc.fabric.api.client.rendering.v1.WorldRenderEvents;
+import net.fabricmc.fabric.api.networking.v1.PacketByteBufs;
+import net.minecraft.client.MinecraftClient;
+import net.minecraft.client.network.ClientPlayerEntity;
+import net.minecraft.client.option.KeyBinding;
+import net.minecraft.client.sound.PositionedSoundInstance;
+import net.minecraft.client.util.InputUtil;
+import net.minecraft.item.ItemStack;
+import net.minecraft.network.PacketByteBuf;
+import net.minecraft.text.Text;
+import net.minecraft.util.Formatting;
+import net.minecraft.util.Identifier;
+
+import com.shutter_rig.AttachmentItem;
+import com.shutter_rig.CameraBodyItem;
+import com.shutter_rig.ModItems;
+import com.shutter_rig.ModPackets;
+import com.shutter_rig.ModSounds;
+import com.shutter_rig.RigState;
+import com.shutter_rig.ShutterCaptureHandler;
+import com.shutter_rig.ShutterRigMod;
+
+/**
+ * 클라이언트 진입점: 키 입력, 패킷 수신, 모델 로딩, 렌더러/HUD/파티클 등록.
+ *
+ * <p>키 (컨트롤 설정에서 변경 가능): R 촬영 · G 벌브(홀드) · C 부착물 GUI · J 공격/사진 모드.
+ */
+public final class ShutterRigClient implements ClientModInitializer {
+	public static final String CATEGORY = "key.categories.shutter_rig";
+	public static KeyBinding keyCapture;
+	public static KeyBinding keyBulb;
+	public static KeyBinding keyConfigure;
+	public static KeyBinding keyMode;
+
+	public static final Identifier BODY_MODEL = ShutterRigMod.id("item/rig/camera_body_base");
+
+	private static boolean bulbKeyHeld;
+	private static boolean wasAiming;
+	private static boolean wasUsingCamera;
+
+	@Override
+	public void onInitializeClient() {
+		keyCapture = KeyBindingHelper.registerKeyBinding(new KeyBinding("key.shutter_rig.capture", InputUtil.Type.KEYSYM, GLFW.GLFW_KEY_R, CATEGORY));
+		keyBulb = KeyBindingHelper.registerKeyBinding(new KeyBinding("key.shutter_rig.bulb", InputUtil.Type.KEYSYM, GLFW.GLFW_KEY_G, CATEGORY));
+		keyConfigure = KeyBindingHelper.registerKeyBinding(new KeyBinding("key.shutter_rig.configure", InputUtil.Type.KEYSYM, GLFW.GLFW_KEY_C, CATEGORY));
+		keyMode = KeyBindingHelper.registerKeyBinding(new KeyBinding("key.shutter_rig.mode", InputUtil.Type.KEYSYM, GLFW.GLFW_KEY_J, CATEGORY));
+
+		// 바디와 파츠를 별도 모델로 굽고, 렌더러가 소켓에 맞춰 조합합니다.
+		ModelLoadingPlugin.register(context -> {
+			List<Identifier> ids = new ArrayList<>();
+			ids.add(BODY_MODEL);
+			for (AttachmentItem item : ModItems.ATTACHMENTS) {
+				ids.add(item.getPartModel());
+			}
+			context.addModels(ids);
+		});
+		BuiltinItemRendererRegistry.INSTANCE.register(ModItems.CAMERA_BODY, new CameraBodyRenderer());
+		ParticleFactoryRegistry.getInstance().register(ShutterRigMod.FOCUS_BRACKET, FocusBracketParticle.Factory::new);
+
+		HudRenderCallback.EVENT.register(ClientRigHud::render);
+		ClientTickEvents.END_CLIENT_TICK.register(ShutterRigClient::tick);
+		WorldRenderEvents.END.register(context -> PhotoCapture.onWorldRenderEnd());
+		ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> ClientRigState.reset());
+
+		ClientPlayNetworking.registerGlobalReceiver(ModPackets.SYNC_STATE, (client, handler, buf, sender) -> {
+			float exposure = buf.readFloat();
+			int remaining = buf.readVarInt();
+			int total = buf.readVarInt();
+			float bulb = buf.readFloat();
+			client.execute(() -> {
+				ClientRigState.exposure = exposure;
+				ClientRigState.cooldownEnd = ClientRigState.ticks + remaining;
+				ClientRigState.cooldownTotal = total;
+				ClientRigState.bulbCharge = bulb;
+			});
+		});
+		ClientPlayNetworking.registerGlobalReceiver(ModPackets.CAPTURE_FX, (client, handler, buf, sender) -> {
+			ModPackets.CaptureFx fx = ModPackets.CaptureFx.read(buf);
+			client.execute(() -> CaptureEffects.play(client, fx));
+		});
+	}
+
+	// ------------------------------------------------------------------------------------------
+
+	public static boolean isHoldingCamera(MinecraftClient client) {
+		return client.player != null && client.player.getMainHandStack().getItem() instanceof CameraBodyItem;
+	}
+
+	/** MinecraftClientMixin 에서 호출: 좌클릭을 셔터로 바꿉니다. true 면 바닐라 공격 취소. */
+	public static boolean interceptAttack(MinecraftClient client) {
+		if (!isHoldingCamera(client) || client.player.isSpectator()) {
+			return false;
+		}
+		onShutterPressed(client);
+		return true;
+	}
+
+	private static void tick(MinecraftClient client) {
+		ClientPlayerEntity player = client.player;
+		ClientRigState.ticks++;
+		if (player == null) {
+			return;
+		}
+		ItemStack cam = ClientRigState.heldCamera(player);
+		boolean holding = !cam.isEmpty();
+		boolean free = client.currentScreen == null;
+
+		while (keyCapture.wasPressed()) {
+			if (holding && free) {
+				onShutterPressed(client);
+			}
+		}
+		while (keyMode.wasPressed()) {
+			if (holding && free) {
+				ClientPlayNetworking.send(ModPackets.TOGGLE_MODE, PacketByteBufs.empty());
+			}
+		}
+		while (keyConfigure.wasPressed()) {
+			if (holding && free) {
+				client.setScreen(new RigAttachmentScreen());
+			}
+		}
+
+		// G 벌브 (홀드 → 떼기)
+		boolean gDown = holding && free && keyBulb.isPressed();
+		if (gDown && !bulbKeyHeld) {
+			bulbKeyHeld = true;
+			onBulbPressed(client, cam);
+		} else if (!gDown && bulbKeyHeld) {
+			bulbKeyHeld = false;
+			onBulbReleased(client, cam);
+		}
+
+		// 조준 (우클릭 홀드)
+		boolean usingCam = holding && player.isUsingItem() && player.getActiveItem().getItem() instanceof CameraBodyItem;
+		boolean aimNow = usingCam && !player.isSneaking() && client.options.getPerspective().isFirstPerson();
+		ClientRigState.aimingNow = aimNow;
+		ClientRigState.prevAim = ClientRigState.aim;
+		ClientRigState.aim = Math.max(0.0f, Math.min(1.0f, ClientRigState.aim + (aimNow ? 0.25f : -0.34f)));
+		if (aimNow && !wasAiming) {
+			client.getSoundManager().play(PositionedSoundInstance.master(ModSounds.LENS_ZOOM, 1.15f, 0.3f));
+		}
+		wasAiming = aimNow;
+
+		// 사진 모드: Shift + 우클릭 홀드 = 장노출 사진
+		boolean photo = holding && RigState.getMode(cam) == RigState.Mode.PHOTO;
+		if (usingCam && player.isSneaking() && photo && !wasUsingCamera && !ClientRigState.photoBulbHolding) {
+			ClientRigState.photoBulbHolding = true;
+			ClientRigState.photoBulbStart = ClientRigState.ticks;
+			client.getSoundManager().play(PositionedSoundInstance.master(ModSounds.SHUTTER_FOCUS_BEEP, 0.8f, 0.4f));
+		} else if (ClientRigState.photoBulbHolding && !usingCam && !bulbKeyHeld) {
+			ClientRigState.photoBulbHolding = false;
+			if (photo) {
+				takePhoto(client, cam, (ClientRigState.ticks - ClientRigState.photoBulbStart) / 20.0f);
+			}
+		}
+		wasUsingCamera = usingCam;
+
+		if (holding) {
+			ClientRigState.updateAf(client, cam, RigState.stats(cam));
+		} else {
+			ClientRigState.AF.clear();
+			ClientRigState.centerLocked = false;
+		}
+	}
+
+	// ------------------------------------------------------------------------------------------
+	// 셔터
+
+	public static void onShutterPressed(MinecraftClient client) {
+		ClientPlayerEntity player = client.player;
+		ItemStack cam = ClientRigState.heldCamera(player);
+		if (cam.isEmpty()) {
+			return;
+		}
+		RigState.Stats stats = RigState.stats(cam);
+		if (!stats.hasLens) {
+			player.sendMessage(Text.translatable("message.shutter_rig.no_lens").formatted(Formatting.RED), true);
+			return;
+		}
+		if (ClientRigState.cooldownRemaining() > 0 || ClientRigState.bulbCharge >= 0.0f) {
+			return;
+		}
+		RigState.Mode mode = RigState.getMode(cam);
+		if (mode == RigState.Mode.PHOTO) {
+			takePhoto(client, cam, 0.0f);
+			return;
+		}
+		float focal = ClientRigState.focal(stats);
+		client.getSoundManager().play(PositionedSoundInstance.master(ModSounds.SHUTTER_CLICK, 1.0f, 0.9f));
+		ClientRigState.lastShotNanos = System.nanoTime();
+		ClientRigState.flash(stats.hasFlash ? 0.85f : 0.42f, 80);
+		ClientRigState.cooldownEnd = ClientRigState.ticks + stats.cooldownTicks;   // 예측 (서버 sync 로 보정)
+		ClientRigState.cooldownTotal = stats.cooldownTicks;
+		sendCapture(RigState.Mode.ATTACK, focal);
+	}
+
+	private static void takePhoto(MinecraftClient client, ItemStack cam, float longExposureSeconds) {
+		RigState.Stats stats = RigState.stats(cam);
+		if (!stats.hasLens) {
+			return;
+		}
+		if (ClientRigState.cooldownRemaining() > 0) {
+			return;
+		}
+		float focal = ClientRigState.focal(stats);
+		client.getSoundManager().play(PositionedSoundInstance.master(ModSounds.SHUTTER_CLICK, 1.0f, 0.9f));
+		ClientRigState.lastShotNanos = System.nanoTime();
+		ClientRigState.cooldownEnd = ClientRigState.ticks + ShutterCaptureHandler.PHOTO_COOLDOWN;
+		ClientRigState.cooldownTotal = ShutterCaptureHandler.PHOTO_COOLDOWN;
+		PhotoCapture.request(stats, focal, longExposureSeconds, RigState.getShutterCount(cam) + 1);
+		sendCapture(RigState.Mode.PHOTO, focal);
+	}
+
+	private static void sendCapture(RigState.Mode mode, float focal) {
+		PacketByteBuf buf = PacketByteBufs.create();
+		buf.writeByte(mode.ordinal());
+		buf.writeFloat(focal);
+		ClientPlayNetworking.send(ModPackets.SHUTTER_CAPTURE, buf);
+	}
+
+	private static void onBulbPressed(MinecraftClient client, ItemStack cam) {
+		if (RigState.getMode(cam) == RigState.Mode.PHOTO) {
+			ClientRigState.photoBulbHolding = true;
+			ClientRigState.photoBulbStart = ClientRigState.ticks;
+			client.getSoundManager().play(PositionedSoundInstance.master(ModSounds.SHUTTER_FOCUS_BEEP, 0.8f, 0.4f));
+			return;
+		}
+		ClientPlayNetworking.send(ModPackets.BULB_START, PacketByteBufs.empty());
+	}
+
+	private static void onBulbReleased(MinecraftClient client, ItemStack cam) {
+		if (ClientRigState.photoBulbHolding) {
+			ClientRigState.photoBulbHolding = false;
+			if (!cam.isEmpty() && RigState.getMode(cam) == RigState.Mode.PHOTO) {
+				takePhoto(client, cam, (ClientRigState.ticks - ClientRigState.photoBulbStart) / 20.0f);
+			}
+			return;
+		}
+		ClientPlayNetworking.send(ModPackets.BULB_RELEASE, PacketByteBufs.empty());
+	}
+}
