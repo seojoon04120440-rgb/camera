@@ -3,12 +3,17 @@ package com.shutter_rig.client.anim;
 import dev.kosmx.playerAnim.api.TransformType;
 import dev.kosmx.playerAnim.api.layered.IAnimation;
 import dev.kosmx.playerAnim.core.util.Vec3f;
+import net.minecraft.item.ItemStack;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.network.AbstractClientPlayerEntity;
 import net.minecraft.entity.EntityPose;
 import net.minecraft.util.math.MathHelper;
 
 import com.shutter_rig.CameraBodyItem;
+import com.shutter_rig.RigState;
+import com.shutter_rig.ModItems;
+import com.shutter_rig.AttachmentSlot;
+import com.shutter_rig.AttachmentItem;
 import com.shutter_rig.client.ClientRigState;
 
 /**
@@ -33,6 +38,9 @@ public class CameraPoseAnimation implements IAnimation {
 	private final float[] cur = new float[N];
 	private float curWeight;
 	private boolean sneaking;
+	/** 잡는 방식 (부품 조합으로 결정) 과 바뀔 때의 전환. */
+	private int style, lastStyle;
+	private float styleT = 1.0f, prevStyleT = 1.0f;
 
 	public CameraPoseAnimation(AbstractClientPlayerEntity player) {
 		this.player = player;
@@ -53,6 +61,17 @@ public class CameraPoseAnimation implements IAnimation {
 		this.hold = approach(this.hold, holding ? 1.0f : 0.0f, 0.2f);
 		this.aim = approach(this.aim, aiming ? 1.0f : 0.0f, 0.25f);
 		this.bulb = approach(this.bulb, bulbing ? 1.0f : 0.0f, 0.2f);
+		this.prevStyleT = this.styleT;
+		if (holding) {
+			int next = styleOf(this.player.getMainHandStack());
+			if (next != this.style) {
+				this.lastStyle = this.style;
+				this.style = next;
+				this.styleT = 0.0f;
+				this.prevStyleT = 0.0f;
+			}
+		}
+		this.styleT = approach(this.styleT, 1.0f, 0.18f);
 		this.age++;
 	}
 
@@ -86,17 +105,14 @@ public class CameraPoseAnimation implements IAnimation {
 		float pitch = MathHelper.clamp(this.player.getPitch(tickDelta), -75.0f, 75.0f);
 		float breath = 0.5f - 0.5f * MathHelper.cos((this.age + tickDelta) / 80.0f * MathHelper.TAU);
 
-		float[] holdA = CameraPoses.HOLD[0];
-		float[] holdB = CameraPoses.HOLD[1];
-		float[] aimRow = new float[N];
-		float[] bulbRow = new float[N];
-		sample(CameraPoses.AIM, pitch, aimRow);
-		sample(CameraPoses.BULB, pitch, bulbRow);
-		for (int i = 0; i < N; i++) {
-			float v = MathHelper.lerp(breath, holdA[i], holdB[i]);
-			v = lerpComponent(i, v, aimRow[i], a);
-			v = lerpComponent(i, v, bulbRow[i], b);
-			this.cur[i] = v;
+		pose(this.style, pitch, breath, a, b, this.cur);
+		float st = smooth(MathHelper.lerp(tickDelta, this.prevStyleT, this.styleT));
+		if (st < 1.0f && this.lastStyle != this.style) {
+			float[] from = new float[N];
+			pose(this.lastStyle, pitch, breath, a, b, from);
+			for (int i = 0; i < N; i++) {
+				this.cur[i] = lerpComponent(i, from[i], this.cur[i], st);
+			}
 		}
 
 		// 셔터 반동: 양팔을 살짝 들어 올렸다가 내려놓음
@@ -119,6 +135,56 @@ public class CameraPoseAnimation implements IAnimation {
 				turnAroundNeck(CameraPoses.LEFT_ARM, r);
 			}
 		}
+	}
+
+	/** 그 잡는 방식의 이번 프레임 자세 (들기 → 조준 → 벌브 순으로 섞음). */
+	private static void pose(int st, float pitch, float breath, float a, float b, float[] out) {
+		float[] holdA = CameraPoses.HOLD[st][0];
+		float[] holdB = CameraPoses.HOLD[st][1];
+		float[] aimRow = new float[N];
+		float[] bulbRow = new float[N];
+		sample(CameraPoses.AIM[st], pitch, aimRow);
+		sample(CameraPoses.BULB[st], pitch, bulbRow);
+		for (int i = 0; i < N; i++) {
+			float v = MathHelper.lerp(breath, holdA[i], holdB[i]);
+			v = lerpComponent(i, v, aimRow[i], a);
+			v = lerpComponent(i, v, bulbRow[i], b);
+			out[i] = v;
+		}
+	}
+
+	/**
+	 * 부품 조합 → 잡는 방식. 우선순위: 짐벌 > 슈팅 그립 > 모니터 > 케이지 > 뷰파인더 없는 바디 > 긴 렌즈 > 기본.
+	 * 긴 렌즈는 (렌즈 길이 × 크기) 로 판단: 13px 이상 망원, 25px 이상 초망원.
+	 */
+	public static int styleOf(ItemStack cam) {
+		AttachmentItem grip = RigState.attachment(cam, AttachmentSlot.GRIP);
+		if (grip == ModItems.GRIP_GIMBAL) {
+			return CameraPoses.STYLE_GIMBAL;
+		}
+		if (grip == ModItems.GRIP_SHOOTING) {
+			return CameraPoses.STYLE_VGRIP;
+		}
+		if (RigState.attachment(cam, AttachmentSlot.MONITOR) != null) {
+			return CameraPoses.STYLE_MONITOR;
+		}
+		if (grip != null && grip.getSpec().cageOnly) {
+			return CameraPoses.STYLE_RIG;
+		}
+		if (!RigState.body(cam).hasEvf) {
+			return CameraPoses.STYLE_LCD;
+		}
+		AttachmentItem lens = RigState.attachment(cam, AttachmentSlot.LENS);
+		if (lens != null) {
+			float len = lens.getSpec().lensLength * lens.getSpec().partScale;
+			if (len >= 25.0f) {
+				return CameraPoses.STYLE_SUPERTELE;
+			}
+			if (len >= 13.0f) {
+				return CameraPoses.STYLE_TELE;
+			}
+		}
+		return CameraPoses.STYLE_STANDARD;
 	}
 
 	private static float smooth(float t) {

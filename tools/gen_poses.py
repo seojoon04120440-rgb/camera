@@ -16,6 +16,7 @@ ShutterRig 플레이어 자세 생성기 (playerAnimator 1.0.2 / emotecraft 좌�
   · T(display) · Rx Ry Rz(display) · S(display) · T(-8,-8,-8)
 """
 import json, math, os, sys
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import numpy as np
 from scipy.optimize import least_squares
 
@@ -123,7 +124,7 @@ def ik(arm, pivot, target, guess, prefer_roll=0.0):
     seeds = [guess, (-1.4, 0.3, 0.0), (-2.0, -0.4, 0.2), (-1.0, 0.8, -0.2), (-2.6, 0.2, 0.0), (-0.6, -0.6, 0.3)]
     for g in seeds:
         r = least_squares(err, list(g) + [0.0, 0.0, 0.0],
-                          bounds=([-3.6, -2.2, -1.6, -0.5, -1.0, -2.0], [1.0, 2.2, 1.6, 2.2, 1.0, 0.5]))
+                          bounds=([-3.6, -2.2, -1.6, -0.5, -1.0, -3.5], [1.0, 2.2, 1.6, 2.2, 1.0, 0.5]))
         if best is None or r.cost < best.cost:
             best = r
     piv, ang = unpack(best.x)
@@ -131,34 +132,67 @@ def ik(arm, pivot, target, guess, prefer_roll=0.0):
     return piv, ang, miss
 
 
-def solve(kind, pitch_deg, breath=0.0):
+# 잡는 방식 (CameraPoses.STYLE_* 와 같은 순서). 점은 카메라 모델 좌표 (px, Y 위, 렌즈 -Z, 그립 +X).
+#   grip: 오른손 주먹 자리, support: 왼손 주먹 자리 (None = 왼팔은 자연스럽게 내림)
+#   hold: (기울기°, 목표 위치, 기준점), aim: "evf" 오른눈 접안 / "lcd" 얼굴 앞으로 내밀기 / "chest" 가슴 높이 모니터 보기 / "front" 팔 뻗기
+SIDE_PLATE = np.array([-2.0, 7.0, 8.0])
+STYLES = [
+    ("standard", dict(grip=CAM_GRIP, support=CAM_LENS_SUPPORT, hold=(18, (-0.6, 6.8, -6.0), "centre"), aim="evf")),
+    ("tele", dict(grip=CAM_GRIP, support=np.array([6.6, 4.0, 1.2]), hold=(14, (-0.6, 7.0, -6.4), "centre"), aim="evf")),
+    ("supertele", dict(grip=CAM_GRIP, support=np.array([6.8, 3.4, -0.2]), hold=(9, (-0.4, 7.8, -7.0), "centre"), aim="evf", aim_dy=0.6)),
+    ("lcd", dict(grip=CAM_GRIP, support=CAM_LENS_SUPPORT, hold=(18, (-0.6, 6.8, -6.0), "centre"), aim="lcd")),
+    ("vgrip", dict(grip=np.array([7.2, -2.9, 8.0]), support=np.array([4.6, 3.6, 4.2]), hold=(12, (-0.8, 5.6, -6.6), "centre"), aim="evf", aim_off=2.6)),
+    ("gimbal", dict(grip=np.array([7.7, -7.8, 9.2]), support=None, hold=(4, (-1.6, 4.4, -8.4), "centre"), aim="front")),
+    ("rig", dict(grip=CAM_GRIP, support=SIDE_PLATE, hold=(16, (-0.6, 6.4, -6.4), "centre"), aim="evf")),
+    ("monitor", dict(grip=CAM_GRIP, support=SIDE_PLATE, hold=(10, (-0.6, 5.8, -7.0), "centre"), aim="chest")),
+]
+LEFT_RELAXED = (np.array([5.0, 2.0, 0.0]), np.array([-0.18, 0.0, -0.1]))
+
+
+def solve(kind, pitch_deg, breath=0.0, style=STYLES[0][1]):
     th = pitch_deg * D2R
     P = Rx(th)
+    torso = (0.0, 0.0, 0.0)
     if kind == "hold":
-        torso = (0.0, 0.0, 0.0)
-        R = Rx((18 + breath * 2.0) * D2R) @ B
-        target = np.array([-0.6, 6.8 + breath * 0.35, -6.0])
+        tilt, tgt, _ = style["hold"]
+        R = Rx((tilt + breath * 2.0) * D2R) @ B
+        target = np.array(tgt) + np.array([0.0, breath * 0.35, 0.0])
         anchor = CAM_CENTRE
     elif kind == "aim":
-        torso = (0.0, 0.0, 0.0)
-        R = P @ B
-        target = (P @ np.append(EYE_R + np.array([0.0, 0.0, -0.7]), 1))[:3]
-        anchor = CAM_EVF
+        mode = style["aim"]
+        if mode == "evf":
+            R = P @ B
+            target = (P @ np.append(EYE_R + np.array([0.0, style.get("aim_dy", 0.0), -0.7 - style.get("aim_off", 0.0)]), 1))[:3]
+            anchor = CAM_EVF
+        elif mode == "lcd":            # 뷰파인더 없는 바디: 얼굴 앞으로 내밀어 뒷면 화면을 봄
+            R = P @ Rx(-6 * D2R) @ B
+            target = (P @ np.array([-1.0, -0.8, -8.8, 1]))[:3]
+            anchor = CAM_CENTRE
+        elif mode == "chest":          # 모니터: 가슴 높이로 내리고 위쪽 모니터를 봄
+            R = P @ Rx(-4 * D2R) @ B
+            target = (P @ np.array([-0.8, 1.6, -8.6, 1]))[:3]
+            anchor = CAM_CENTRE
+        else:                          # 짐벌: 한 팔로 앞으로 뻗기
+            R = P @ B
+            target = (P @ np.array([-1.6, 1.0, -10.6, 1]))[:3]
+            anchor = CAM_CENTRE
     else:  # bulb: 가슴 높이에서 팔을 뻗어 시선 방향으로 내밀기
-        torso = (0.0, 0.0, 0.0)
         R = P @ B
         target = (P @ np.array([-1.0, 2.2, -8.2, 1]))[:3]
         anchor = CAM_CENTRE
     C = cam_matrix(anchor, target, R)
-    grip = (C @ np.append(CAM_GRIP, 1))[:3]
-    support = (C @ np.append(CAM_LENS_SUPPORT, 1))[:3]
+    grip = (C @ np.append(style["grip"], 1))[:3]
     rp, ra, rmiss = ik("rightArm", REST["rightArm"], grip, (-1.5, -0.2, 0.1))
-    lp, la, lmiss = ik("leftArm", REST["leftArm"], support, (-1.5, 0.4, -0.1))
+    if style["support"] is not None:
+        support = (C @ np.append(style["support"], 1))[:3]
+        lp, la, lmiss = ik("leftArm", REST["leftArm"], support, (-1.5, 0.4, -0.1))
+    else:
+        lp, la = LEFT_RELAXED
+        lmiss = 0.0
     disp = display_matrix(*load_display())
     RI = np.linalg.inv(item_frame(rp, ra)) @ C @ np.linalg.inv(disp)
     ip, iy, ir = euler_zyx(RI)
     item_pos = RI[:3, 3]
-    # 강체인지 확인 (스케일이 남으면 표시 스케일과 TP_SCALE 이 다른 것)
     sv = np.linalg.svd(RI[:3, :3], compute_uv=False)
     assert np.allclose(sv, 1.0, atol=1e-3), sv
     pose = {
@@ -205,39 +239,45 @@ def fallback_display():
     return [rx, ry, rz], [round(float(v), 3) for v in t], TP_SCALE
 
 
-def write_java(hold, aim, bulb, misses):
-    def arr(rows, indent="\t\t"):
+def write_java(tables, misses):
+    def arr(rows, indent="\t\t\t"):
         return (",\n" + indent).join("{" + ", ".join(f"{v:.5f}f" for v in r) + "}" for r in rows)
+
+    def block(key):
+        return ",\n\t\t".join("{ // " + name + "\n\t\t\t" + arr(t[key]) + "\n\t\t}" for name, t in tables)
+    names = ", ".join(f"STYLE_{name.upper()} = {i}" for i, (name, _) in enumerate(tables))
     src = f"""package com.shutter_rig.client.anim;
 
 /**
  * tools/gen_poses.py 가 IK 로 풀어 만든 자세표 (손으로 고치지 말고 생성기를 다시 돌리세요).
  *
- * <p>행 = {{torso, rightArm, leftArm, rightItem}} × {{x, y, z, pitch, yaw, roll}} (px, 라디안,
- * playerAnimator 모델 공간: Y 아래, 앞 -Z, 플레이어 오른쪽 -X). 팔 위치는 서 있을 때 기준 어깨 위치입니다.
+ * <p>잡는 방식(STYLE_*)마다 표가 따로 있습니다. 행 = {{torso, rightArm, leftArm, rightItem}} × {{x, y, z, pitch, yaw, roll}}
+ * (px, 라디안, playerAnimator 모델 공간: Y 아래, 앞 -Z, 플레이어 오른쪽 -X). 팔 위치는 서 있을 때 기준 어깨 위치입니다.
  * 최대 손 어긋남: {misses}
  */
 public final class CameraPoses {{
 	public static final int PARTS = 4;
 	public static final int TORSO = 0, RIGHT_ARM = 1, LEFT_ARM = 2, RIGHT_ITEM = 3;
+	public static final int {names};
+	public static final int STYLES = {len(tables)};
 	/** 서 있을 때 바닐라 어깨 위치 (오른팔, 왼팔). */
 	public static final float[][] REST_ARM = {{{{-5.0f, 2.0f, 0.0f}}, {{5.0f, 2.0f, 0.0f}}}};
 	/** 조준·벌브 표의 시선 피치 (도, 아래가 +). */
 	public static final float PITCH_MIN = {PITCHES[0]}f, PITCH_STEP = {PITCHES[1] - PITCHES[0]}f;
 
-	/** 들고 있기: 숨 고르기 2키 (들숨/날숨). */
-	public static final float[][] HOLD = {{
-		{arr(hold)}
+	/** 들고 있기: 잡는 방식별 숨 고르기 2키 (들숨/날숨). */
+	public static final float[][][] HOLD = {{
+		{block("hold")}
 	}};
 
-	/** 조준: 오른쪽 눈에 EVF, 오른손 그립, 왼손 렌즈 받침. */
-	public static final float[][] AIM = {{
-		{arr(aim)}
+	/** 조준: 잡는 방식별 (EVF 접안 / 얼굴 앞 LCD / 가슴 높이 모니터 / 짐벌 팔 뻗기). */
+	public static final float[][][] AIM = {{
+		{block("aim")}
 	}};
 
 	/** 벌브 장노출: 가슴 높이로 팔을 뻗어 시선 방향으로. */
-	public static final float[][] BULB = {{
-		{arr(bulb)}
+	public static final float[][][] BULB = {{
+		{block("bulb")}
 	}};
 
 	private CameraPoses() {{
@@ -251,21 +291,30 @@ public final class CameraPoses {{
 
 # ---------------------------------------------------------------------------------------------
 # 미리보기 (플레이어 상자 + 카메라 면 평균색, 정사영)
-def preview(path, poses, titles):
+def preview(path, poses, titles, extras=None):
     import cv2
     sys.path.insert(0, os.path.dirname(__file__))
     import gen_assets as G
     G.make_textures()
+    G.make_extra_textures()
+    G.make_monitor_textures()
+    G.make_more_textures()
     body = G.build_body()
     lens = G.build_lens_std()
     lens_off = np.array(G.offset("lens", G.LA))
-    cam_faces = []
-    for m, off in ((body, np.zeros(3)), (lens, lens_off)):
+    def faces_of(m, off, pivot=None, scale=1.0):
+        out = []
         for el in m.elements:
             for fn, pts, face in G.element_faces(el):
                 key = m.textures[face["texture"][1:]].split("/")[-1]
                 col = np.asarray(G.TEXTURES[key], float)[..., :3].mean((0, 1))
-                cam_faces.append((pts + off, col))
+                q = pts + off
+                if pivot is not None:
+                    q = np.array(pivot) + scale * (q - np.array(pivot))
+                out.append((q, col))
+        return out
+    base_faces = faces_of(body, np.zeros(3))
+    std_lens = faces_of(lens, lens_off)
     cubes = {"head": ((-4, -8, -4), (4, 0, 4), (200, 170, 140)), "torso": ((-4, 0, -2), (4, 12, 2), (70, 110, 160)),
              "rightArm": ((-3, -2, -2), (1, 10, 2), (200, 170, 140)), "leftArm": ((-1, -2, -2), (3, 10, 2), (200, 170, 140)),
              "rightLeg": ((-2, 0, -2), (2, 12, 2), (60, 60, 90)), "leftLeg": ((-2, 0, -2), (2, 12, 2), (60, 60, 90))}
@@ -278,7 +327,8 @@ def preview(path, poses, titles):
                 [v(x0, y0, z0), v(x0, y0, z1), v(x1, y0, z1), v(x1, y0, z0)], [v(x0, y1, z0), v(x1, y1, z0), v(x1, y1, z1), v(x0, y1, z1)]]
 
     tiles = []
-    for (pose, pitch, C), title in zip(poses, titles):
+    for ti, ((pose, pitch, C), title) in enumerate(zip(poses, titles)):
+        cam_faces = base_faces + (extras[ti](faces_of, G) if extras else std_lens)
         row = []
         for view_yaw in (200, 270, 135):
             img = np.full((300, 240, 3), (34, 36, 42), np.uint8)
@@ -315,26 +365,51 @@ def preview(path, poses, titles):
 
 
 def main():
-    hold, aim, bulb, misses, prev = [], [], [], [], []
-    for b in (0.0, 1.0):
-        p, rm, lm, C = solve("hold", 0.0, b)
-        hold.append(flat(p)); misses.append(max(rm, lm))
-        if b == 0.0:
-            prev.append(((p, 10, C), "hold"))
-    for kind, table in (("aim", aim), ("bulb", bulb)):
-        for pitch in PITCHES:
-            p, rm, lm, C = solve(kind, pitch)
-            table.append(flat(p)); misses.append(max(rm, lm))
-            if pitch in (-45, 0, 45):
-                prev.append(((p, pitch, C), f"{kind} pitch {pitch}"))
-            if max(rm, lm) > 1.0:
-                print(f"  ! {kind} {pitch}: hand miss R {rm:.2f}px L {lm:.2f}px")
-    unwrap_rows(aim); unwrap_rows(bulb); unwrap_rows(hold)
-    write_java(hold, aim, bulb, f"{max(misses):.2f}px")
+    tables, misses, prev, extras = [], [], [], []
+    import gen_assets as G0
+
+    def part(name, builder, off, pivot, scale):
+        return lambda faces_of, G: faces_of(builder(), np.array(off), pivot, scale)
+
+    def lens_part(builder, scale):
+        return lambda faces_of, G: faces_of(builder(), np.array(G.offset("lens", G.LA)), G.SOCKETS["lens"], scale)
+    look = {
+        "standard": [lens_part(lambda: G0.build_lens_std(), 0.9)],
+        "tele": [lens_part(lambda: G0.build_lens_tele(), 0.8)],
+        "supertele": [lens_part(lambda: G0.build_lens_superzoom(), 0.8)],
+        "lcd": [lens_part(lambda: G0.build_lens_std(), 0.9)],
+        "vgrip": [lens_part(lambda: G0.build_lens_std(), 0.9), part("grip", lambda: G0.build_grip_shooting(), (-0.8, -24.0, 0.0), (7.2, 4.0, 8.0), 0.6)],
+        "gimbal": [lens_part(lambda: G0.build_lens_std(), 0.9), part("gimbal", lambda: G0.build_grip_gimbal(), (0, 0, 0), (7.2, 4.0, 8.0), 0.8)],
+        "rig": [lens_part(lambda: G0.build_lens_std(), 0.9), part("cage", lambda: G0.build_grip_cage(), (0, 0, 0), (7.2, 4.0, 8.0), 1.0)],
+        "monitor": [lens_part(lambda: G0.build_lens_std(), 0.9), part("cage", lambda: G0.build_grip_cage_full(), (0, 0, 0), (7.2, 4.0, 8.0), 1.0),
+                    part("mon", lambda: G0.build_monitor_field(), (-0.8, 12.25, -2.3), (7.2, 14.25, 5.7), 0.8)],
+    }
+    for name, style in STYLES:
+        t = {"hold": [], "aim": [], "bulb": []}
+        for b in (0.0, 1.0):
+            p, rm, lm, C = solve("hold", 0.0, b, style)
+            t["hold"].append(flat(p)); misses.append(max(rm, lm))
+            if b == 0.0:
+                prev.append(((p, 10, C), f"{name} hold")); extras.append(look[name])
+        for kind in ("aim", "bulb"):
+            for pitch in PITCHES:
+                p, rm, lm, C = solve(kind, pitch, 0.0, style)
+                t[kind].append(flat(p)); misses.append(max(rm, lm))
+                if kind == "aim" and pitch == 0:
+                    prev.append(((p, pitch, C), f"{name} aim")); extras.append(look[name])
+                if max(rm, lm) > 1.0:
+                    print(f"  ! {name} {kind} {pitch}: hand miss R {rm:.2f}px L {lm:.2f}px")
+        for k in t:
+            unwrap_rows(t[k])
+        tables.append((name, t))
+    write_java(tables, f"{max(misses):.2f}px")
     print("max hand miss", round(max(misses), 3), "px ->", os.path.relpath(JAVA, ROOT))
     if "--no-preview" not in sys.argv:
         out = os.path.join(ROOT, "build/preview"); os.makedirs(out, exist_ok=True)
-        preview(os.path.join(out, "poses.png"), [q[0] for q in prev], [q[1] for q in prev])
+
+        def mk(ex):
+            return lambda faces_of, G: sum((f(faces_of, G) for f in ex), [])
+        preview(os.path.join(out, "poses.png"), [q[0] for q in prev], [q[1] for q in prev], [mk(e) for e in extras])
     if "--fallback" in sys.argv:
         print("fallback thirdperson_righthand:", fallback_display())
 
