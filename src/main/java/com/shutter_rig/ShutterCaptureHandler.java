@@ -477,17 +477,51 @@ public final class ShutterCaptureHandler {
 			if (!(src.getItem() instanceof AttachmentItem att) || att.getSlot() != slot) {
 				return;
 			}
+			if (slot == AttachmentSlot.MONITOR && !RigState.hasTopPlate(camera)) {
+				player.sendMessage(Text.translatable("message.shutter_rig.need_top_plate").formatted(Formatting.RED), true);
+				return;
+			}
 			ItemStack incoming = src.split(1);
 			RigState.set(camera, slot, incoming);
 			if (!old.isEmpty()) {
 				inv.offerOrDrop(old);
 			}
 		}
+		resolveConflicts(player, camera, slot);
 		inv.markDirty();
 		Vec3d eye = player.getEyePos();
 		player.getWorld().playSound(null, eye.x, eye.y, eye.z, ModSounds.ATTACHMENT_SNAP, SoundCategory.PLAYERS, 0.8f,
 				slot == AttachmentSlot.LENS ? 0.9f : 1.1f);
 		ModPackets.sendSyncState(player, rt, now(player));
+	}
+
+	/**
+	 * 모니터는 핫슈 위 공간을 차지하므로 플래시와 함께 쓸 수 없고, 탑 플레이트가 없는 그립으로 바꾸면 내려옵니다.
+	 * 방금 바꾼 슬롯이 우선이며, 밀려난 부품은 인벤토리로 돌려줍니다.
+	 */
+	private static void resolveConflicts(ServerPlayerEntity player, ItemStack camera, AttachmentSlot changed) {
+		AttachmentSlot evict = null;
+		String msg = null;
+		if (changed == AttachmentSlot.MONITOR && !RigState.get(camera, AttachmentSlot.MONITOR).isEmpty()
+				&& !RigState.get(camera, AttachmentSlot.FLASH).isEmpty()) {
+			evict = AttachmentSlot.FLASH;
+			msg = "message.shutter_rig.flash_removed";
+		} else if (changed == AttachmentSlot.FLASH && !RigState.get(camera, AttachmentSlot.FLASH).isEmpty()
+				&& !RigState.get(camera, AttachmentSlot.MONITOR).isEmpty()) {
+			evict = AttachmentSlot.MONITOR;
+			msg = "message.shutter_rig.monitor_removed_flash";
+		} else if (changed == AttachmentSlot.GRIP && !RigState.hasTopPlate(camera)
+				&& !RigState.get(camera, AttachmentSlot.MONITOR).isEmpty()) {
+			evict = AttachmentSlot.MONITOR;
+			msg = "message.shutter_rig.monitor_removed_grip";
+		}
+		if (evict == null) {
+			return;
+		}
+		ItemStack out = RigState.get(camera, evict);
+		RigState.set(camera, evict, ItemStack.EMPTY);
+		player.getInventory().offerOrDrop(out);
+		player.sendMessage(Text.translatable(msg).formatted(Formatting.YELLOW), true);
 	}
 
 	public static void toggleMode(ServerPlayerEntity player) {

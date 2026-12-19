@@ -3,7 +3,7 @@ package com.shutter_rig;
 import net.minecraft.text.Text;
 
 /**
- * 카메라 바디의 4개 부착 슬롯과 3D 소켓.
+ * 카메라 바디의 부착 슬롯과 3D 소켓.
  *
  * <p>소켓 좌표는 바디 모델(models/item/rig/camera_body_base.json) 좌표계의 픽셀 단위(16 = 1블록)이며
  * tools/gen_assets.py 의 SOCKETS 와 같은 값입니다. 바디 좌표계: 뒤(촬영자)에서 볼 때 +X 가 그립 쪽,
@@ -19,7 +19,9 @@ public enum AttachmentSlot {
 	/** 후면 EVF 접안부. */
 	VIEWFINDER("viewfinder", "finder_mount", 2.25f, 11.56f, 11.27f),
 	/** 렌즈 앞 필터 나사산 (실제 위치는 장착된 렌즈를 따라감, PartPlacement). */
-	FILTER("filter", "filter_thread", 7.2f, 8.9f, 5.0f);
+	FILTER("filter", "filter_thread", 7.2f, 8.9f, 5.0f),
+	/** 케이지 탑 플레이트 가운데 콜드슈 (탑 플레이트가 있는 케이지에서만 사용, HDMI 로 바디와 연결). */
+	MONITOR("monitor", "cage_cold_shoe", 7.2f, 14.25f, 5.7f);
 
 	public static final AttachmentSlot[] VALUES = values();
 

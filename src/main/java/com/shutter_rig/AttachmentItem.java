@@ -111,6 +111,10 @@ public class AttachmentItem extends Item {
 		public float photoSaturation = 0.0f;
 		public boolean photoIR = false;
 		public float photoFill = 0.0f;
+		/** 그립: 모니터를 올릴 수 있는 탑 플레이트(콜드슈)가 있는 케이지. */
+		public boolean topPlate = false;
+		/** 모니터: 촬영 화면을 HDMI 로 받아 띄움 (클라이언트 렌더). */
+		public boolean liveView = false;
 
 		// --- 3D 파츠 배치 (소켓 - 파츠 앵커, 모델 픽셀) --------------------------------------
 		public float offsetX;
@@ -163,6 +167,8 @@ public class AttachmentItem extends Item {
 		public Spec saturation(float v) { this.photoSaturation = v; return this; }
 		public Spec infrared() { this.photoIR = true; return this; }
 		public Spec fill(float v) { this.photoFill = v; return this; }
+		public Spec topPlate() { this.topPlate = true; return this; }
+		public Spec liveView() { this.liveView = true; return this; }
 		public Spec offset(float x, float y, float z) { this.offsetX = x; this.offsetY = y; this.offsetZ = z; return this; }
 		public Spec pivot(float x, float y, float z) { this.pivotX = x; this.pivotY = y; this.pivotZ = z; return this; }
 		public Spec scale(float s) { this.partScale = s; return this; }
@@ -209,6 +215,11 @@ public class AttachmentItem extends Item {
 			if (this.photoSaturation != 0) out.add(bonus("saturation", "+" + Math.round(this.photoSaturation * 100) + "%"));
 			if (this.photoIR) out.add(Text.translatable("tooltip.shutter_rig.infrared").formatted(Formatting.GRAY));
 			if (this.photoFill > 0) out.add(bonus("fill", Math.round(this.photoFill * 100) + "%"));
+			if (this.topPlate) out.add(Text.translatable("tooltip.shutter_rig.top_plate").formatted(Formatting.GRAY));
+			if (this.liveView) {
+				out.add(Text.translatable("tooltip.shutter_rig.live_view").formatted(Formatting.GRAY));
+				out.add(Text.translatable("tooltip.shutter_rig.monitor_req").formatted(Formatting.DARK_GRAY));
+			}
 		}
 
 		private static Text stat(String key, String value) {

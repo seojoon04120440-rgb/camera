@@ -77,6 +77,19 @@ public final class ModItems {
 					.offset(0.0f, 0.0f, 0.0f)
 					.pivot(7.2f, 4.0f, 8.0f).scale(1.0f));
 
+	/** 풀 케이지: 왼쪽 판 케이블 클램프 + 앞쪽 탑 플레이트(콜드슈 3개). 외장 모니터를 올릴 수 있음. */
+	public static final AttachmentItem GRIP_CAGE_FULL = attachment("grip_cage_full", AttachmentSlot.GRIP, Rarity.RARE,
+			AttachmentItem.Spec.mod().knockbackBonus(0.4f).centerBonus(0.0f, 0.25f).bulbMods(1.0f, 2.0f).cooldownMult(0.95f).topPlate()
+					.offset(0.0f, 0.0f, 0.0f)
+					.pivot(7.2f, 4.0f, 8.0f).scale(1.0f));
+
+	// --- 외장 모니터 (케이지 탑 플레이트 콜드슈 7.2,14.25,5.7) ---------------------------------
+	/** 5.5" 필드 모니터 + 차양 + 틸트 마운트. HDMI 로 라이브 뷰 표시, 사거리·중앙 영역·AF 보조. */
+	public static final AttachmentItem MONITOR_FIELD = attachment("monitor_field", AttachmentSlot.MONITOR, Rarity.EPIC,
+			AttachmentItem.Spec.mod().rangeBonus(5.0f).centerBonus(0.06f, 0.0f).magnify(1.1f).afAssist().liveView()
+					.offset(-0.8f, 12.25f, -2.3f)
+					.pivot(7.2f, 14.25f, 5.7f).scale(0.8f));
+
 	// --- 뷰파인더 (EVF 접안부 / LCD) ----------------------------------------------------------
 	/** 3x LCD 루페. 사거리·중앙 영역 증가, 조준 확대 ×1.2, AF 보조 상시 표시. */
 	public static final AttachmentItem FINDER_LOUPE = attachment("finder_loupe", AttachmentSlot.VIEWFINDER, Rarity.RARE,
@@ -168,8 +181,8 @@ public final class ModItems {
 	public static final List<AttachmentItem> ATTACHMENTS = List.of(
 			LENS_SIGMA_18_50, LENS_TELEPHOTO, LENS_WIDE, LENS_MACRO, LENS_FISHEYE, LENS_PORTRAIT, LENS_PANCAKE, LENS_SUPERZOOM,
 			FLASH_SPEEDLITE, FLASH_MINI, FLASH_LED, FLASH_TRIGGER,
-			GRIP_SHOOTING, GRIP_CAGE, GRIP_BATTERY, GRIP_L_BRACKET,
-			FINDER_LOUPE, FINDER_EYECUP, FINDER_ANGLE, FINDER_HOOD,
+			GRIP_SHOOTING, GRIP_CAGE, GRIP_CAGE_FULL, GRIP_BATTERY, GRIP_L_BRACKET,
+			FINDER_LOUPE, FINDER_EYECUP, FINDER_ANGLE, FINDER_HOOD, MONITOR_FIELD,
 			FILTER_ND, FILTER_CPL, FILTER_STAR, FILTER_IR);
 
 	// --- Create 가공 재료 (레시피는 Create 가 있을 때만 로딩, data/shutter_rig/recipes/create/) -------

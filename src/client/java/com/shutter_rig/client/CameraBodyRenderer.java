@@ -70,14 +70,24 @@ public class CameraBodyRenderer implements BuiltinItemRendererRegistry.DynamicIt
 				continue;   // 렌즈 없이 필터만: 그리지 않음
 			}
 			matrices.push();
-			// pivot 기준으로 크기 조절: world = pivot + scale * (p + offset - pivot)
-			matrices.translate(s.px() / 16.0f, s.py() / 16.0f, s.pz() / 16.0f);
-			matrices.scale(s.scale(), s.scale(), s.scale());
-			matrices.translate((s.ox() - s.px()) / 16.0f, (s.oy() - s.py()) / 16.0f, (s.oz() - s.pz()) / 16.0f);
+			applyPlacement(matrices, s);
 			drawModel(model(mc, att.getPartModel()), matrices, vc, light, overlay);
+			if (slot == AttachmentSlot.MONITOR && att.getSpec().liveView) {
+				MonitorRig.drawScreen(matrices, vertexConsumers, MonitorFeed.isLiveFor(stack, mode));
+			}
 			matrices.pop();
+			if (slot == AttachmentSlot.MONITOR) {
+				MonitorRig.drawCable(mc, matrices, vc, s, light, overlay);
+			}
 		}
 		matrices.pop();
+	}
+
+	/** pivot 기준으로 크기 조절: world = pivot + scale * (p + offset - pivot). */
+	private static void applyPlacement(MatrixStack matrices, PartPlacement s) {
+		matrices.translate(s.px() / 16.0f, s.py() / 16.0f, s.pz() / 16.0f);
+		matrices.scale(s.scale(), s.scale(), s.scale());
+		matrices.translate((s.ox() - s.px()) / 16.0f, (s.oy() - s.py()) / 16.0f, (s.oz() - s.pz()) / 16.0f);
 	}
 
 	private static BakedModel model(MinecraftClient mc, Identifier id) {

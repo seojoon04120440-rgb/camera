@@ -256,6 +256,7 @@ public final class ClientRigHud {
 				case GRIP -> "G";
 				case VIEWFINDER -> "V";
 				case FILTER -> "O";
+				case MONITOR -> "M";
 			};
 			if (on) {
 				ctx.fill(gx, y - 1, gx + 9, y + 8, 0x30FFFFFF);

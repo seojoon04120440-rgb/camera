@@ -101,6 +101,7 @@ public final class WorkbenchRecipes {
 		add(Category.GRIP, ModItems.GRIP_SHOOTING, 1, Items.IRON_INGOT, 3, Items.COPPER_INGOT, 2, Items.REDSTONE, 1,
 				Items.LEATHER, 2);
 		add(Category.GRIP, ModItems.GRIP_CAGE, 1, Items.IRON_INGOT, 8, Items.COAL, 2);
+		add(Category.GRIP, ModItems.GRIP_CAGE_FULL, 1, Items.IRON_INGOT, 12, Items.COPPER_INGOT, 2, Items.COAL, 2, Items.RED_DYE, 1);
 		// --- 파인더 ---------------------------------------------------------------------------
 		add(Category.FINDER, ModItems.FINDER_LOUPE, 1, ModItems.LENS_ELEMENT, 1, Items.IRON_INGOT, 3, Items.COAL, 2,
 				Items.LEATHER, 1);
@@ -123,6 +124,8 @@ public final class WorkbenchRecipes {
 		add(Category.FINDER, ModItems.FINDER_ANGLE, 1, ModItems.LENS_ELEMENT, 1, Items.QUARTZ, 1, Items.IRON_INGOT, 2, Items.COPPER_INGOT, 1,
 				Items.LEATHER, 1);
 		add(Category.FINDER, ModItems.FINDER_HOOD, 1, Items.LEATHER, 2, Items.IRON_INGOT, 1, Items.COAL, 2);
+		add(Category.FINDER, ModItems.MONITOR_FIELD, 1, ModItems.IMAGE_SENSOR, 1, Items.GLASS_PANE, 2, Items.COPPER_INGOT, 4,
+				Items.REDSTONE, 4, Items.GLOWSTONE_DUST, 2, Items.IRON_INGOT, 3, Items.COAL, 2, Items.RED_DYE, 1);
 		add(Category.FILTER, ModItems.FILTER_ND, 1, ModItems.OPTICAL_GLASS_BLANK, 1, Items.COAL, 2, Items.IRON_INGOT, 1);
 		add(Category.FILTER, ModItems.FILTER_CPL, 1, ModItems.OPTICAL_GLASS_BLANK, 1, Items.AMETHYST_SHARD, 1, Items.LAPIS_LAZULI, 1,
 				Items.IRON_INGOT, 1);

@@ -80,7 +80,10 @@ public final class ShutterRigClient implements ClientModInitializer {
 		CameraAnimations.init();   // playerAnimator: 카메라 든 자세·조준·벌브·반동
 		HudRenderCallback.EVENT.register(ClientRigHud::render);
 		ClientTickEvents.END_CLIENT_TICK.register(ShutterRigClient::tick);
-		WorldRenderEvents.END.register(context -> PhotoCapture.onWorldRenderEnd());
+		WorldRenderEvents.END.register(context -> {
+			MonitorFeed.capture(MinecraftClient.getInstance());
+			PhotoCapture.onWorldRenderEnd();
+		});
 		ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> ClientRigState.reset());
 
 		ClientPlayNetworking.registerGlobalReceiver(ModPackets.SYNC_STATE, (client, handler, buf, sender) -> {

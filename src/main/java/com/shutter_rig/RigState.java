@@ -91,6 +91,12 @@ public final class RigState {
 		}
 	}
 
+	/** 장착된 그립에 모니터용 탑 플레이트가 있는지. */
+	public static boolean hasTopPlate(ItemStack camera) {
+		AttachmentItem grip = attachment(camera, AttachmentSlot.GRIP);
+		return grip != null && grip.getSpec().topPlate;
+	}
+
 	@Nullable
 	public static AttachmentItem attachment(ItemStack camera, AttachmentSlot slot) {
 		ItemStack s = get(camera, slot);
@@ -156,7 +162,7 @@ public final class RigState {
 		}
 		float cooldownMult = 1.0f;
 		for (AttachmentSlot slot : new AttachmentSlot[] {AttachmentSlot.FLASH, AttachmentSlot.GRIP, AttachmentSlot.VIEWFINDER,
-				AttachmentSlot.FILTER}) {
+				AttachmentSlot.FILTER, AttachmentSlot.MONITOR}) {
 			AttachmentItem item = attachment(camera, slot);
 			if (item == null) {
 				continue;
@@ -167,6 +173,7 @@ public final class RigState {
 				case GRIP -> s.hasGrip = true;
 				case VIEWFINDER -> s.hasFinder = true;
 				case FILTER -> s.hasFilter = true;
+				case MONITOR -> s.hasMonitor = true;
 				default -> { }
 			}
 			s.rangeMin += m.rangeBonus;
@@ -203,6 +210,7 @@ public final class RigState {
 		public boolean hasGrip;
 		public boolean hasFinder;
 		public boolean hasFilter;
+		public boolean hasMonitor;
 		public boolean markTargets;
 		public float photoBokeh;
 		public float photoDistortion;

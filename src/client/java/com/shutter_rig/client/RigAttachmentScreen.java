@@ -304,6 +304,19 @@ public class RigAttachmentScreen extends Screen {
 		int listBottom = this.bodyBottom - 4;
 		int visible = Math.max(1, (listBottom - listTop) / ROW_H);
 		this.scroll = MathHelper.clamp(this.scroll, 0, Math.max(0, found.size() - visible));
+		if (this.selected == AttachmentSlot.MONITOR && !RigState.hasTopPlate(cam)) {
+			ClientRigHud.small(ctx, tr, Text.translatable("screen.shutter_rig.need_top_plate").getString(), lx, y + 4, BAD);
+			y += 10;
+			listTop = y;
+			visible = Math.max(1, (listBottom - listTop) / ROW_H);
+			this.scroll = MathHelper.clamp(this.scroll, 0, Math.max(0, found.size() - visible));
+		} else if (this.selected == AttachmentSlot.MONITOR && !RigState.get(cam, AttachmentSlot.FLASH).isEmpty()) {
+			ClientRigHud.small(ctx, tr, Text.translatable("screen.shutter_rig.monitor_flash_note").getString(), lx, y + 4, DIM);
+			y += 10;
+			listTop = y;
+			visible = Math.max(1, (listBottom - listTop) / ROW_H);
+			this.scroll = MathHelper.clamp(this.scroll, 0, Math.max(0, found.size() - visible));
+		}
 		if (found.isEmpty()) {
 			ClientRigHud.small(ctx, tr, Text.translatable("screen.shutter_rig.none_found").getString(), lx, y + 4, FAINT);
 		}
@@ -473,7 +486,7 @@ public class RigAttachmentScreen extends Screen {
 			this.close();
 			return true;
 		}
-		if (keyCode >= 49 && keyCode < 49 + AttachmentSlot.VALUES.length) {   // 1~5: 소켓 선택
+		if (keyCode >= 49 && keyCode < 49 + AttachmentSlot.VALUES.length) {   // 1~6: 소켓 선택
 			select(AttachmentSlot.byIndex(keyCode - 49));
 			return true;
 		}

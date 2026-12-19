@@ -113,5 +113,18 @@
   "stat.shutter_rig.saturation": "Photo colour",
   "stat.shutter_rig.fill": "Fill light",
   "tooltip.shutter_rig.mark": "Marks every target it hits (glowing)",
-  "tooltip.shutter_rig.infrared": "Infrared false-colour photos"
+  "tooltip.shutter_rig.infrared": "Infrared false-colour photos",
+  "item.shutter_rig.grip_cage_full": "Full Cage (Top Plate + Cable Clamp)",
+  "item.shutter_rig.monitor_field": "5.5\" Field Monitor (HDMI)",
+  "slot.shutter_rig.monitor": "Monitor",
+  "socket.shutter_rig.cage_cold_shoe": "Cage Cold Shoe",
+  "tooltip.shutter_rig.top_plate": "Top plate: accepts a field monitor",
+  "tooltip.shutter_rig.live_view": "HDMI live view on the screen",
+  "tooltip.shutter_rig.monitor_req": "Needs a top-plate cage · covers the hot shoe (no flash)",
+  "message.shutter_rig.need_top_plate": "The monitor only mounts on a cage with a top plate",
+  "message.shutter_rig.flash_removed": "The monitor covers the hot shoe, flash removed",
+  "message.shutter_rig.monitor_removed_flash": "Monitor removed to make room for the flash",
+  "message.shutter_rig.monitor_removed_grip": "No top plate, monitor removed",
+  "screen.shutter_rig.need_top_plate": "Mount the full cage first",
+  "screen.shutter_rig.monitor_flash_note": "Mounting removes the flash"
 }

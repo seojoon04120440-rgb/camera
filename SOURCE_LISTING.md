@@ -15,7 +15,7 @@ loader_version=0.15.11
 loom_version=1.5.4
 
 # Mod Properties
-mod_version=1.4.0
+mod_version=1.5.0
 maven_group=com.shutter_rig
 archives_base_name=shutter_rig
 
@@ -345,6 +345,19 @@ public final class ModItems {
 					.offset(0.0f, 0.0f, 0.0f)
 					.pivot(7.2f, 4.0f, 8.0f).scale(1.0f));
 
+	/** 풀 케이지: 왼쪽 판 케이블 클램프 + 앞쪽 탑 플레이트(콜드슈 3개). 외장 모니터를 올릴 수 있음. */
+	public static final AttachmentItem GRIP_CAGE_FULL = attachment("grip_cage_full", AttachmentSlot.GRIP, Rarity.RARE,
+			AttachmentItem.Spec.mod().knockbackBonus(0.4f).centerBonus(0.0f, 0.25f).bulbMods(1.0f, 2.0f).cooldownMult(0.95f).topPlate()
+					.offset(0.0f, 0.0f, 0.0f)
+					.pivot(7.2f, 4.0f, 8.0f).scale(1.0f));
+
+	// --- 외장 모니터 (케이지 탑 플레이트 콜드슈 7.2,14.25,5.7) ---------------------------------
+	/** 5.5" 필드 모니터 + 차양 + 틸트 마운트. HDMI 로 라이브 뷰 표시, 사거리·중앙 영역·AF 보조. */
+	public static final AttachmentItem MONITOR_FIELD = attachment("monitor_field", AttachmentSlot.MONITOR, Rarity.EPIC,
+			AttachmentItem.Spec.mod().rangeBonus(5.0f).centerBonus(0.06f, 0.0f).magnify(1.1f).afAssist().liveView()
+					.offset(-0.8f, 12.25f, -2.3f)
+					.pivot(7.2f, 14.25f, 5.7f).scale(0.8f));
+
 	// --- 뷰파인더 (EVF 접안부 / LCD) ----------------------------------------------------------
 	/** 3x LCD 루페. 사거리·중앙 영역 증가, 조준 확대 ×1.2, AF 보조 상시 표시. */
 	public static final AttachmentItem FINDER_LOUPE = attachment("finder_loupe", AttachmentSlot.VIEWFINDER, Rarity.RARE,
@@ -436,8 +449,8 @@ public final class ModItems {
 	public static final List<AttachmentItem> ATTACHMENTS = List.of(
 			LENS_SIGMA_18_50, LENS_TELEPHOTO, LENS_WIDE, LENS_MACRO, LENS_FISHEYE, LENS_PORTRAIT, LENS_PANCAKE, LENS_SUPERZOOM,
 			FLASH_SPEEDLITE, FLASH_MINI, FLASH_LED, FLASH_TRIGGER,
-			GRIP_SHOOTING, GRIP_CAGE, GRIP_BATTERY, GRIP_L_BRACKET,
-			FINDER_LOUPE, FINDER_EYECUP, FINDER_ANGLE, FINDER_HOOD,
+			GRIP_SHOOTING, GRIP_CAGE, GRIP_CAGE_FULL, GRIP_BATTERY, GRIP_L_BRACKET,
+			FINDER_LOUPE, FINDER_EYECUP, FINDER_ANGLE, FINDER_HOOD, MONITOR_FIELD,
 			FILTER_ND, FILTER_CPL, FILTER_STAR, FILTER_IR);
 
 	// --- Create 가공 재료 (레시피는 Create 가 있을 때만 로딩, data/shutter_rig/recipes/create/) -------
@@ -510,7 +523,7 @@ package com.shutter_rig;
 import net.minecraft.text.Text;
 
 /**
- * 카메라 바디의 4개 부착 슬롯과 3D 소켓.
+ * 카메라 바디의 부착 슬롯과 3D 소켓.
  *
  * <p>소켓 좌표는 바디 모델(models/item/rig/camera_body_base.json) 좌표계의 픽셀 단위(16 = 1블록)이며
  * tools/gen_assets.py 의 SOCKETS 와 같은 값입니다. 바디 좌표계: 뒤(촬영자)에서 볼 때 +X 가 그립 쪽,
@@ -526,7 +539,9 @@ public enum AttachmentSlot {
 	/** 후면 EVF 접안부. */
 	VIEWFINDER("viewfinder", "finder_mount", 2.25f, 11.56f, 11.27f),
 	/** 렌즈 앞 필터 나사산 (실제 위치는 장착된 렌즈를 따라감, PartPlacement). */
-	FILTER("filter", "filter_thread", 7.2f, 8.9f, 5.0f);
+	FILTER("filter", "filter_thread", 7.2f, 8.9f, 5.0f),
+	/** 케이지 탑 플레이트 가운데 콜드슈 (탑 플레이트가 있는 케이지에서만 사용, HDMI 로 바디와 연결). */
+	MONITOR("monitor", "cage_cold_shoe", 7.2f, 14.25f, 5.7f);
 
 	public static final AttachmentSlot[] VALUES = values();
 
@@ -654,6 +669,12 @@ public final class RigState {
 		}
 	}
 
+	/** 장착된 그립에 모니터용 탑 플레이트가 있는지. */
+	public static boolean hasTopPlate(ItemStack camera) {
+		AttachmentItem grip = attachment(camera, AttachmentSlot.GRIP);
+		return grip != null && grip.getSpec().topPlate;
+	}
+
 	@Nullable
 	public static AttachmentItem attachment(ItemStack camera, AttachmentSlot slot) {
 		ItemStack s = get(camera, slot);
@@ -719,7 +740,7 @@ public final class RigState {
 		}
 		float cooldownMult = 1.0f;
 		for (AttachmentSlot slot : new AttachmentSlot[] {AttachmentSlot.FLASH, AttachmentSlot.GRIP, AttachmentSlot.VIEWFINDER,
-				AttachmentSlot.FILTER}) {
+				AttachmentSlot.FILTER, AttachmentSlot.MONITOR}) {
 			AttachmentItem item = attachment(camera, slot);
 			if (item == null) {
 				continue;
@@ -730,6 +751,7 @@ public final class RigState {
 				case GRIP -> s.hasGrip = true;
 				case VIEWFINDER -> s.hasFinder = true;
 				case FILTER -> s.hasFilter = true;
+				case MONITOR -> s.hasMonitor = true;
 				default -> { }
 			}
 			s.rangeMin += m.rangeBonus;
@@ -766,6 +788,7 @@ public final class RigState {
 		public boolean hasGrip;
 		public boolean hasFinder;
 		public boolean hasFilter;
+		public boolean hasMonitor;
 		public boolean markTargets;
 		public float photoBokeh;
 		public float photoDistortion;
@@ -1267,6 +1290,10 @@ public class AttachmentItem extends Item {
 		public float photoSaturation = 0.0f;
 		public boolean photoIR = false;
 		public float photoFill = 0.0f;
+		/** 그립: 모니터를 올릴 수 있는 탑 플레이트(콜드슈)가 있는 케이지. */
+		public boolean topPlate = false;
+		/** 모니터: 촬영 화면을 HDMI 로 받아 띄움 (클라이언트 렌더). */
+		public boolean liveView = false;
 
 		// --- 3D 파츠 배치 (소켓 - 파츠 앵커, 모델 픽셀) --------------------------------------
 		public float offsetX;
@@ -1319,6 +1346,8 @@ public class AttachmentItem extends Item {
 		public Spec saturation(float v) { this.photoSaturation = v; return this; }
 		public Spec infrared() { this.photoIR = true; return this; }
 		public Spec fill(float v) { this.photoFill = v; return this; }
+		public Spec topPlate() { this.topPlate = true; return this; }
+		public Spec liveView() { this.liveView = true; return this; }
 		public Spec offset(float x, float y, float z) { this.offsetX = x; this.offsetY = y; this.offsetZ = z; return this; }
 		public Spec pivot(float x, float y, float z) { this.pivotX = x; this.pivotY = y; this.pivotZ = z; return this; }
 		public Spec scale(float s) { this.partScale = s; return this; }
@@ -1365,6 +1394,11 @@ public class AttachmentItem extends Item {
 			if (this.photoSaturation != 0) out.add(bonus("saturation", "+" + Math.round(this.photoSaturation * 100) + "%"));
 			if (this.photoIR) out.add(Text.translatable("tooltip.shutter_rig.infrared").formatted(Formatting.GRAY));
 			if (this.photoFill > 0) out.add(bonus("fill", Math.round(this.photoFill * 100) + "%"));
+			if (this.topPlate) out.add(Text.translatable("tooltip.shutter_rig.top_plate").formatted(Formatting.GRAY));
+			if (this.liveView) {
+				out.add(Text.translatable("tooltip.shutter_rig.live_view").formatted(Formatting.GRAY));
+				out.add(Text.translatable("tooltip.shutter_rig.monitor_req").formatted(Formatting.DARK_GRAY));
+			}
 		}
 
 		private static Text stat(String key, String value) {
@@ -1862,17 +1896,51 @@ public final class ShutterCaptureHandler {
 			if (!(src.getItem() instanceof AttachmentItem att) || att.getSlot() != slot) {
 				return;
 			}
+			if (slot == AttachmentSlot.MONITOR && !RigState.hasTopPlate(camera)) {
+				player.sendMessage(Text.translatable("message.shutter_rig.need_top_plate").formatted(Formatting.RED), true);
+				return;
+			}
 			ItemStack incoming = src.split(1);
 			RigState.set(camera, slot, incoming);
 			if (!old.isEmpty()) {
 				inv.offerOrDrop(old);
 			}
 		}
+		resolveConflicts(player, camera, slot);
 		inv.markDirty();
 		Vec3d eye = player.getEyePos();
 		player.getWorld().playSound(null, eye.x, eye.y, eye.z, ModSounds.ATTACHMENT_SNAP, SoundCategory.PLAYERS, 0.8f,
 				slot == AttachmentSlot.LENS ? 0.9f : 1.1f);
 		ModPackets.sendSyncState(player, rt, now(player));
+	}
+
+	/**
+	 * 모니터는 핫슈 위 공간을 차지하므로 플래시와 함께 쓸 수 없고, 탑 플레이트가 없는 그립으로 바꾸면 내려옵니다.
+	 * 방금 바꾼 슬롯이 우선이며, 밀려난 부품은 인벤토리로 돌려줍니다.
+	 */
+	private static void resolveConflicts(ServerPlayerEntity player, ItemStack camera, AttachmentSlot changed) {
+		AttachmentSlot evict = null;
+		String msg = null;
+		if (changed == AttachmentSlot.MONITOR && !RigState.get(camera, AttachmentSlot.MONITOR).isEmpty()
+				&& !RigState.get(camera, AttachmentSlot.FLASH).isEmpty()) {
+			evict = AttachmentSlot.FLASH;
+			msg = "message.shutter_rig.flash_removed";
+		} else if (changed == AttachmentSlot.FLASH && !RigState.get(camera, AttachmentSlot.FLASH).isEmpty()
+				&& !RigState.get(camera, AttachmentSlot.MONITOR).isEmpty()) {
+			evict = AttachmentSlot.MONITOR;
+			msg = "message.shutter_rig.monitor_removed_flash";
+		} else if (changed == AttachmentSlot.GRIP && !RigState.hasTopPlate(camera)
+				&& !RigState.get(camera, AttachmentSlot.MONITOR).isEmpty()) {
+			evict = AttachmentSlot.MONITOR;
+			msg = "message.shutter_rig.monitor_removed_grip";
+		}
+		if (evict == null) {
+			return;
+		}
+		ItemStack out = RigState.get(camera, evict);
+		RigState.set(camera, evict, ItemStack.EMPTY);
+		player.getInventory().offerOrDrop(out);
+		player.sendMessage(Text.translatable(msg).formatted(Formatting.YELLOW), true);
 	}
 
 	public static void toggleMode(ServerPlayerEntity player) {
@@ -2292,6 +2360,7 @@ public final class WorkbenchRecipes {
 		add(Category.GRIP, ModItems.GRIP_SHOOTING, 1, Items.IRON_INGOT, 3, Items.COPPER_INGOT, 2, Items.REDSTONE, 1,
 				Items.LEATHER, 2);
 		add(Category.GRIP, ModItems.GRIP_CAGE, 1, Items.IRON_INGOT, 8, Items.COAL, 2);
+		add(Category.GRIP, ModItems.GRIP_CAGE_FULL, 1, Items.IRON_INGOT, 12, Items.COPPER_INGOT, 2, Items.COAL, 2, Items.RED_DYE, 1);
 		// --- 파인더 ---------------------------------------------------------------------------
 		add(Category.FINDER, ModItems.FINDER_LOUPE, 1, ModItems.LENS_ELEMENT, 1, Items.IRON_INGOT, 3, Items.COAL, 2,
 				Items.LEATHER, 1);
@@ -2314,6 +2383,8 @@ public final class WorkbenchRecipes {
 		add(Category.FINDER, ModItems.FINDER_ANGLE, 1, ModItems.LENS_ELEMENT, 1, Items.QUARTZ, 1, Items.IRON_INGOT, 2, Items.COPPER_INGOT, 1,
 				Items.LEATHER, 1);
 		add(Category.FINDER, ModItems.FINDER_HOOD, 1, Items.LEATHER, 2, Items.IRON_INGOT, 1, Items.COAL, 2);
+		add(Category.FINDER, ModItems.MONITOR_FIELD, 1, ModItems.IMAGE_SENSOR, 1, Items.GLASS_PANE, 2, Items.COPPER_INGOT, 4,
+				Items.REDSTONE, 4, Items.GLOWSTONE_DUST, 2, Items.IRON_INGOT, 3, Items.COAL, 2, Items.RED_DYE, 1);
 		add(Category.FILTER, ModItems.FILTER_ND, 1, ModItems.OPTICAL_GLASS_BLANK, 1, Items.COAL, 2, Items.IRON_INGOT, 1);
 		add(Category.FILTER, ModItems.FILTER_CPL, 1, ModItems.OPTICAL_GLASS_BLANK, 1, Items.AMETHYST_SHARD, 1, Items.LAPIS_LAZULI, 1,
 				Items.IRON_INGOT, 1);
@@ -2507,7 +2578,10 @@ public final class ShutterRigClient implements ClientModInitializer {
 		CameraAnimations.init();   // playerAnimator: 카메라 든 자세·조준·벌브·반동
 		HudRenderCallback.EVENT.register(ClientRigHud::render);
 		ClientTickEvents.END_CLIENT_TICK.register(ShutterRigClient::tick);
-		WorldRenderEvents.END.register(context -> PhotoCapture.onWorldRenderEnd());
+		WorldRenderEvents.END.register(context -> {
+			MonitorFeed.capture(MinecraftClient.getInstance());
+			PhotoCapture.onWorldRenderEnd();
+		});
 		ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> ClientRigState.reset());
 
 		ClientPlayNetworking.registerGlobalReceiver(ModPackets.SYNC_STATE, (client, handler, buf, sender) -> {
@@ -2952,6 +3026,7 @@ public final class ClientRigHud {
 				case GRIP -> "G";
 				case VIEWFINDER -> "V";
 				case FILTER -> "O";
+				case MONITOR -> "M";
 			};
 			if (on) {
 				ctx.fill(gx, y - 1, gx + 9, y + 8, 0x30FFFFFF);
@@ -3370,6 +3445,19 @@ public class RigAttachmentScreen extends Screen {
 		int listBottom = this.bodyBottom - 4;
 		int visible = Math.max(1, (listBottom - listTop) / ROW_H);
 		this.scroll = MathHelper.clamp(this.scroll, 0, Math.max(0, found.size() - visible));
+		if (this.selected == AttachmentSlot.MONITOR && !RigState.hasTopPlate(cam)) {
+			ClientRigHud.small(ctx, tr, Text.translatable("screen.shutter_rig.need_top_plate").getString(), lx, y + 4, BAD);
+			y += 10;
+			listTop = y;
+			visible = Math.max(1, (listBottom - listTop) / ROW_H);
+			this.scroll = MathHelper.clamp(this.scroll, 0, Math.max(0, found.size() - visible));
+		} else if (this.selected == AttachmentSlot.MONITOR && !RigState.get(cam, AttachmentSlot.FLASH).isEmpty()) {
+			ClientRigHud.small(ctx, tr, Text.translatable("screen.shutter_rig.monitor_flash_note").getString(), lx, y + 4, DIM);
+			y += 10;
+			listTop = y;
+			visible = Math.max(1, (listBottom - listTop) / ROW_H);
+			this.scroll = MathHelper.clamp(this.scroll, 0, Math.max(0, found.size() - visible));
+		}
 		if (found.isEmpty()) {
 			ClientRigHud.small(ctx, tr, Text.translatable("screen.shutter_rig.none_found").getString(), lx, y + 4, FAINT);
 		}
@@ -3539,7 +3627,7 @@ public class RigAttachmentScreen extends Screen {
 			this.close();
 			return true;
 		}
-		if (keyCode >= 49 && keyCode < 49 + AttachmentSlot.VALUES.length) {   // 1~5: 소켓 선택
+		if (keyCode >= 49 && keyCode < 49 + AttachmentSlot.VALUES.length) {   // 1~6: 소켓 선택
 			select(AttachmentSlot.byIndex(keyCode - 49));
 			return true;
 		}
@@ -3881,14 +3969,24 @@ public class CameraBodyRenderer implements BuiltinItemRendererRegistry.DynamicIt
 				continue;   // 렌즈 없이 필터만: 그리지 않음
 			}
 			matrices.push();
-			// pivot 기준으로 크기 조절: world = pivot + scale * (p + offset - pivot)
-			matrices.translate(s.px() / 16.0f, s.py() / 16.0f, s.pz() / 16.0f);
-			matrices.scale(s.scale(), s.scale(), s.scale());
-			matrices.translate((s.ox() - s.px()) / 16.0f, (s.oy() - s.py()) / 16.0f, (s.oz() - s.pz()) / 16.0f);
+			applyPlacement(matrices, s);
 			drawModel(model(mc, att.getPartModel()), matrices, vc, light, overlay);
+			if (slot == AttachmentSlot.MONITOR && att.getSpec().liveView) {
+				MonitorRig.drawScreen(matrices, vertexConsumers, MonitorFeed.isLiveFor(stack, mode));
+			}
 			matrices.pop();
+			if (slot == AttachmentSlot.MONITOR) {
+				MonitorRig.drawCable(mc, matrices, vc, s, light, overlay);
+			}
 		}
 		matrices.pop();
+	}
+
+	/** pivot 기준으로 크기 조절: world = pivot + scale * (p + offset - pivot). */
+	private static void applyPlacement(MatrixStack matrices, PartPlacement s) {
+		matrices.translate(s.px() / 16.0f, s.py() / 16.0f, s.pz() / 16.0f);
+		matrices.scale(s.scale(), s.scale(), s.scale());
+		matrices.translate((s.ox() - s.px()) / 16.0f, (s.oy() - s.py()) / 16.0f, (s.oz() - s.pz()) / 16.0f);
 	}
 
 	private static BakedModel model(MinecraftClient mc, Identifier id) {
@@ -7883,7 +7981,20 @@ public abstract class MouseMixin {
   "stat.shutter_rig.saturation": "Photo colour",
   "stat.shutter_rig.fill": "Fill light",
   "tooltip.shutter_rig.mark": "Marks every target it hits (glowing)",
-  "tooltip.shutter_rig.infrared": "Infrared false-colour photos"
+  "tooltip.shutter_rig.infrared": "Infrared false-colour photos",
+  "item.shutter_rig.grip_cage_full": "Full Cage (Top Plate + Cable Clamp)",
+  "item.shutter_rig.monitor_field": "5.5\" Field Monitor (HDMI)",
+  "slot.shutter_rig.monitor": "Monitor",
+  "socket.shutter_rig.cage_cold_shoe": "Cage Cold Shoe",
+  "tooltip.shutter_rig.top_plate": "Top plate: accepts a field monitor",
+  "tooltip.shutter_rig.live_view": "HDMI live view on the screen",
+  "tooltip.shutter_rig.monitor_req": "Needs a top-plate cage · covers the hot shoe (no flash)",
+  "message.shutter_rig.need_top_plate": "The monitor only mounts on a cage with a top plate",
+  "message.shutter_rig.flash_removed": "The monitor covers the hot shoe, flash removed",
+  "message.shutter_rig.monitor_removed_flash": "Monitor removed to make room for the flash",
+  "message.shutter_rig.monitor_removed_grip": "No top plate, monitor removed",
+  "screen.shutter_rig.need_top_plate": "Mount the full cage first",
+  "screen.shutter_rig.monitor_flash_note": "Mounting removes the flash"
 }
 ```
 
@@ -8005,7 +8116,20 @@ public abstract class MouseMixin {
   "stat.shutter_rig.saturation": "사진 채도",
   "stat.shutter_rig.fill": "보조광",
   "tooltip.shutter_rig.mark": "맞힌 대상을 모두 발광 표시",
-  "tooltip.shutter_rig.infrared": "적외선 가색 사진"
+  "tooltip.shutter_rig.infrared": "적외선 가색 사진",
+  "item.shutter_rig.grip_cage_full": "풀 케이지 (탑 플레이트·케이블 클램프)",
+  "item.shutter_rig.monitor_field": "5.5\" 외장 모니터 (HDMI)",
+  "slot.shutter_rig.monitor": "모니터",
+  "socket.shutter_rig.cage_cold_shoe": "케이지 콜드슈",
+  "tooltip.shutter_rig.top_plate": "탑 플레이트: 외장 모니터 장착 가능",
+  "tooltip.shutter_rig.live_view": "HDMI 라이브 뷰: 화면에 촬영 장면 표시",
+  "tooltip.shutter_rig.monitor_req": "탑 플레이트 케이지 필요 · 핫슈 위 공간을 차지 (플래시와 동시 장착 불가)",
+  "message.shutter_rig.need_top_plate": "모니터는 탑 플레이트가 있는 케이지에만 올릴 수 있습니다",
+  "message.shutter_rig.flash_removed": "모니터가 핫슈 위를 덮어서 플래시를 뺐습니다",
+  "message.shutter_rig.monitor_removed_flash": "플래시를 달기 위해 모니터를 내렸습니다",
+  "message.shutter_rig.monitor_removed_grip": "탑 플레이트가 없어 모니터를 내렸습니다",
+  "screen.shutter_rig.need_top_plate": "풀 케이지를 먼저 장착하세요",
+  "screen.shutter_rig.monitor_flash_note": "장착하면 플래시가 빠집니다"
 }
 ```
 
@@ -8610,6 +8734,13 @@ FONT = {
     "C": ["111", "100", "100", "100", "111"], "-": ["000", "000", "111", "000", "000"],
     ".": ["000", "000", "000", "000", "010"], ":": ["000", "010", "000", "010", "000"],
     " ": ["000", "000", "000", "000", "000"],
+    "S": ["111", "100", "111", "001", "111"], "B": ["110", "101", "110", "101", "110"],
+    "Y": ["101", "101", "010", "010", "010"], "K": ["101", "110", "100", "110", "101"],
+    "P": ["111", "101", "111", "100", "100"], "H": ["101", "101", "111", "101", "101"],
+    "I": ["111", "010", "010", "010", "111"], "/": ["001", "001", "010", "100", "100"],
+    "E": ["111", "100", "110", "100", "111"], "R": ["110", "101", "110", "101", "101"],
+    "L": ["100", "100", "100", "100", "111"], "V": ["101", "101", "101", "101", "010"],
+    "D": ["110", "101", "101", "101", "110"],
 }
 
 
@@ -9423,7 +9554,10 @@ def build_grip_cage():
     m.box([-0.45, 3.0, 5.2], [16.45, 4.0, 10.7], "cage",
           over={"east": ("cage_rail", [0, 0, 16, 2]), "west": ("cage_rail", [0, 0, 16, 2])})
     m.box([12.0, 3.0, 3.1], [15.8, 4.0, 5.2], "cage", skip=("south",))
-    m.box([-1.35, 3.0, 5.6], [-0.45, 12.0, 10.3], "cage")
+    m.box([-1.35, 3.0, 5.6], [-0.45, 8.2, 10.3], "cage")
+    m.box([-1.35, 10.6, 5.6], [-0.45, 12.0, 10.3], "cage")
+    m.box([-1.35, 8.2, 5.6], [-0.45, 10.6, 6.6], "cage")
+    m.box([-1.35, 8.2, 9.6], [-0.45, 10.6, 10.3], "cage")
     m.box([-1.35, 12.0, 6.2], [-0.45, 12.7, 9.8], "cage")
     m.box([-1.35, 12.7, 6.2], [4.6, 13.55, 9.8], "cage", over={"up": ("cage_rail", [0, 0, 16, 8], 90)})
     m.box([1.0, 13.55, 6.7], [3.2, 13.75, 9.3], "metal_dark")
@@ -10280,6 +10414,164 @@ if __name__ == "__main__" and "--extra" in sys.argv:
     render([(body, (0, 0, 0)), (parts["lens_pancake"][0], offset("lens", LA), lpiv, 0.95),
             (parts["finder_hood"][0], offset("viewfinder_loupe", (8, 8, 8)), SOCKETS["viewfinder_loupe"], 1.0)],
            [18, -35, 0], size=512).save(os.path.join(out, "rig_extra4.png"))
+
+
+# ==============================================================================================
+# 1.5.0: 풀 케이지 (탑 플레이트 + 케이블 클램프) · 5.5" 외장 모니터 (차양, 콜드슈 틸트 마운트) · HDMI 선
+def make_monitor_textures():
+    a = solid(32, 32, (34, 35, 38), noise=1.5, seed=401)
+    for y in range(4, 28, 3):
+        a[y, 6:26, :3] -= 10                                  # 뒷면 방열 홈
+    save_tex("monitor_back", a)
+    a = solid(64, 64, (24, 25, 27), noise=1.0, seed=402)      # 앞 베젤 (화면 자리는 렌더러가 덮음)
+    a[3:59, 3:61, :3] = 8
+    for x in (6, 10, 14):
+        a[61:63, x:x + 2, :3] = (90, 92, 96)                  # 아래 버튼
+    save_tex("monitor_bezel", a)
+    save_tex("knob_red", solid(16, 16, (196, 34, 52), noise=6, seed=403))
+    a = solid(16, 16, (18, 18, 19))
+    for y in range(16):
+        a[y, :, :3] += [10, 4, 0, 4][y % 4]
+    save_tex("cable", a)
+    # 대기 화면 (다른 플레이어 / 인벤토리 아이콘): 숲길 느낌의 흐린 장면 (아틀라스가 아닌 직접 텍스처)
+    W, H = 256, 156
+    yy, xx = np.mgrid[0:H, 0:W].astype(np.float32)
+    a = np.zeros((H, W, 4), np.float32); a[..., 3] = 255
+    sky = np.array([150, 178, 196], np.float32); leaf = np.array([46, 78, 40], np.float32); road = np.array([92, 92, 86], np.float32)
+    rng = np.random.default_rng(7)
+    blob = np.zeros((H, W), np.float32)
+    for octv, amp in ((6, 0.55), (12, 0.25), (24, 0.13), (48, 0.07)):
+        g = rng.random((int(H * octv / W) + 2, octv + 2)).astype(np.float32)
+        blob += amp * np.array(Image.fromarray((g * 255).astype(np.uint8)).resize((W, H), Image.BICUBIC), np.float32) / 255
+    blob = np.clip((blob - 0.35) * 2.2, 0, 1)
+    horizon = 0.62 * H
+    t = np.clip((yy - horizon) / (H - horizon), 0, 1)[..., None]
+    base = sky * (1 - t) + road * t
+    canopy = np.clip(blob * 1.5 - (yy / H) * 1.1 + 0.25, 0, 1)[..., None]
+    a[..., :3] = base * (1 - canopy) + leaf * (0.7 + 0.5 * blob[..., None]) * canopy
+    a[..., :3] *= (1 - 0.35 * ((xx - W / 2) ** 2 / (W / 2) ** 2 + (yy - H / 2) ** 2 / (H / 2) ** 2))[..., None]
+    a[..., :3] *= 0.82
+    mdir = os.path.join(ASSETS, "textures/misc"); os.makedirs(mdir, exist_ok=True)
+    Image.fromarray(finish(a), "RGBA").save(os.path.join(mdir, "monitor_standby.png"))
+    # OSD 오버레이 (투명): 위·아래 정보 막대, 3분할선, AF 프레임, 히스토그램 — 상표 없음
+    o = np.zeros((H, W, 4), np.float32)
+    o[0:11, :, :] = (0, 0, 0, 120); o[H - 11:H, :, :] = (0, 0, 0, 120)
+    wht, dim, red = (235, 238, 242, 255), (170, 176, 184, 255), (232, 60, 60, 255)
+    draw_text(o, 4, 3, "STBY", wht)
+    draw_text(o, 30, 3, "4K 60P", dim)
+    draw_text(o, 70, 3, "1H27M", dim)
+    draw_text(o, W - 46, 3, "HDMI", dim)
+    o[3:8, W - 22:W - 7, :] = (235, 238, 242, 255); o[4:7, W - 21:W - 8, :] = (0, 0, 0, 200); o[4:7, W - 21:W - 12, :] = wht; o[4:7, W - 7:W - 5, :] = wht
+    draw_text(o, 4, H - 8, "F2.8", wht)
+    draw_text(o, 28, H - 8, "1/125", wht)
+    draw_text(o, 58, H - 8, "ISO 800", wht)
+    draw_text(o, 98, H - 8, "AWB", dim)
+    o[H - 7:H - 4, W - 10:W - 7, :] = red
+    for fx in (W // 3, 2 * W // 3):
+        o[11:H - 11, fx, :] = (255, 255, 255, 46)
+    for fy in (H // 3, 2 * H // 3):
+        o[fy, :, :] = (255, 255, 255, 46)
+    cxo, cyo, bw, bh = W // 2, H // 2, 18, 12
+    for sx in (-1, 1):
+        for sy in (-1, 1):
+            x0_, y0_ = cxo + sx * bw, cyo + sy * bh
+            o[min(y0_, y0_ - sy * 4):max(y0_, y0_ - sy * 4) + 1, x0_, :] = wht
+            o[y0_, min(x0_, x0_ - sx * 6):max(x0_, x0_ - sx * 6) + 1, :] = wht
+    hx, hy = W - 52, H - 30
+    o[hy:hy + 17, hx:hx + 44, :] = (0, 0, 0, 90)
+    hist = np.exp(-((np.arange(42) - 15) ** 2) / 60.0) * 0.8 + np.exp(-((np.arange(42) - 31) ** 2) / 30.0) * 0.5
+    for i, v in enumerate(hist):
+        hgt = int(v * 15)
+        if hgt:
+            o[hy + 16 - hgt:hy + 16, hx + 1 + i, :] = (230, 232, 236, 170)
+    Image.fromarray(np.clip(o, 0, 255).astype(np.uint8), "RGBA").save(os.path.join(mdir, "monitor_osd.png"))
+
+
+def build_grip_cage_full():
+    m = Model("grip_cage_full")
+    m.box([-0.45, 3.0, 5.2], [16.45, 4.0, 10.7], "cage",
+          over={"east": ("cage_rail", [0, 0, 16, 2]), "west": ("cage_rail", [0, 0, 16, 2])})
+    m.box([12.0, 3.0, 3.1], [15.8, 4.0, 5.2], "cage", skip=("south",))
+    # 왼쪽 판: 포트 창(가운데 비움)
+    m.box([-1.35, 3.0, 5.6], [-0.45, 8.2, 10.3], "cage")
+    m.box([-1.35, 10.6, 5.6], [-0.45, 13.2, 10.3], "cage")
+    m.box([-1.35, 8.2, 5.6], [-0.45, 10.6, 6.6], "cage")
+    m.box([-1.35, 8.2, 9.6], [-0.45, 10.6, 10.3], "cage")
+    # 케이블 클램프 (왼쪽 판 바깥)
+    m.box([-2.25, 10.9, 7.1], [-1.35, 12.2, 8.5], "metal_dark")
+    m.box([-2.35, 11.2, 7.3], [-2.25, 11.9, 8.3], "knob_red", faces=("west",))
+    # 앞 탑 플레이트 (핫슈 앞을 가로질러 카메라에 닿지 않게)
+    m.box([-1.35, 13.2, 4.6], [16.45, 14.0, 6.6], "cage", over={"up": ("cage_rail", [0, 0, 16, 4], 90)})
+    m.box([15.75, 11.9, 4.6], [16.45, 13.2, 6.6], "cage")                       # 오른쪽 기둥 (그립 바깥)
+    for cx in (1.0, 7.2, 13.4):                                                  # 콜드슈 3개
+        m.box([cx - 1.0, 14.0, 4.85], [cx + 1.0, 14.25, 6.35], "metal_dark")
+        m.box([cx - 1.1, 14.25, 4.85], [cx - 0.75, 14.45, 6.35], "metal_silver")
+        m.box([cx + 0.75, 14.25, 4.85], [cx + 1.1, 14.45, 6.35], "metal_silver")
+    m.cyl("y", 7.2, 8.0, 0.95, 2.45, 3.0, "knurl", cap_lo="dial_cap")
+    return m
+
+
+MON_A = (8.0, 2.0, 8.0)       # 모니터 앵커: 콜드슈 발 바닥
+MON_W, MON_H, MON_D = 140 * MM, 88 * MM, 22 * MM
+
+
+def build_monitor_field():
+    m = Model("monitor_field")
+    cx, y0, cz = MON_A
+    m.box([cx - 1.1, y0, cz - 1.1], [cx + 1.1, y0 + 0.3, cz + 1.1], "metal_dark", over={"down": ("flash_foot", [0, 0, 16, 16])})
+    m.cyl("y", cx, cz, 1.2, y0 + 0.3, y0 + 0.8, "knurl", cap_hi="dial_cap", cap_lo="dial_cap")
+    m.box([cx - 0.7, y0 + 0.8, cz - 0.6], [cx + 0.7, y0 + 3.0, cz + 0.6], "metal_dark")          # 브래킷 기둥
+    m.cyl("x", y0 + 3.4, cz, 0.8, cx - 1.0, cx + 1.0, "metal_dark", cap_lo="dial_cap", cap_hi="dial_cap", segs=8)
+    m.cyl("x", y0 + 3.4, cz, 0.9, cx + 1.0, cx + 1.6, "knob_red", cap_hi="knob_red", segs=8)       # 빨간 잠금 손잡이
+    m.box([cx + 1.6, y0 + 2.7, cz - 0.55], [cx + 2.0, y0 + 4.1, cz + 0.55], "knob_red")
+    m.box([cx - 0.6, y0 + 3.6, cz - 0.6], [cx + 0.6, y0 + 4.5, cz + 0.6], "metal_dark")
+    by0 = y0 + 4.5
+    bz0, bz1 = cz - MON_D / 2, cz + MON_D / 2
+    m.rbox([cx - MON_W / 2, by0, bz0], [cx + MON_W / 2, by0 + MON_H, bz1], 0.45, "monitor_back", axis="z",
+           over={"south": ("monitor_bezel", [0, 0, 16, 16])})
+    m.box([cx - MON_W / 2 - 0.5, by0 + 1.3, cz - 0.62], [cx - MON_W / 2, by0 + 2.3, cz + 0.62], "metal_dark")   # HDMI 플러그 쉘
+    m.box([cx - MON_W / 2 - 1.4, by0 + 1.38, cz - 0.55], [cx - MON_W / 2 - 0.5, by0 + 2.22, cz + 0.55], "cable")     # 플러그 부트
+    # 차양 (위·양옆 덮개, 촬영자 쪽으로)
+    hz1 = bz1 + 5.5
+    m.box([cx - MON_W / 2 - 0.25, by0 + MON_H, bz1 - 0.2], [cx + MON_W / 2 + 0.25, by0 + MON_H + 0.25, hz1], "rubber",
+          over={"down": ("hood_inner", [0, 0, 16, 16])})
+    m.box([cx - MON_W / 2 - 0.25, by0 + 0.4, bz1 - 0.2], [cx - MON_W / 2, by0 + MON_H, hz1 - 1.0], "rubber",
+          over={"east": ("hood_inner", [0, 0, 16, 16])})
+    m.box([cx + MON_W / 2, by0 + 0.4, bz1 - 0.2], [cx + MON_W / 2 + 0.25, by0 + MON_H, hz1 - 1.0], "rubber",
+          over={"west": ("hood_inner", [0, 0, 16, 16])})
+    return m
+
+
+def monitor_parts():
+    make_monitor_textures()
+    return {
+        "grip_cage_full": (build_grip_cage_full(), "grip", CAGE_ANCHOR, "grip"),
+        "monitor_field": (build_monitor_field(), "monitor", MON_A, None),
+    }
+
+
+if __name__ == "__main__" and "--monitor" in sys.argv:
+    make_textures()
+    make_extra_textures()
+    parts = monitor_parts()
+    for name, (m, slot, anchor, sock) in parts.items():
+        m.save("rig/" + name)
+        gui_rot = (25, 35, 0) if slot == "monitor" else (25, 215, 0)
+        with open(os.path.join(MODEL_DIR, name + ".json"), "w") as f:
+            json.dump({"parent": f"{NS}:item/rig/{name}", "display": part_display(m, gui_rot=gui_rot)}, f, indent=2)
+    # 낡은 케이지에도 포트 창
+    cage = build_grip_cage()
+    cage.save("rig/grip_cage")
+    out = os.path.join(ROOT, "build/preview"); os.makedirs(out, exist_ok=True)
+    body = build_body()
+    lens = build_lens_std()
+    top = (7.2, 14.0, 5.7)
+    mon = parts["monitor_field"][0]
+    rig = [(body, (0, 0, 0)), (lens, offset("lens", LA), SOCKETS["lens"], 0.9), (parts["grip_cage_full"][0], (0, 0, 0)),
+           (mon, tuple(np.array(top) - np.array(MON_A)), top, 0.72)]
+    render(rig, [16, -30, 0], size=512).save(os.path.join(out, "monitor_back.png"))
+    render(rig, [16, 150, 0], size=512).save(os.path.join(out, "monitor_front.png"))
+    render([(m, (0, 0, 0)) for m in [parts["monitor_field"][0]]], [20, 30, 0], size=256).save(os.path.join(out, "part_monitor.png"))
 ```
 
 ## `tools/gen_sounds.py`

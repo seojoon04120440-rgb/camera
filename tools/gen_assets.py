@@ -50,6 +50,13 @@ FONT = {
     "C": ["111", "100", "100", "100", "111"], "-": ["000", "000", "111", "000", "000"],
     ".": ["000", "000", "000", "000", "010"], ":": ["000", "010", "000", "010", "000"],
     " ": ["000", "000", "000", "000", "000"],
+    "S": ["111", "100", "111", "001", "111"], "B": ["110", "101", "110", "101", "110"],
+    "Y": ["101", "101", "010", "010", "010"], "K": ["101", "110", "100", "110", "101"],
+    "P": ["111", "101", "111", "100", "100"], "H": ["101", "101", "111", "101", "101"],
+    "I": ["111", "010", "010", "010", "111"], "/": ["001", "001", "010", "100", "100"],
+    "E": ["111", "100", "110", "100", "111"], "R": ["110", "101", "110", "101", "101"],
+    "L": ["100", "100", "100", "100", "111"], "V": ["101", "101", "101", "101", "010"],
+    "D": ["110", "101", "101", "101", "110"],
 }
 
 
@@ -863,7 +870,10 @@ def build_grip_cage():
     m.box([-0.45, 3.0, 5.2], [16.45, 4.0, 10.7], "cage",
           over={"east": ("cage_rail", [0, 0, 16, 2]), "west": ("cage_rail", [0, 0, 16, 2])})
     m.box([12.0, 3.0, 3.1], [15.8, 4.0, 5.2], "cage", skip=("south",))
-    m.box([-1.35, 3.0, 5.6], [-0.45, 12.0, 10.3], "cage")
+    m.box([-1.35, 3.0, 5.6], [-0.45, 8.2, 10.3], "cage")
+    m.box([-1.35, 10.6, 5.6], [-0.45, 12.0, 10.3], "cage")
+    m.box([-1.35, 8.2, 5.6], [-0.45, 10.6, 6.6], "cage")
+    m.box([-1.35, 8.2, 9.6], [-0.45, 10.6, 10.3], "cage")
     m.box([-1.35, 12.0, 6.2], [-0.45, 12.7, 9.8], "cage")
     m.box([-1.35, 12.7, 6.2], [4.6, 13.55, 9.8], "cage", over={"up": ("cage_rail", [0, 0, 16, 8], 90)})
     m.box([1.0, 13.55, 6.7], [3.2, 13.75, 9.3], "metal_dark")
@@ -1720,3 +1730,161 @@ if __name__ == "__main__" and "--extra" in sys.argv:
     render([(body, (0, 0, 0)), (parts["lens_pancake"][0], offset("lens", LA), lpiv, 0.95),
             (parts["finder_hood"][0], offset("viewfinder_loupe", (8, 8, 8)), SOCKETS["viewfinder_loupe"], 1.0)],
            [18, -35, 0], size=512).save(os.path.join(out, "rig_extra4.png"))
+
+
+# ==============================================================================================
+# 1.5.0: 풀 케이지 (탑 플레이트 + 케이블 클램프) · 5.5" 외장 모니터 (차양, 콜드슈 틸트 마운트) · HDMI 선
+def make_monitor_textures():
+    a = solid(32, 32, (34, 35, 38), noise=1.5, seed=401)
+    for y in range(4, 28, 3):
+        a[y, 6:26, :3] -= 10                                  # 뒷면 방열 홈
+    save_tex("monitor_back", a)
+    a = solid(64, 64, (24, 25, 27), noise=1.0, seed=402)      # 앞 베젤 (화면 자리는 렌더러가 덮음)
+    a[3:59, 3:61, :3] = 8
+    for x in (6, 10, 14):
+        a[61:63, x:x + 2, :3] = (90, 92, 96)                  # 아래 버튼
+    save_tex("monitor_bezel", a)
+    save_tex("knob_red", solid(16, 16, (196, 34, 52), noise=6, seed=403))
+    a = solid(16, 16, (18, 18, 19))
+    for y in range(16):
+        a[y, :, :3] += [10, 4, 0, 4][y % 4]
+    save_tex("cable", a)
+    # 대기 화면 (다른 플레이어 / 인벤토리 아이콘): 숲길 느낌의 흐린 장면 (아틀라스가 아닌 직접 텍스처)
+    W, H = 256, 156
+    yy, xx = np.mgrid[0:H, 0:W].astype(np.float32)
+    a = np.zeros((H, W, 4), np.float32); a[..., 3] = 255
+    sky = np.array([150, 178, 196], np.float32); leaf = np.array([46, 78, 40], np.float32); road = np.array([92, 92, 86], np.float32)
+    rng = np.random.default_rng(7)
+    blob = np.zeros((H, W), np.float32)
+    for octv, amp in ((6, 0.55), (12, 0.25), (24, 0.13), (48, 0.07)):
+        g = rng.random((int(H * octv / W) + 2, octv + 2)).astype(np.float32)
+        blob += amp * np.array(Image.fromarray((g * 255).astype(np.uint8)).resize((W, H), Image.BICUBIC), np.float32) / 255
+    blob = np.clip((blob - 0.35) * 2.2, 0, 1)
+    horizon = 0.62 * H
+    t = np.clip((yy - horizon) / (H - horizon), 0, 1)[..., None]
+    base = sky * (1 - t) + road * t
+    canopy = np.clip(blob * 1.5 - (yy / H) * 1.1 + 0.25, 0, 1)[..., None]
+    a[..., :3] = base * (1 - canopy) + leaf * (0.7 + 0.5 * blob[..., None]) * canopy
+    a[..., :3] *= (1 - 0.35 * ((xx - W / 2) ** 2 / (W / 2) ** 2 + (yy - H / 2) ** 2 / (H / 2) ** 2))[..., None]
+    a[..., :3] *= 0.82
+    mdir = os.path.join(ASSETS, "textures/misc"); os.makedirs(mdir, exist_ok=True)
+    Image.fromarray(finish(a), "RGBA").save(os.path.join(mdir, "monitor_standby.png"))
+    # OSD 오버레이 (투명): 위·아래 정보 막대, 3분할선, AF 프레임, 히스토그램 — 상표 없음
+    o = np.zeros((H, W, 4), np.float32)
+    o[0:11, :, :] = (0, 0, 0, 120); o[H - 11:H, :, :] = (0, 0, 0, 120)
+    wht, dim, red = (235, 238, 242, 255), (170, 176, 184, 255), (232, 60, 60, 255)
+    draw_text(o, 4, 3, "STBY", wht)
+    draw_text(o, 30, 3, "4K 60P", dim)
+    draw_text(o, 70, 3, "1H27M", dim)
+    draw_text(o, W - 46, 3, "HDMI", dim)
+    o[3:8, W - 22:W - 7, :] = (235, 238, 242, 255); o[4:7, W - 21:W - 8, :] = (0, 0, 0, 200); o[4:7, W - 21:W - 12, :] = wht; o[4:7, W - 7:W - 5, :] = wht
+    draw_text(o, 4, H - 8, "F2.8", wht)
+    draw_text(o, 28, H - 8, "1/125", wht)
+    draw_text(o, 58, H - 8, "ISO 800", wht)
+    draw_text(o, 98, H - 8, "AWB", dim)
+    o[H - 7:H - 4, W - 10:W - 7, :] = red
+    for fx in (W // 3, 2 * W // 3):
+        o[11:H - 11, fx, :] = (255, 255, 255, 46)
+    for fy in (H // 3, 2 * H // 3):
+        o[fy, :, :] = (255, 255, 255, 46)
+    cxo, cyo, bw, bh = W // 2, H // 2, 18, 12
+    for sx in (-1, 1):
+        for sy in (-1, 1):
+            x0_, y0_ = cxo + sx * bw, cyo + sy * bh
+            o[min(y0_, y0_ - sy * 4):max(y0_, y0_ - sy * 4) + 1, x0_, :] = wht
+            o[y0_, min(x0_, x0_ - sx * 6):max(x0_, x0_ - sx * 6) + 1, :] = wht
+    hx, hy = W - 52, H - 30
+    o[hy:hy + 17, hx:hx + 44, :] = (0, 0, 0, 90)
+    hist = np.exp(-((np.arange(42) - 15) ** 2) / 60.0) * 0.8 + np.exp(-((np.arange(42) - 31) ** 2) / 30.0) * 0.5
+    for i, v in enumerate(hist):
+        hgt = int(v * 15)
+        if hgt:
+            o[hy + 16 - hgt:hy + 16, hx + 1 + i, :] = (230, 232, 236, 170)
+    Image.fromarray(np.clip(o, 0, 255).astype(np.uint8), "RGBA").save(os.path.join(mdir, "monitor_osd.png"))
+
+
+def build_grip_cage_full():
+    m = Model("grip_cage_full")
+    m.box([-0.45, 3.0, 5.2], [16.45, 4.0, 10.7], "cage",
+          over={"east": ("cage_rail", [0, 0, 16, 2]), "west": ("cage_rail", [0, 0, 16, 2])})
+    m.box([12.0, 3.0, 3.1], [15.8, 4.0, 5.2], "cage", skip=("south",))
+    # 왼쪽 판: 포트 창(가운데 비움)
+    m.box([-1.35, 3.0, 5.6], [-0.45, 8.2, 10.3], "cage")
+    m.box([-1.35, 10.6, 5.6], [-0.45, 13.2, 10.3], "cage")
+    m.box([-1.35, 8.2, 5.6], [-0.45, 10.6, 6.6], "cage")
+    m.box([-1.35, 8.2, 9.6], [-0.45, 10.6, 10.3], "cage")
+    # 케이블 클램프 (왼쪽 판 바깥)
+    m.box([-2.25, 10.9, 7.1], [-1.35, 12.2, 8.5], "metal_dark")
+    m.box([-2.35, 11.2, 7.3], [-2.25, 11.9, 8.3], "knob_red", faces=("west",))
+    # 앞 탑 플레이트 (핫슈 앞을 가로질러 카메라에 닿지 않게)
+    m.box([-1.35, 13.2, 4.6], [16.45, 14.0, 6.6], "cage", over={"up": ("cage_rail", [0, 0, 16, 4], 90)})
+    m.box([15.75, 11.9, 4.6], [16.45, 13.2, 6.6], "cage")                       # 오른쪽 기둥 (그립 바깥)
+    for cx in (1.0, 7.2, 13.4):                                                  # 콜드슈 3개
+        m.box([cx - 1.0, 14.0, 4.85], [cx + 1.0, 14.25, 6.35], "metal_dark")
+        m.box([cx - 1.1, 14.25, 4.85], [cx - 0.75, 14.45, 6.35], "metal_silver")
+        m.box([cx + 0.75, 14.25, 4.85], [cx + 1.1, 14.45, 6.35], "metal_silver")
+    m.cyl("y", 7.2, 8.0, 0.95, 2.45, 3.0, "knurl", cap_lo="dial_cap")
+    return m
+
+
+MON_A = (8.0, 2.0, 8.0)       # 모니터 앵커: 콜드슈 발 바닥
+MON_W, MON_H, MON_D = 140 * MM, 88 * MM, 22 * MM
+
+
+def build_monitor_field():
+    m = Model("monitor_field")
+    cx, y0, cz = MON_A
+    m.box([cx - 1.1, y0, cz - 1.1], [cx + 1.1, y0 + 0.3, cz + 1.1], "metal_dark", over={"down": ("flash_foot", [0, 0, 16, 16])})
+    m.cyl("y", cx, cz, 1.2, y0 + 0.3, y0 + 0.8, "knurl", cap_hi="dial_cap", cap_lo="dial_cap")
+    m.box([cx - 0.7, y0 + 0.8, cz - 0.6], [cx + 0.7, y0 + 3.0, cz + 0.6], "metal_dark")          # 브래킷 기둥
+    m.cyl("x", y0 + 3.4, cz, 0.8, cx - 1.0, cx + 1.0, "metal_dark", cap_lo="dial_cap", cap_hi="dial_cap", segs=8)
+    m.cyl("x", y0 + 3.4, cz, 0.9, cx + 1.0, cx + 1.6, "knob_red", cap_hi="knob_red", segs=8)       # 빨간 잠금 손잡이
+    m.box([cx + 1.6, y0 + 2.7, cz - 0.55], [cx + 2.0, y0 + 4.1, cz + 0.55], "knob_red")
+    m.box([cx - 0.6, y0 + 3.6, cz - 0.6], [cx + 0.6, y0 + 4.5, cz + 0.6], "metal_dark")
+    by0 = y0 + 4.5
+    bz0, bz1 = cz - MON_D / 2, cz + MON_D / 2
+    m.rbox([cx - MON_W / 2, by0, bz0], [cx + MON_W / 2, by0 + MON_H, bz1], 0.45, "monitor_back", axis="z",
+           over={"south": ("monitor_bezel", [0, 0, 16, 16])})
+    m.box([cx - MON_W / 2 - 0.5, by0 + 1.3, cz - 0.62], [cx - MON_W / 2, by0 + 2.3, cz + 0.62], "metal_dark")   # HDMI 플러그 쉘
+    m.box([cx - MON_W / 2 - 1.4, by0 + 1.38, cz - 0.55], [cx - MON_W / 2 - 0.5, by0 + 2.22, cz + 0.55], "cable")     # 플러그 부트
+    # 차양 (위·양옆 덮개, 촬영자 쪽으로)
+    hz1 = bz1 + 5.5
+    m.box([cx - MON_W / 2 - 0.25, by0 + MON_H, bz1 - 0.2], [cx + MON_W / 2 + 0.25, by0 + MON_H + 0.25, hz1], "rubber",
+          over={"down": ("hood_inner", [0, 0, 16, 16])})
+    m.box([cx - MON_W / 2 - 0.25, by0 + 0.4, bz1 - 0.2], [cx - MON_W / 2, by0 + MON_H, hz1 - 1.0], "rubber",
+          over={"east": ("hood_inner", [0, 0, 16, 16])})
+    m.box([cx + MON_W / 2, by0 + 0.4, bz1 - 0.2], [cx + MON_W / 2 + 0.25, by0 + MON_H, hz1 - 1.0], "rubber",
+          over={"west": ("hood_inner", [0, 0, 16, 16])})
+    return m
+
+
+def monitor_parts():
+    make_monitor_textures()
+    return {
+        "grip_cage_full": (build_grip_cage_full(), "grip", CAGE_ANCHOR, "grip"),
+        "monitor_field": (build_monitor_field(), "monitor", MON_A, None),
+    }
+
+
+if __name__ == "__main__" and "--monitor" in sys.argv:
+    make_textures()
+    make_extra_textures()
+    parts = monitor_parts()
+    for name, (m, slot, anchor, sock) in parts.items():
+        m.save("rig/" + name)
+        gui_rot = (25, 35, 0) if slot == "monitor" else (25, 215, 0)
+        with open(os.path.join(MODEL_DIR, name + ".json"), "w") as f:
+            json.dump({"parent": f"{NS}:item/rig/{name}", "display": part_display(m, gui_rot=gui_rot)}, f, indent=2)
+    # 낡은 케이지에도 포트 창
+    cage = build_grip_cage()
+    cage.save("rig/grip_cage")
+    out = os.path.join(ROOT, "build/preview"); os.makedirs(out, exist_ok=True)
+    body = build_body()
+    lens = build_lens_std()
+    top = (7.2, 14.0, 5.7)
+    mon = parts["monitor_field"][0]
+    rig = [(body, (0, 0, 0)), (lens, offset("lens", LA), SOCKETS["lens"], 0.9), (parts["grip_cage_full"][0], (0, 0, 0)),
+           (mon, tuple(np.array(top) - np.array(MON_A)), top, 0.72)]
+    render(rig, [16, -30, 0], size=512).save(os.path.join(out, "monitor_back.png"))
+    render(rig, [16, 150, 0], size=512).save(os.path.join(out, "monitor_front.png"))
+    render([(m, (0, 0, 0)) for m in [parts["monitor_field"][0]]], [20, 30, 0], size=256).save(os.path.join(out, "part_monitor.png"))

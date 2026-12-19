@@ -113,5 +113,18 @@
   "stat.shutter_rig.saturation": "사진 채도",
   "stat.shutter_rig.fill": "보조광",
   "tooltip.shutter_rig.mark": "맞힌 대상을 모두 발광 표시",
-  "tooltip.shutter_rig.infrared": "적외선 가색 사진"
+  "tooltip.shutter_rig.infrared": "적외선 가색 사진",
+  "item.shutter_rig.grip_cage_full": "풀 케이지 (탑 플레이트·케이블 클램프)",
+  "item.shutter_rig.monitor_field": "5.5\" 외장 모니터 (HDMI)",
+  "slot.shutter_rig.monitor": "모니터",
+  "socket.shutter_rig.cage_cold_shoe": "케이지 콜드슈",
+  "tooltip.shutter_rig.top_plate": "탑 플레이트: 외장 모니터 장착 가능",
+  "tooltip.shutter_rig.live_view": "HDMI 라이브 뷰: 화면에 촬영 장면 표시",
+  "tooltip.shutter_rig.monitor_req": "탑 플레이트 케이지 필요 · 핫슈 위 공간을 차지 (플래시와 동시 장착 불가)",
+  "message.shutter_rig.need_top_plate": "모니터는 탑 플레이트가 있는 케이지에만 올릴 수 있습니다",
+  "message.shutter_rig.flash_removed": "모니터가 핫슈 위를 덮어서 플래시를 뺐습니다",
+  "message.shutter_rig.monitor_removed_flash": "플래시를 달기 위해 모니터를 내렸습니다",
+  "message.shutter_rig.monitor_removed_grip": "탑 플레이트가 없어 모니터를 내렸습니다",
+  "screen.shutter_rig.need_top_plate": "풀 케이지를 먼저 장착하세요",
+  "screen.shutter_rig.monitor_flash_note": "장착하면 플래시가 빠집니다"
 }
