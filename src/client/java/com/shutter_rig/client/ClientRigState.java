@@ -33,6 +33,18 @@ public final class ClientRigState {
 
 	// --- 시간 ---------------------------------------------------------------------------------
 	public static int ticks;
+	/** 카메라를 든 동안 몹을 그릴 최대 거리 (렌즈 최대 사거리 + 여유). 0 = 바닐라. 매 틱 갱신. */
+	public static volatile double extendedRenderRange;
+
+	public static void updateRenderRange(net.minecraft.client.network.ClientPlayerEntity player) {
+		ItemStack cam = heldCamera(player);
+		if (cam.isEmpty() || com.shutter_rig.RigState.attachment(cam, com.shutter_rig.AttachmentSlot.LENS) == null) {
+			extendedRenderRange = 0.0;
+			return;
+		}
+		com.shutter_rig.RigState.Stats st = com.shutter_rig.RigState.stats(cam);
+		extendedRenderRange = Math.max(st.rangeMin, st.rangeMax) + 12.0;
+	}
 
 	// --- 줌 / 조준 ----------------------------------------------------------------------------
 	private static final Map<Item, Float> FOCAL = new HashMap<>();

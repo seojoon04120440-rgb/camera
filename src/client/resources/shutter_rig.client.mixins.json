@@ -4,6 +4,7 @@
   "package": "com.shutter_rig.mixin.client",
   "compatibilityLevel": "JAVA_17",
   "client": [
+    "EntityRenderRangeMixin",
     "GameRendererMixin",
     "InGameHudMixin",
     "MinecraftClientMixin",

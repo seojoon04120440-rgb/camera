@@ -123,6 +123,7 @@ public final class ShutterRigClient implements ClientModInitializer {
 		ClientPlayerEntity player = client.player;
 		ClientRigState.ticks++;
 		CameraAnimations.tick(client);
+		ClientRigState.updateRenderRange(client.player);
 		if (player == null) {
 			return;
 		}
