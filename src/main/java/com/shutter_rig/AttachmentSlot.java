@@ -21,7 +21,9 @@ public enum AttachmentSlot {
 	/** 렌즈 앞 필터 나사산 (실제 위치는 장착된 렌즈를 따라감, PartPlacement). */
 	FILTER("filter", "filter_thread", 7.2f, 8.9f, 5.0f),
 	/** 케이지 탑 플레이트 가운데 콜드슈 (탑 플레이트가 있는 케이지에서만 사용, HDMI 로 바디와 연결). */
-	MONITOR("monitor", "cage_cold_shoe", 7.2f, 14.25f, 5.7f);
+	MONITOR("monitor", "cage_cold_shoe", 7.2f, 14.25f, 5.7f),
+	/** SD 카드 덮개 (그립 쪽 옆면). 파츠 모델 없음, 사진 모드는 카드가 있어야 찍힘. */
+	CARD("card", "card_door", 16.0f, 7.0f, 8.0f);
 
 	public static final AttachmentSlot[] VALUES = values();
 

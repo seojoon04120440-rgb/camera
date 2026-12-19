@@ -210,7 +210,8 @@ public class RigAttachmentScreen extends Screen {
 				ctx.fill(lx - 4, rowY - 1, lx - 2, rowY + 18, ACCENT);
 			}
 			ClientRigHud.small(ctx, tr, slot.socketName().getString().toUpperCase(Locale.ROOT), lx, rowY, labelCol);
-			String name = att.isEmpty() ? "—" : att.getName().getString();
+			boolean enabled = RigState.body(cam).slotEnabled(slot);
+			String name = !enabled ? Text.translatable("screen.shutter_rig.slot_none").getString() : att.isEmpty() ? "—" : att.getName().getString();
 			name = tr.trimToWidth(name, 82);
 			ctx.drawText(tr, name, lx, rowY + 8, att.isEmpty() ? FAINT : TEXT, false);
 
@@ -241,7 +242,7 @@ public class RigAttachmentScreen extends Screen {
 					return f;
 				}
 			}
-			return new float[] {slot.socketX, slot.socketY, slot.socketZ};
+			return RigState.body(cam).socket(slot);
 		}
 		float[] b = CameraBodyRenderer.bounds(mc.getBakedModelManager().getModel(att.getPartModel()));
 		return new float[] {s.placeX((b[0] + b[3]) * 0.5f), s.placeY((b[1] + b[4]) * 0.5f), s.placeZ((b[2] + b[5]) * 0.5f)};
@@ -296,7 +297,8 @@ public class RigAttachmentScreen extends Screen {
 		for (int i = 0; i < inv.size(); i++) {
 			boolean allowed = (i < PlayerInventory.MAIN_SIZE || i == PlayerInventory.OFF_HAND_SLOT) && i != inv.selectedSlot;
 			ItemStack st = inv.getStack(i);
-			if (allowed && st.getItem() instanceof AttachmentItem att && att.getSlot() == this.selected) {
+			if (allowed && st.getItem() instanceof AttachmentItem att && att.getSlot() == this.selected
+					&& RigState.body(cam).rejectReason(att.getSlot(), att.getSpec()) == null) {
 				found.add(new int[] {i});
 			}
 		}

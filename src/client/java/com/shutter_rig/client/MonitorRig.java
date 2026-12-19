@@ -14,6 +14,7 @@ import net.minecraft.client.texture.Sprite;
 import net.minecraft.client.util.math.MatrixStack;
 import net.minecraft.screen.PlayerScreenHandler;
 
+import com.shutter_rig.BodySpec;
 import com.shutter_rig.PartPlacement;
 import com.shutter_rig.ShutterRigMod;
 
@@ -40,15 +41,6 @@ final class MonitorRig {
 	/** 모니터 쪽 플러그 부트 끝 (모델 좌표). */
 	private static final float[] PLUG_TIP = {8f - MON_W / 2f - 1.4f, BY0 + 1.8f, 8f};
 
-	// 바디 좌표: 케이블 경유점 (클램프 중심 -1.8, 11.55, 7.8 / 포트 창 중심 y 9.4, z 8.1)
-	private static final float[][] VIA = {
-			{-2.6f, 18.6f, 5.9f},
-			{-3.3f, 16.2f, 6.6f},
-			{-2.9f, 13.3f, 7.4f},
-			{-1.8f, 11.55f, 7.8f},
-			{-2.3f, 10.1f, 8.1f},
-			{-1.6f, 9.4f, 8.1f},
-	};
 	private static final float CABLE_R = 0.42f;
 	private static final int SIDES = 7;
 	private static final int STEPS = 7;
@@ -79,14 +71,13 @@ final class MonitorRig {
 		textVertex(osd, pos, x0, y1, zo, 0f, 0f, full);
 	}
 
-	// 바디 뒷면 3" 틸트 LCD (camera_body_base: 유리 1.1~10.5 × 4.7~10.2, 앞면 z 10.74) — 테두리 0.15px 남김
-	private static final float LCD_X0 = 1.25f, LCD_X1 = 10.35f, LCD_Y0 = 4.85f, LCD_Y1 = 10.05f, LCD_Z = 10.74f;
 
 	/**
 	 * 바디 좌표계 상태에서 호출. 렌즈가 없으면 실제 카메라처럼 꺼진 화면(원래 텍스처)을 둡니다.
 	 * 피드는 모니터 비율(1.648)이라 LCD 비율에 맞게 위아래를 살짝 잘라 붙입니다.
 	 */
-	static void drawLcd(MatrixStack matrices, VertexConsumerProvider buffers, boolean live) {
+	static void drawLcd(MatrixStack matrices, VertexConsumerProvider buffers, boolean live, BodySpec body) {
+		float LCD_X0 = body.lcd[0], LCD_Y0 = body.lcd[1], LCD_X1 = body.lcd[2], LCD_Y1 = body.lcd[3], LCD_Z = body.lcd[4];
 		MatrixStack.Entry e = matrices.peek();
 		Matrix4f pos = e.getPositionMatrix();
 		Matrix3f nrm = e.getNormalMatrix();
@@ -128,7 +119,12 @@ final class MonitorRig {
 	// HDMI 케이블
 
 	/** 바디 좌표계 상태(파츠 변환 전)에서 호출. */
-	static void drawCable(MinecraftClient mc, MatrixStack matrices, VertexConsumer vc, PartPlacement mon, int light, int overlay) {
+	static void drawCable(MinecraftClient mc, MatrixStack matrices, VertexConsumer vc, PartPlacement mon, int light, int overlay,
+			BodySpec body) {
+		float[][] VIA = body.cableVia;
+		if (VIA == null || VIA.length == 0) {
+			return;
+		}
 		Sprite sprite = mc.getSpriteAtlas(PlayerScreenHandler.BLOCK_ATLAS_TEXTURE).apply(ShutterRigMod.id("item/rig/cable"));
 		MatrixStack.Entry e = matrices.peek();
 		Matrix4f pos = e.getPositionMatrix();

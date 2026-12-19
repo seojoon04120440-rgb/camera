@@ -1,6 +1,7 @@
 {
   "replace": false,
   "values": [
-    "shutter_rig:optics_workbench"
+    "shutter_rig:optics_workbench",
+    "shutter_rig:photo_laptop"
   ]
 }

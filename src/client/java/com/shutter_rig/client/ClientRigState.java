@@ -169,7 +169,7 @@ public final class ClientRigState {
 		if (!stats.hasLens) {
 			return vanilla;
 		}
-		double half = FrameMath.halfTanV(focal(stats)) / stats.aimMagnification;
+		double half = FrameMath.halfTanV(stats.frameFocal(focal(stats))) / stats.aimMagnification;
 		double target = Math.toDegrees(2.0 * Math.atan(half));
 		return vanilla + (target - vanilla) * t;
 	}
@@ -220,7 +220,7 @@ public final class ClientRigState {
 		Vec3d eye = camera.getPos();
 		FrameMath.Basis basis = FrameMath.Basis.of(camera.getPitch(), camera.getYaw());
 		float f = focal(stats);
-		double halfTan = FrameMath.halfTanV(f * (aimingNow ? stats.aimMagnification : 1.0f));
+		double halfTan = FrameMath.halfTanV(stats.frameFocal(f) * (aimingNow ? stats.aimMagnification : 1.0f));
 		double range = stats.rangeAt(f);
 		double centerR = stats.centerRadius(aimingNow);
 		boolean anyCenter = false;

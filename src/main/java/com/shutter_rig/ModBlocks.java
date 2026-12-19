@@ -26,6 +26,15 @@ public final class ModBlocks {
 	public static final ScreenHandlerType<WorkbenchScreenHandler> WORKBENCH_SCREEN = Registry.register(Registries.SCREEN_HANDLER,
 			ShutterRigMod.id("optics_workbench"), new ScreenHandlerType<>(WorkbenchScreenHandler::new, FeatureFlags.VANILLA_FEATURES));
 
+	/** 사진 작업 노트북: SD 카드 → 앨범 옮기기, 인화, 카드 비우기. */
+	public static final com.shutter_rig.photo.LaptopBlock PHOTO_LAPTOP = Registry.register(Registries.BLOCK, ShutterRigMod.id("photo_laptop"),
+			new com.shutter_rig.photo.LaptopBlock(AbstractBlock.Settings.create().mapColor(MapColor.GRAY).strength(1.5f, 4.0f)
+					.sounds(BlockSoundGroup.METAL).nonOpaque()));
+	public static final Item PHOTO_LAPTOP_ITEM = Registry.register(Registries.ITEM, ShutterRigMod.id("photo_laptop"),
+			new BlockItem(PHOTO_LAPTOP, new Item.Settings()));
+	public static final ScreenHandlerType<com.shutter_rig.photo.LaptopScreenHandler> LAPTOP_SCREEN = Registry.register(Registries.SCREEN_HANDLER,
+			ShutterRigMod.id("photo_laptop"), new ScreenHandlerType<>(com.shutter_rig.photo.LaptopScreenHandler::new, FeatureFlags.VANILLA_FEATURES));
+
 	private ModBlocks() {
 	}
 

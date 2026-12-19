@@ -28,6 +28,8 @@ import net.minecraft.util.Formatting;
 import net.minecraft.util.Identifier;
 
 import com.shutter_rig.AttachmentItem;
+import com.shutter_rig.AttachmentSlot;
+import com.shutter_rig.SdCardItem;
 import com.shutter_rig.CameraBodyItem;
 import com.shutter_rig.ModItems;
 import com.shutter_rig.ModPackets;
@@ -68,22 +70,53 @@ public final class ShutterRigClient implements ClientModInitializer {
 		ModelLoadingPlugin.register(context -> {
 			List<Identifier> ids = new ArrayList<>();
 			ids.add(BODY_MODEL);
+			for (CameraBodyItem body : ModItems.BODIES) {
+				ids.add(body.getBody().model);
+			}
 			for (AttachmentItem item : ModItems.ATTACHMENTS) {
 				ids.add(item.getPartModel());
 			}
 			context.addModels(ids);
 		});
-		BuiltinItemRendererRegistry.INSTANCE.register(ModItems.CAMERA_BODY, new CameraBodyRenderer());
+		CameraBodyRenderer bodyRenderer = new CameraBodyRenderer();
+		for (CameraBodyItem body : ModItems.BODIES) {
+			BuiltinItemRendererRegistry.INSTANCE.register(body, bodyRenderer);
+		}
 		ParticleFactoryRegistry.getInstance().register(ShutterRigMod.FOCUS_BRACKET, FocusBracketParticle.Factory::new);
 
 		HandledScreens.register(ModBlocks.WORKBENCH_SCREEN, WorkbenchScreen::new);
+		// SD 카드 · 노트북 · 앨범 · 인화 사진
+		HandledScreens.register(ModBlocks.LAPTOP_SCREEN, com.shutter_rig.client.photo.LaptopScreen::new);
+		com.shutter_rig.photo.AlbumItem.clientOpener = hand -> net.minecraft.client.MinecraftClient.getInstance()
+				.setScreen(new com.shutter_rig.client.photo.AlbumScreen(hand));
+		BuiltinItemRendererRegistry.INSTANCE.register(ModItems.PHOTO_PRINT, new com.shutter_rig.client.photo.PhotoPrintRenderer());
+		net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking.registerGlobalReceiver(com.shutter_rig.photo.PhotoStore.DATA,
+				(client, handler, buf, sender) -> {
+					java.util.UUID id = buf.readUuid();
+					boolean found = buf.readBoolean();
+					byte[] data = found ? buf.readByteArray(com.shutter_rig.photo.PhotoStore.MAX_BYTES) : null;
+					com.shutter_rig.client.photo.PhotoCache.onData(client, id, found, data);
+				});
+		net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking.registerGlobalReceiver(com.shutter_rig.photo.PhotoStore.SAVED,
+				(client, handler, buf, sender) -> buf.readUuid());
+		net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents.DISCONNECT.register((handler, client) ->
+				client.execute(com.shutter_rig.client.photo.PhotoCache::clear));
 		CameraAnimations.init();   // playerAnimator: 카메라 든 자세·조준·벌브·반동
 		HudRenderCallback.EVENT.register(ClientRigHud::render);
 		ClientTickEvents.END_CLIENT_TICK.register(ShutterRigClient::tick);
 		// 바닐라는 아이템 사용(우클릭 홀드 = 줌) 중 좌클릭 입력을 그냥 버림 → 그 전에 가로채서 셔터로
 		ClientTickEvents.START_CLIENT_TICK.register(client -> {
-			if (client.player == null || client.currentScreen != null || !client.player.isUsingItem()
-					|| !isHoldingCamera(client)) {
+			if (client.player == null || client.currentScreen != null || !isHoldingCamera(client)) {
+				return;
+			}
+			// 연사: 좌클릭을 누르고 있으면 쿨다운이 끝날 때마다 계속 촬영 (공격 모드, 연사 가능한 바디만)
+			ItemStack held = ClientRigState.heldCamera(client.player);
+			if (client.options.attackKey.isPressed() && !held.isEmpty() && RigState.body(held).burst
+					&& RigState.getMode(held) == RigState.Mode.ATTACK && ClientRigState.cooldownRemaining() <= 0
+					&& ClientRigState.bulbCharge < 0.0f && System.nanoTime() - ClientRigState.lastShotNanos > 120_000_000L) {
+				onShutterPressed(client);
+			}
+			if (!client.player.isUsingItem()) {
 				return;
 			}
 			if (client.options.attackKey.wasPressed()) {
@@ -237,6 +270,15 @@ public final class ShutterRigClient implements ClientModInitializer {
 	private static void takePhoto(MinecraftClient client, ItemStack cam, float longExposureSeconds) {
 		RigState.Stats stats = RigState.stats(cam);
 		if (!stats.hasLens) {
+			return;
+		}
+		ItemStack card = RigState.get(cam, AttachmentSlot.CARD);
+		if (card.isEmpty()) {
+			client.player.sendMessage(Text.translatable("message.shutter_rig.no_card").formatted(Formatting.RED), true);
+			return;
+		}
+		if (SdCardItem.free(card) <= 0) {
+			client.player.sendMessage(Text.translatable("message.shutter_rig.card_full").formatted(Formatting.RED), true);
 			return;
 		}
 		if (ClientRigState.cooldownRemaining() > 0) {

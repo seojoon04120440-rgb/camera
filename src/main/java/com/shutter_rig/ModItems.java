@@ -20,8 +20,46 @@ import net.minecraft.util.Rarity;
  */
 public final class ModItems {
 	// --- 베이스 바디 ------------------------------------------------------------------------------
-	public static final CameraBodyItem CAMERA_BODY = register("camera_body",
-			new CameraBodyItem(new Item.Settings().maxCount(1).fireproof().rarity(Rarity.EPIC)));
+	/** 기본 APS-C 바디 (α6700 계열). 케이지·모니터 케이블 경로가 이 바디 기준. 균형형, 연사 가능. */
+	public static final CameraBodyItem CAMERA_BODY = body("camera_body", new BodySpec("camera_body", "camera_body_base")
+			.cage().cable(BodySpec.CAGE_CABLE).card(16.0f, 7.0f, 8.0f));
+
+	/** 풀프레임: 같은 렌즈도 화각이 넓어지고 한 방이 셈, 대신 느림. EVF 가 가운데 혹 위. */
+	public static final CameraBodyItem CAMERA_BODY_FF = body("camera_body_ff", new BodySpec("camera_body_ff", "camera_body_ff_base")
+			.sensor(1.53f).damage(1.3f).cooldown(1.2f)
+			.move(AttachmentSlot.FLASH, 0.0f, 2.4f, 0.55f).evf(4.95f, 2.19f, 0.15f).lcdMount(0.0f, 0.0f, 0.4f)
+			.lcd(1.25f, 4.85f, 10.35f, 10.05f, 11.14f).card(16.4f, 7.9f, 8.3f));
+
+	/** 브이로그 컴팩트: EVF 없음, 셔터가 빨라 한 방은 약하지만 연사가 빠름. */
+	public static final CameraBodyItem CAMERA_BODY_VLOG = body("camera_body_vlog", new BodySpec("camera_body_vlog", "camera_body_vlog_base")
+			.noEvf().damage(0.42f).cooldown(0.32f).bulb(0.8f, 0.0f, 0.0f)
+			.move(AttachmentSlot.FLASH, 0.0f, -0.2f, 0.55f).lcdMount(0.0f, 0.0f, -0.45f)
+			.lcd(1.15f, 4.6f, 10.45f, 10.4f, 10.29f).card(15.6f, 7.2f, 7.8f));
+
+	/** 레트로 필름 감성: 단발(연사 없음), 한 방이 가장 셈, 사진에 필름 색감. */
+	public static final CameraBodyItem CAMERA_BODY_FILM = body("camera_body_film", new BodySpec("camera_body_film", "camera_body_film_base")
+			.sensor(1.53f).damage(1.6f).cooldown(1.45f).singleShot().film(1.0f)
+			.move(AttachmentSlot.FLASH, 0.0f, 2.6f, 0.125f).evf(4.95f, 2.04f, -0.65f).lcdMount(0.0f, 0.0f, -0.1f)
+			.lcd(1.35f, 5.05f, 10.05f, 10.25f, 10.64f).card(16.2f, 7.6f, 8.0f));
+
+	/** 시네마 박스: EVF 없음, 탑 핸들 콜드슈에 모니터를 바로 올림, 벌브·광역 특화. */
+	public static final CameraBodyItem CAMERA_BODY_CINE = body("camera_body_cine", new BodySpec("camera_body_cine", "camera_body_cine_base")
+			.sensor(1.53f).noEvf().topHandle().damage(0.85f).cooldown(0.9f).peripheral(1.3f).bulb(1.6f, 0.4f, 3.0f)
+			.move(AttachmentSlot.FLASH, 0.0f, 3.0f, -1.0f).move(AttachmentSlot.MONITOR, 0.0f, 1.5f, 1.3f)
+			.lcdMount(0.0f, 0.0f, 0.85f).lcd(1.25f, 4.75f, 10.35f, 10.35f, 11.59f).card(16.3f, 7.0f, 8.4f)
+			.cable(new float[][] {{-2.6f, 20.2f, 7.2f}, {-3.0f, 17.4f, 7.6f}, {-2.6f, 14.4f, 8.0f}, {-1.6f, 11.2f, 8.2f}, {-1.4f, 7.0f, 7.4f}}));
+
+	public static final List<CameraBodyItem> BODIES = List.of(CAMERA_BODY, CAMERA_BODY_FF, CAMERA_BODY_VLOG, CAMERA_BODY_FILM, CAMERA_BODY_CINE);
+
+	// --- SD 카드 (사진 모드 저장 매체, 용량 등급) ------------------------------------------------
+	public static final SdCardItem SD_CARD_16 = register("sd_card_16", new SdCardItem(new Item.Settings().maxCount(1), 24, "16GB"));
+	public static final SdCardItem SD_CARD_64 = register("sd_card_64", new SdCardItem(new Item.Settings().maxCount(1).rarity(Rarity.UNCOMMON), 96, "64GB"));
+	public static final SdCardItem SD_CARD_256 = register("sd_card_256", new SdCardItem(new Item.Settings().maxCount(1).rarity(Rarity.RARE), 384, "256GB"));
+	public static final List<SdCardItem> CARDS = List.of(SD_CARD_16, SD_CARD_64, SD_CARD_256);
+	public static final com.shutter_rig.photo.AlbumItem PHOTO_ALBUM = register("photo_album",
+			new com.shutter_rig.photo.AlbumItem(new Item.Settings().maxCount(1)));
+	public static final com.shutter_rig.photo.PhotoPrintItem PHOTO_PRINT = register("photo_print",
+			new com.shutter_rig.photo.PhotoPrintItem(new Item.Settings().maxCount(16)));
 
 	// --- 렌즈 (앵커 8,8,24 → E 마운트 7.2,8.9,5.48) ------------------------------------------
 	/** 표준 줌 18-50mm F2.8 (기본 렌즈). 밸런스형. */
@@ -73,13 +111,13 @@ public final class ModItems {
 					.pivot(7.2f, 4.0f, 8.0f).scale(0.6f));
 	/** 알루미늄 케이지 + 아르카 플레이트. 묵직함: 넉백·중앙 배율·벌브 반경 증가. */
 	public static final AttachmentItem GRIP_CAGE = attachment("grip_cage", AttachmentSlot.GRIP, Rarity.UNCOMMON,
-			AttachmentItem.Spec.mod().knockbackBonus(0.35f).centerBonus(0.0f, 0.2f).bulbMods(1.0f, 1.5f).cooldownMult(0.95f)
+			AttachmentItem.Spec.mod().cageOnly().knockbackBonus(0.35f).centerBonus(0.0f, 0.2f).bulbMods(1.0f, 1.5f).cooldownMult(0.95f)
 					.offset(0.0f, 0.0f, 0.0f)
 					.pivot(7.2f, 4.0f, 8.0f).scale(1.0f));
 
 	/** 풀 케이지: 왼쪽 판 케이블 클램프 + 앞쪽 탑 플레이트(콜드슈 3개). 외장 모니터를 올릴 수 있음. */
 	public static final AttachmentItem GRIP_CAGE_FULL = attachment("grip_cage_full", AttachmentSlot.GRIP, Rarity.RARE,
-			AttachmentItem.Spec.mod().knockbackBonus(0.4f).centerBonus(0.0f, 0.25f).bulbMods(1.0f, 2.0f).cooldownMult(0.95f).topPlate()
+			AttachmentItem.Spec.mod().cageOnly().knockbackBonus(0.4f).centerBonus(0.0f, 0.25f).bulbMods(1.0f, 2.0f).cooldownMult(0.95f).topPlate()
 					.offset(0.0f, 0.0f, 0.0f)
 					.pivot(7.2f, 4.0f, 8.0f).scale(1.0f));
 
@@ -93,7 +131,7 @@ public final class ModItems {
 	// --- 뷰파인더 (EVF 접안부 / LCD) ----------------------------------------------------------
 	/** 3x LCD 루페. 사거리·중앙 영역 증가, 조준 확대 ×1.2, AF 보조 상시 표시. */
 	public static final AttachmentItem FINDER_LOUPE = attachment("finder_loupe", AttachmentSlot.VIEWFINDER, Rarity.RARE,
-			AttachmentItem.Spec.mod().rangeBonus(8.0f).centerBonus(0.05f, 0.0f).magnify(1.2f).afAssist()
+			AttachmentItem.Spec.mod().lcdMount().rangeBonus(8.0f).centerBonus(0.05f, 0.0f).magnify(1.2f).afAssist()
 					.offset(-2.2f, -0.55f, 2.74f)
 					.pivot(5.8f, 7.45f, 10.74f).scale(0.8f));
 	/** 대형 아이컵. 가벼운 사거리 보정 + 노출 회복 증가. */
@@ -160,7 +198,7 @@ public final class ModItems {
 					.pivot(2.25f, 11.56f, 11.27f).scale(0.9f));
 	/** LCD 차양 후드. AF 상시 표시 · 노출 회복 ×1.1. */
 	public static final AttachmentItem FINDER_HOOD = attachment("finder_hood", AttachmentSlot.VIEWFINDER, Rarity.UNCOMMON,
-			AttachmentItem.Spec.mod().afAssist().regen(1.1f).rangeBonus(2.0f)
+			AttachmentItem.Spec.mod().lcdMount().afAssist().regen(1.1f).rangeBonus(2.0f)
 					.offset(-2.2f, -0.55f, 2.74f)
 					.pivot(5.8f, 7.45f, 10.74f).scale(1.0f));
 
@@ -210,7 +248,14 @@ public final class ModItems {
 					.displayName(Text.translatable("itemGroup.shutter_rig.main"))
 					.entries((context, entries) -> {
 						entries.add(new ItemStack(ModBlocks.OPTICS_WORKBENCH_ITEM));
-						entries.add(kitStack());
+						for (CameraBodyItem body : BODIES) {
+							entries.add(kitStack(body));
+						}
+						entries.add(new ItemStack(ModBlocks.PHOTO_LAPTOP_ITEM));
+						for (SdCardItem card : CARDS) {
+							entries.add(new ItemStack(card));
+						}
+						entries.add(new ItemStack(PHOTO_ALBUM));
 						for (AttachmentItem item : ATTACHMENTS) {
 							entries.add(new ItemStack(item));
 						}
@@ -225,9 +270,17 @@ public final class ModItems {
 
 	/** 기본 렌즈가 장착된 카메라. */
 	public static ItemStack kitStack() {
-		ItemStack stack = new ItemStack(CAMERA_BODY);
+		return kitStack(CAMERA_BODY);
+	}
+
+	public static ItemStack kitStack(CameraBodyItem body) {
+		ItemStack stack = new ItemStack(body);
 		RigState.ensureInitialized(stack);
 		return stack;
+	}
+
+	private static CameraBodyItem body(String name, BodySpec spec) {
+		return register(name, new CameraBodyItem(new Item.Settings().maxCount(1).fireproof().rarity(Rarity.EPIC), spec));
 	}
 
 	private static AttachmentItem attachment(String name, AttachmentSlot slot, Rarity rarity, AttachmentItem.Spec spec) {

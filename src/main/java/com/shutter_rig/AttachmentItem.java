@@ -115,6 +115,10 @@ public class AttachmentItem extends Item {
 		public boolean topPlate = false;
 		/** 모니터: 촬영 화면을 HDMI 로 받아 띄움 (클라이언트 렌더). */
 		public boolean liveView = false;
+		/** 뷰파인더 슬롯: EVF 가 아니라 뒷면 LCD 에 붙는 부품 (루페·차양). EVF 없는 바디에도 끼울 수 있음. */
+		public boolean lcdMount = false;
+		/** 그립 슬롯: 기본 바디 치수 전용 케이지. */
+		public boolean cageOnly = false;
 
 		// --- 3D 파츠 배치 (소켓 - 파츠 앵커, 모델 픽셀) --------------------------------------
 		public float offsetX;
@@ -169,6 +173,8 @@ public class AttachmentItem extends Item {
 		public Spec fill(float v) { this.photoFill = v; return this; }
 		public Spec topPlate() { this.topPlate = true; return this; }
 		public Spec liveView() { this.liveView = true; return this; }
+		public Spec lcdMount() { this.lcdMount = true; return this; }
+		public Spec cageOnly() { this.cageOnly = true; return this; }
 		public Spec offset(float x, float y, float z) { this.offsetX = x; this.offsetY = y; this.offsetZ = z; return this; }
 		public Spec pivot(float x, float y, float z) { this.pivotX = x; this.pivotY = y; this.pivotZ = z; return this; }
 		public Spec scale(float s) { this.partScale = s; return this; }

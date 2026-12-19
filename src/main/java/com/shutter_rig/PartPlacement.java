@@ -23,10 +23,21 @@ public record PartPlacement(float ox, float oy, float oz, float px, float py, fl
 	}
 
 	/** null = 그리지 않음 (렌즈 없이 필터만 끼운 경우). */
+	/** 바디 차이만큼 통째로 옮긴 배치 (pivot 과 offset 을 같이 옮기면 결과가 delta 만큼 평행이동). */
+	public PartPlacement shifted(float[] d) {
+		if (d[0] == 0f && d[1] == 0f && d[2] == 0f) {
+			return this;
+		}
+		return new PartPlacement(this.ox + d[0], this.oy + d[1], this.oz + d[2], this.px + d[0], this.py + d[1], this.pz + d[2], this.scale);
+	}
+
 	@Nullable
 	public static PartPlacement of(ItemStack camera, AttachmentSlot slot, AttachmentItem att) {
+		if (slot == AttachmentSlot.CARD) {
+			return null;   // 카드는 바디 안에 들어가서 그리지 않음
+		}
 		if (slot != AttachmentSlot.FILTER) {
-			return of(att.getSpec());
+			return of(att.getSpec()).shifted(RigState.body(camera).delta(slot, att.getSpec()));
 		}
 		float[] p = filterPivot(camera);
 		if (p == null) {
@@ -45,6 +56,7 @@ public record PartPlacement(float ox, float oy, float oz, float px, float py, fl
 			return null;
 		}
 		AttachmentItem.Spec ls = lens.getSpec();
-		return new float[] {ls.pivotX, ls.pivotY, ls.pivotZ - ls.filterDepth * ls.partScale};
+		float[] d = RigState.body(camera).delta(AttachmentSlot.LENS, ls);
+		return new float[] {ls.pivotX + d[0], ls.pivotY + d[1], ls.pivotZ - ls.filterDepth * ls.partScale + d[2]};
 	}
 }

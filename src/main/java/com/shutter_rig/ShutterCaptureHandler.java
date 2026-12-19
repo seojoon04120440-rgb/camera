@@ -58,7 +58,10 @@ public final class ShutterCaptureHandler {
 				tickPlayer(player, now);
 			}
 		});
-		ServerPlayConnectionEvents.DISCONNECT.register((handler, server) -> RUNTIME.remove(handler.player.getUuid()));
+		ServerPlayConnectionEvents.DISCONNECT.register((handler, server) -> {
+			RUNTIME.remove(handler.player.getUuid());
+			com.shutter_rig.photo.PhotoStore.forget(handler.player);
+		});
 	}
 
 	public static RigState.Runtime runtime(ServerPlayerEntity player) {
@@ -152,6 +155,13 @@ public final class ShutterCaptureHandler {
 		fx.flags = (stats.hasFlash ? ModPackets.CaptureFx.FLAG_FLASH : 0);
 
 		if (mode == RigState.Mode.PHOTO) {
+			ItemStack card = RigState.get(camera, AttachmentSlot.CARD);
+			if (card.isEmpty() || SdCardItem.free(card) <= 0) {
+				player.sendMessage(Text.translatable(card.isEmpty() ? "message.shutter_rig.no_card" : "message.shutter_rig.card_full")
+						.formatted(Formatting.RED), true);
+				return;
+			}
+			com.shutter_rig.photo.PhotoStore.grantTicket(player);
 			fx.flags |= ModPackets.CaptureFx.FLAG_PHOTO;
 			startCooldown(rt, now, PHOTO_COOLDOWN);
 			if (stats.hasFlash) {
@@ -164,7 +174,7 @@ public final class ShutterCaptureHandler {
 
 		// --- 공격 모드: 프레임 판정 ---------------------------------------------------------
 		// 루페 등 조준 확대 배율은 디지털 텔레컨버터처럼 판정 화각도 좁힙니다 (HUD·사진과 일치)
-		double halfTan = FrameMath.halfTanV(f * (aiming ? stats.aimMagnification : 1.0f));
+		double halfTan = FrameMath.halfTanV(stats.frameFocal(f) * (aiming ? stats.aimMagnification : 1.0f));
 		double range = stats.rangeAt(f);
 		double centerR = stats.centerRadius(aiming);
 		FrameMath.Basis basis = FrameMath.Basis.of(player.getPitch(), player.getYaw());
@@ -475,6 +485,11 @@ public final class ShutterCaptureHandler {
 			}
 			ItemStack src = inv.getStack(invSlot);
 			if (!(src.getItem() instanceof AttachmentItem att) || att.getSlot() != slot) {
+				return;
+			}
+			String reject = RigState.body(camera).rejectReason(slot, att.getSpec());
+			if (reject != null) {
+				player.sendMessage(Text.translatable(reject).formatted(Formatting.RED), true);
 				return;
 			}
 			if (slot == AttachmentSlot.MONITOR && !RigState.hasTopPlate(camera)) {

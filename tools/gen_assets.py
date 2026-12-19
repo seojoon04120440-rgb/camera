@@ -423,7 +423,7 @@ class Model:
         self.textures = {}
 
     def t(self, key):
-        self.textures[key] = f"{NS}:block/{key}" if key.startswith("wb_") else f"{NS}:item/rig/{key}"
+        self.textures[key] = f"{NS}:block/{key}" if key.startswith(("wb_", "lt_")) else f"{NS}:item/rig/{key}"
         return "#" + key
 
     def box(self, frm, to, mat, faces=None, skip=(), uv_scale=1.0, rot=None, over=None, name=None):
@@ -1892,3 +1892,331 @@ if __name__ == "__main__" and "--monitor" in sys.argv:
     render(rig, [16, -30, 0], size=512).save(os.path.join(out, "monitor_back.png"))
     render(rig, [16, 150, 0], size=512).save(os.path.join(out, "monitor_front.png"))
     render([(m, (0, 0, 0)) for m in [parts["monitor_field"][0]]], [20, 30, 0], size=256).save(os.path.join(out, "part_monitor.png"))
+
+
+# ==============================================================================================
+# 1.6.0: 새 바디 4종 (상표·로고 없음). 렌즈 마운트 중심은 모두 (7.2, 8.9), 앞면 z 6.0 → 렌즈 소켓 그대로.
+def _emount(m, front=6.0, ring="metal_silver", collar=3.75):
+    mx, my = MOUNT_C
+    m.cyl("z", mx, my, collar, front - 0.14, front, "body_matte", cap_lo="body_matte")
+    m.cyl("z", mx, my, 3.5, MOUNT_Z, front - 0.14, ring, cap_lo="mount_face")
+    m.box([mx - 1.8, my - 1.25, MOUNT_Z - 0.014], [mx + 1.8, my + 1.25, MOUNT_Z - 0.006], "body_matte",
+          faces=("north",), over={"north": ("rubber", [0, 0, 4, 4])})
+    m.box([mx - 1.565, my - 1.04, MOUNT_Z - 0.022], [mx + 1.565, my + 1.04, MOUNT_Z - 0.016], "sensor",
+          faces=("north",), over={"north": ("sensor", [0, 0, 16, 16])})
+    m.cyl("z", 11.15, 6.05, 0.42, front - 0.38, front, "metal_silver", cap_lo="dial_cap", segs=8)
+
+
+def _shoe(m, cx, y, z0, z1):
+    m.box([cx - 1.15, y, z0], [cx + 1.15, y + 0.15, z1], "metal_dark", skip=("down",))
+    m.box([cx - 0.7, y + 0.15, z0 + 0.3], [cx + 0.7, y + 0.17, z0 + 1.5], "shoe_contacts", faces=("up",),
+          over={"up": ("shoe_contacts", [0, 0, 16, 16])})
+    for sx in (-1, 1):
+        m.box([cx + sx * 1.25 - 0.18, y + 0.15, z0], [cx + sx * 1.25 + 0.18, y + 0.38, z1], "metal_silver")
+        x0, x1 = (cx - 1.25, cx - 0.6) if sx < 0 else (cx + 0.6, cx + 1.25)
+        m.box([x0, y + 0.38, z0], [x1, y + 0.46, z1], "metal_silver")
+
+
+def _lcd(m, x0, y0, x1, y1, zb, depth=0.6, hinge=True):
+    m.box([x0 - 0.25, y0 - 0.25, zb], [x1 + 0.25, y1 + 0.25, zb + depth], "body_matte", skip=("north",))
+    m.box([x0, y0, zb + depth], [x1, y1, zb + depth + 0.14], "lcd", faces=("south", "east", "west", "up", "down"),
+          over={"south": ("lcd", [0, 0, 16, 16])})
+    if hinge:
+        m.box([x0 + 0.2, y1 + 0.25, zb], [x1 - 0.2, y1 + 0.52, zb + 0.38], "metal_dark", skip=("north",))
+
+
+def _buttons(m, z, pts):
+    for (bx, by, r) in pts:
+        m.cyl("z", bx, by, r, z, z + 0.16, "button", cap_hi="dial_cap", segs=8)
+
+
+def build_body_ff():
+    """풀프레임 미러리스 (α7 계열 비율 126×67(+EVF 혹)×59mm). EVF 가 가운데 혹 위, 핫슈는 혹 꼭대기."""
+    m = Model("camera_body_ff_base")
+    m.rbox([-0.4, 4.0, 6.0], [16.4, 12.9, 10.4], 0.4, "body_matte", axis="z", over={"down": ("body_bottom", [0, 0, 16, 16])})
+    m.rbox([12.0, 4.2, 2.7], [16.2, 12.0, 6.0], 0.5, "leather", axis="y")
+    m.rbox([12.3, 4.5, 2.25], [15.9, 11.7, 2.7], 0.4, "leather", axis="y", skip=("south",))
+    m.box([11.6, 4.6, 3.3], [12.0, 11.6, 6.0], "leather", skip=("east",))
+    m.box([12.2, 12.0, 2.9], [16.0, 12.45, 6.0], "body_matte", skip=("down",))
+    # EVF 혹 (계단식 프리즘)
+    m.box([4.2, 12.9, 6.3], [10.2, 14.1, 10.4], "body_matte", skip=("down",))
+    m.box([4.6, 14.1, 6.8], [9.8, 14.8, 10.2], "body_matte", skip=("down",))
+    m.box([5.0, 14.8, 7.2], [9.4, 15.0, 10.0], "body_matte", skip=("down",))
+    m.box([4.6, 12.9, 6.0], [9.8, 13.6, 6.3], "body_matte", skip=("south", "down"))
+    _shoe(m, 7.2, 15.0, 7.25, 9.85)
+    # EVF 아이컵
+    m.rbox([5.3, 12.75, 10.4], [9.1, 14.75, 11.4], 0.3, "rubber", axis="z")
+    m.box([5.85, 13.15, 11.4], [8.55, 14.35, 11.42], "evf_glass", faces=("south",), over={"south": ("evf_glass", [0, 0, 16, 16])})
+    # 셔터·전면 다이얼·후면 다이얼·모드 다이얼·노출 보정
+    m.cyl("y", 13.9, 4.1, 0.9, 12.45, 12.62, "knurl", cap_hi="dial_cap", cap_lo="dial_cap")
+    m.cyl("y", 13.9, 4.1, 0.55, 12.62, 12.9, "metal_silver", cap_hi="dial_cap")
+    m.cyl("z", 13.3, 11.6, 0.95, 2.55, 2.9, "knurl", cap_lo="dial_cap")
+    m.cyl("y", 13.8, 8.4, 1.25, 12.9, 13.7, "knurl", cap_hi="dial_cap")
+    m.cyl("y", 11.4, 9.3, 0.95, 12.9, 13.5, "knurl", cap_hi="dial_cap")
+    m.cyl("y", 2.4, 8.6, 1.05, 12.9, 13.55, "knurl", cap_hi="dial_cap")
+    m.cyl("y", 10.9, 7.4, 0.36, 12.9, 13.08, "button", cap_hi="movie_btn", segs=8)
+    _emount(m)
+    m.box([10.9, 11.3, 5.94], [11.6, 11.95, 6.0], "af_lamp", faces=("north",), over={"north": ("af_lamp", [0, 0, 16, 16])})
+    m.box([-0.72, 11.2, 7.6], [-0.4, 11.9, 8.45], "metal_silver", skip=("east",))
+    m.box([16.4, 11.2, 7.6], [16.72, 11.9, 8.45], "metal_silver", skip=("west",))
+    m.box([-0.43, 5.2, 6.7], [-0.4, 10.8, 9.6], "port_door", faces=("west",), over={"west": ("port_door", [0, 0, 16, 16])})
+    m.box([16.4, 5.6, 7.0], [16.43, 10.2, 9.6], "port_door", faces=("east",), over={"east": ("port_door", [0, 0, 16, 16])})
+    _lcd(m, 1.1, 4.7, 10.5, 10.2, 10.4)
+    m.rbox([11.0, 10.4, 10.4], [16.0, 12.5, 10.85], 0.2, "leather", axis="z", skip=("north",))
+    m.cyl("z", 13.6, 6.9, 1.2, 10.4, 10.7, "knurl", cap_hi="wheel_face")
+    m.box([12.4, 9.0, 10.4], [13.4, 10.0, 10.75], "rubber", skip=("north",))                 # 조이스틱
+    _buttons(m, 10.4, ((12.3, 4.9, 0.34), (14.9, 4.9, 0.34), (15.0, 9.4, 0.36), (11.8, 11.6, 0.3), (3.4, 11.4, 0.3)))
+    return m
+
+
+def build_body_vlog():
+    """브이로그 컴팩트 (ZV-E10 계열 115×63×45mm). EVF 없음, 큰 3캡슐 마이크, 녹화 버튼, 줌 레버."""
+    m = Model("camera_body_vlog_base")
+    m.rbox([0.4, 4.0, 6.0], [15.6, 12.4, 9.6], 0.35, "body_matte", axis="z", over={"down": ("body_bottom", [0, 0, 16, 16])})
+    m.rbox([12.3, 4.3, 3.7], [15.4, 11.5, 6.0], 0.45, "leather", axis="y")
+    m.box([12.4, 11.5, 3.9], [15.3, 11.9, 6.0], "body_matte", skip=("down",))
+    # 마이크 (윈드스크린 받침 + 망)
+    m.rbox([4.6, 12.4, 6.15], [9.8, 12.95, 7.6], 0.2, "body_matte", axis="y")
+    m.box([4.9, 12.95, 6.35], [9.5, 12.97, 7.4], "grille", faces=("up",), over={"up": ("grille", [0, 0, 16, 16])})
+    _shoe(m, 7.2, 12.4, 7.75, 9.35)
+    # 셔터 + 줌 레버, 큰 녹화 버튼, 전원
+    m.cyl("y", 13.9, 4.8, 0.95, 11.9, 12.05, "metal_dark", cap_hi="dial_cap", cap_lo="dial_cap")
+    m.box([12.8, 11.92, 3.75], [15.0, 12.05, 4.3], "metal_dark")
+    m.cyl("y", 13.9, 4.8, 0.55, 12.05, 12.3, "metal_silver", cap_hi="dial_cap")
+    m.cyl("y", 13.6, 7.6, 0.62, 12.4, 12.62, "button", cap_hi="movie_btn")
+    m.cyl("y", 11.6, 8.6, 0.38, 12.4, 12.55, "button", cap_hi="dial_cap", segs=8)
+    m.cyl("y", 10.7, 8.6, 0.38, 12.4, 12.55, "button", cap_hi="dial_cap", segs=8)
+    _emount(m, collar=3.6)
+    m.box([2.0, 11.3, 5.95], [2.6, 11.9, 6.0], "movie_btn", faces=("north",), over={"north": ("movie_btn", [0, 0, 16, 16])})  # 탈리 램프
+    m.box([0.08, 11.0, 7.0], [0.4, 11.7, 7.8], "metal_silver", skip=("east",))
+    m.box([15.6, 11.0, 7.0], [15.92, 11.7, 7.8], "metal_silver", skip=("west",))
+    # 옆으로 펼치는 LCD (닫힌 상태로 뒤를 봄) + 왼쪽 힌지
+    _lcd(m, 1.0, 4.45, 10.6, 10.55, 9.6, depth=0.55, hinge=False)
+    m.box([0.4, 4.6, 9.6], [0.75, 10.4, 10.15], "metal_dark", skip=("north",))
+    m.box([0.0, 5.6, 6.6], [0.4, 10.4, 9.2], "port_door", faces=("west",), over={"west": ("port_door", [0, 0, 16, 16])})
+    m.cyl("z", 13.5, 7.0, 1.05, 9.6, 9.85, "knurl", cap_hi="wheel_face")
+    _buttons(m, 9.6, ((12.3, 4.95, 0.32), (14.8, 4.95, 0.32), (14.8, 9.6, 0.34), (12.3, 9.6, 0.34)))
+    return m
+
+
+def build_body_film():
+    """레트로 필름 감성 바디 (FM2 / Zf 계열 144×103×49mm). 은색 윗판·아랫판, 가죽 몸통, 프리즘 혹, 다이얼."""
+    m = Model("camera_body_film_base")
+    m.box([-0.2, 4.0, 6.0], [16.2, 4.8, 10.0], "metal_silver")
+    m.box([0.0, 4.8, 6.05], [16.0, 11.2, 9.95], "leather", over={"north": ("leather", [0, 0, 16, 8]), "south": ("leather", [0, 0, 16, 8])})
+    m.box([-0.2, 11.2, 6.0], [16.2, 12.6, 10.0], "metal_silver")
+    m.rbox([13.4, 5.0, 5.3], [15.7, 10.9, 6.05], 0.3, "leather", axis="y")             # 작은 그립 혹
+    # 프리즘 혹
+    m.box([4.4, 12.6, 6.3], [10.0, 14.3, 9.8], "metal_silver", skip=("down",))
+    m.box([4.8, 14.3, 6.8], [9.6, 15.2, 9.5], "metal_silver", skip=("down",))
+    m.box([5.4, 13.0, 6.22], [9.0, 14.1, 6.3], "body_matte", faces=("north",))          # 앞 명판 (빈칸)
+    _shoe(m, 7.2, 15.2, 6.95, 9.3)
+    # 둥근 접안부
+    m.cyl("z", 7.2, 13.6, 0.95, 9.8, 10.6, "rubber", cap_hi="evf_glass")
+    # 셔터 다이얼 + 셔터 버튼(가운데), 노출 보정, ISO/되감기 다이얼
+    m.cyl("y", 12.6, 8.2, 1.45, 12.6, 13.55, "knurl", cap_hi="dial_cap")
+    m.cyl("y", 12.6, 8.2, 0.42, 13.55, 13.85, "metal_silver", cap_hi="dial_cap")
+    m.cyl("y", 15.0, 7.2, 0.8, 12.6, 13.25, "knurl", cap_hi="dial_cap")
+    m.cyl("y", 3.0, 8.0, 1.45, 12.6, 13.5, "knurl", cap_hi="dial_cap")
+    m.box([2.2, 13.5, 7.85], [3.8, 13.62, 8.15], "metal_silver")                          # 되감기 크랭크
+    m.box([10.5, 12.6, 9.0], [13.0, 12.8, 9.4], "metal_silver")                           # 와인딩 레버
+    m.cyl("y", 10.6, 9.2, 0.3, 12.6, 12.9, "metal_silver", cap_hi="dial_cap", segs=8)
+    _emount(m, ring="metal_silver", collar=3.95)
+    m.cyl("z", 2.0, 7.6, 0.45, 5.7, 6.05, "metal_silver", cap_lo="dial_cap", segs=8)       # 셀프타이머 레버
+    m.box([1.75, 7.0, 5.62], [2.25, 7.6, 5.75], "metal_silver")
+    m.box([-0.52, 10.4, 7.6], [-0.2, 11.1, 8.4], "metal_silver", skip=("east",))
+    m.box([16.2, 10.4, 7.6], [16.52, 11.1, 8.4], "metal_silver", skip=("west",))
+    m.box([-0.03, 5.4, 6.8], [0.0, 10.4, 9.2], "port_door", faces=("west",), over={"west": ("port_door", [0, 0, 16, 16])})
+    _lcd(m, 1.2, 4.9, 10.2, 10.4, 10.0, depth=0.5)
+    _buttons(m, 10.0, ((12.0, 5.2, 0.32), (14.6, 5.2, 0.32), (14.6, 9.8, 0.34), (12.0, 9.8, 0.34), (13.3, 7.5, 0.5)))
+    return m
+
+
+def build_body_cine():
+    """시네마 박스 (FX3 계열 130×78×84mm). 위쪽 방열 핀, 측면 통풍구, 일체형 탑 핸들(콜드슈), EVF 없음."""
+    m = Model("camera_body_cine_base")
+    m.rbox([-0.3, 4.0, 5.8], [16.3, 12.4, 10.9], 0.35, "body_matte", axis="z", over={"down": ("body_bottom", [0, 0, 16, 16])})
+    m.rbox([12.2, 4.2, 2.9], [16.1, 11.8, 5.8], 0.5, "leather", axis="y")
+    m.box([12.3, 11.8, 3.1], [16.0, 12.2, 5.8], "body_matte", skip=("down",))
+    # 방열 핀 (위 뒤쪽) + 옆 통풍구
+    for i in range(9):
+        x = 0.8 + i * 1.2
+        m.box([x, 12.4, 8.3], [x + 0.55, 12.95, 10.7], "body_matte", skip=("down",))
+    for side, x in (("west", -0.33), ("east", 16.3)):
+        xx = [x, x + 0.03] if side == "east" else [x, x + 0.03]
+        m.box([xx[0], 9.4, 8.4], [xx[1], 11.8, 10.6], "grille", faces=(side,), over={side: ("grille", [0, 0, 16, 16])})
+    # 1/4" 나사 구멍
+    for (x, z) in ((3.0, 6.6), (11.4, 6.6), (14.2, 8.8)):
+        m.cyl("y", x, z, 0.32, 12.4, 12.45, "metal_dark", cap_hi="dial_cap", segs=8)
+    # 탑 핸들 (기둥 2 + 손잡이 + 콜드슈 + XLR 2구)
+    for x0 in (1.0, 11.8):
+        m.box([x0, 12.4, 6.2], [x0 + 1.3, 14.6, 7.8], "body_matte")
+    m.rbox([0.5, 14.6, 5.9], [13.6, 15.6, 8.1], 0.3, "rubber", axis="x")
+    _shoe(m, 7.2, 15.6, 6.0, 8.0)
+    for x in (2.2, 4.4):
+        m.cyl("z", x, 15.1, 0.42, 5.7, 5.9, "metal_silver", cap_lo="dial_cap", segs=8)
+    # 셔터·녹화(빨강)·줌 레버
+    m.cyl("y", 13.9, 4.3, 0.9, 12.2, 12.35, "metal_dark", cap_hi="dial_cap", cap_lo="dial_cap")
+    m.cyl("y", 13.9, 4.3, 0.55, 12.35, 12.6, "metal_silver", cap_hi="dial_cap")
+    m.cyl("y", 14.6, 7.0, 0.62, 12.4, 12.62, "button", cap_hi="movie_btn")
+    m.cyl("y", 13.6, 9.6, 1.1, 12.4, 12.9, "knurl", cap_hi="dial_cap")
+    _emount(m, front=5.8)
+    m.box([1.6, 11.2, 5.75], [2.2, 11.8, 5.8], "movie_btn", faces=("north",), over={"north": ("movie_btn", [0, 0, 16, 16])})  # 탈리
+    m.box([-0.33, 5.0, 6.4], [-0.3, 9.0, 8.4], "port_door", faces=("west",), over={"west": ("port_door", [0, 0, 16, 16])})
+    _lcd(m, 1.0, 4.5, 10.6, 10.6, 10.9, depth=0.55)
+    m.cyl("z", 13.6, 7.2, 1.2, 10.9, 11.2, "knurl", cap_hi="wheel_face")
+    _buttons(m, 10.9, ((12.3, 4.9, 0.34), (14.9, 4.9, 0.34), (14.9, 9.6, 0.36), (12.3, 9.6, 0.36), (14.9, 11.6, 0.32)))
+    return m
+
+
+NEW_BODIES = {"ff": build_body_ff, "vlog": build_body_vlog, "film": build_body_film, "cine": build_body_cine}
+
+
+if __name__ == "__main__" and "--bodies" in sys.argv:
+    make_textures()
+    make_extra_textures()
+    make_monitor_textures()
+    base = json.load(open(os.path.join(MODEL_DIR, "camera_body.json")))
+    out = os.path.join(ROOT, "build/preview"); os.makedirs(out, exist_ok=True)
+    sheet = Image.new("RGB", (1024, 256 * len(NEW_BODIES)))
+    lens = build_lens_std()
+    for i, (key, fn) in enumerate(NEW_BODIES.items()):
+        m = fn()
+        m.save("rig/camera_body_%s_base" % key)
+        item = dict(base)
+        item["textures"] = {"particle": base["textures"]["particle"]}
+        with open(os.path.join(MODEL_DIR, "camera_body_%s.json" % key), "w") as f:
+            json.dump(item, f, indent=2)
+        rig = [(m, (0, 0, 0)), (lens, offset("lens", LA), SOCKETS["lens"], 0.9)]
+        for j, ang in enumerate(([20, 30, 0], [15, 150, 0], [20, -60, 0], [70, 30, 0])):
+            sheet.paste(render(rig if j != 1 else [(m, (0, 0, 0))], ang, size=256), (j * 256, i * 256))
+    sheet.save(os.path.join(out, "bodies.png"))
+
+
+
+# ==============================================================================================
+# 1.6.0: SD 카드 · 앨범 스프라이트, 노트북 블록, 인화 사진 모델, 사진 보조 텍스처
+def make_photo_assets():
+    # SD 카드 3종: 모서리 잘린 카드 + 금속 단자 + 색 라벨
+    for name, body, label, stripe in (("sd_card_16", (40, 44, 52), (60, 120, 210), (230, 232, 236)),
+                                      ("sd_card_64", (24, 24, 28), (200, 50, 50), (240, 240, 240)),
+                                      ("sd_card_256", (30, 28, 24), (214, 170, 60), (250, 236, 190))):
+        a = _sprite()
+        for y in range(2, 15):
+            for x in range(4, 13):
+                if y < 4 and x > 10 - (y - 2):
+                    continue
+                _px(a, x, y, body)
+        for x in (5, 6, 7, 8, 9):
+            for y in (2, 3):
+                if not (y < 4 and x > 10 - (y - 2)):
+                    _px(a, x, y, (205, 175, 80))
+        for y in range(6, 13):
+            for x in range(5, 12):
+                _px(a, x, y, label)
+        for x in range(5, 12):
+            _px(a, x, 9, stripe)
+        _px(a, 12, 7, (150, 150, 150)); _px(a, 12, 8, (150, 150, 150))
+        _outline(a, (12, 12, 14))
+        save_sprite(name, a)
+    # 앨범: 갈색 가죽 표지 + 꽂힌 사진 + 실 제본
+    a = _sprite()
+    for y in range(2, 14):
+        for x in range(3, 14):
+            _px(a, x, y, (112 - (x == 3) * 30, 72 - (x == 3) * 20, 46 - (x == 3) * 12))
+    for y in range(5, 10):
+        for x in range(6, 12):
+            _px(a, x, y, (240, 240, 236))
+    for y in range(6, 9):
+        for x in range(7, 11):
+            _px(a, x, y, (90 + (y - 6) * 30, 150 - (y - 6) * 20, 190 - (y - 6) * 50))
+    for y in range(3, 13, 2):
+        _px(a, 4, y, (220, 210, 190))
+    _outline(a, (40, 24, 16))
+    save_sprite("photo_album", a)
+
+    mdir = os.path.join(ASSETS, "textures/misc"); os.makedirs(mdir, exist_ok=True)
+    p = solid(32, 32, (238, 236, 230), noise=2.0, seed=601)
+    Image.fromarray(finish(p), "RGBA").save(os.path.join(mdir, "photo_back.png"))
+    l = solid(48, 32, (34, 37, 42), noise=1.0, seed=602)
+    for i, x in enumerate((18, 23, 28)):
+        l[15:18, x:x + 3, :3] = 120 + i * 30
+    Image.fromarray(finish(l), "RGBA").save(os.path.join(mdir, "photo_loading.png"))
+
+    # 인화 사진 아이템 모델 (builtin, 앞면 +Z)
+    with open(os.path.join(MODEL_DIR, "photo_print.json"), "w") as f:
+        json.dump({"parent": "builtin/entity", "gui_light": "front",
+                   "textures": {"particle": f"{NS}:item/photo_album"},
+                   "display": {
+                       "gui": {"rotation": [0, 0, 0], "translation": [0, 0, 0], "scale": [1, 1, 1]},
+                       "ground": {"rotation": [0, 0, 0], "translation": [0, 2, 0], "scale": [0.5, 0.5, 0.5]},
+                       "fixed": {"rotation": [0, 180, 0], "translation": [0, 0, 0], "scale": [1.5, 1.5, 1.5]},
+                       "head": {"rotation": [0, 180, 0], "translation": [0, 13, 7], "scale": [1, 1, 1]},
+                       "thirdperson_righthand": {"rotation": [0, 0, 0], "translation": [0, 3, 1], "scale": [0.55, 0.55, 0.55]},
+                       "thirdperson_lefthand": {"rotation": [0, 0, 0], "translation": [0, 3, 1], "scale": [0.55, 0.55, 0.55]},
+                       "firstperson_righthand": {"rotation": [0, -90, 25], "translation": [1.13, 3.2, 1.13], "scale": [0.68, 0.68, 0.68]},
+                       "firstperson_lefthand": {"rotation": [0, 90, -25], "translation": [1.13, 3.2, 1.13], "scale": [0.68, 0.68, 0.68]}}},
+                  f, indent=2)
+
+    # 노트북 블록 텍스처
+    save_block_tex("lt_shell", solid(16, 16, (150, 154, 160), noise=2.0, seed=610))
+    k = solid(16, 16, (150, 154, 160), noise=1.5, seed=611)
+    for ry in range(1, 8, 2):
+        for rx in range(1, 15, 2):
+            k[ry, rx, :3] = (34, 36, 40)
+    k[2:3, 4:12:1, :3] = (34, 36, 40) if False else k[2:3, 4:12, :3]
+    k[7, 4:12, :3] = (34, 36, 40)
+    k[10:15, 5:11, :3] = (128, 132, 138)                                # 트랙패드
+    save_block_tex("lt_keys", k)
+    sc = solid(32, 32, (14, 16, 20), noise=0.5, seed=612)
+    sc[0:3, :, :3] = (30, 34, 40)
+    rng = np.random.default_rng(9)
+    for r in range(3):
+        for c in range(4):
+            x0, y0 = 2 + c * 7, 5 + r * 8
+            col = rng.integers(60, 200, 3)
+            sc[y0:y0 + 5, x0:x0 + 6, :3] = col
+            sc[y0 + 3:y0 + 5, x0:x0 + 6, :3] = col * 0.6
+    sc[29:31, 2:30, :3] = (60, 66, 74)
+    save_block_tex("lt_screen", sc)
+    save_block_tex("lt_lid", solid(16, 16, (138, 142, 148), noise=1.5, seed=613))
+
+
+def build_laptop():
+    m = Model("photo_laptop")
+    m.box([1.0, 0.0, 2.0], [15.0, 1.2, 13.0], "lt_shell", over={"up": ("lt_keys", [0, 0, 16, 16])})
+    lid_rot = {"origin": [8, 1.2, 12.5], "axis": "x", "angle": 22.5}
+    m.box([1.0, 1.2, 12.0], [15.0, 10.6, 12.9], "lt_lid", rot=lid_rot, over={"north": ("lt_screen", [0, 0, 16, 16])})
+    m.box([1.4, 1.2, 12.9], [14.6, 1.6, 13.0], "lt_shell")
+    return m
+
+
+def save_photo_assets():
+    make_textures()
+    make_photo_assets()
+    m = build_laptop()
+    bdir = os.path.join(ASSETS, "models/block"); os.makedirs(bdir, exist_ok=True)
+    d = m.json(particle=f"{NS}:block/lt_shell")
+    d["display"] = {
+        "gui": {"rotation": [30, 225, 0], "translation": [0, 0, 0], "scale": [0.625] * 3},
+        "ground": {"rotation": [0, 0, 0], "translation": [0, 3, 0], "scale": [0.25] * 3},
+        "fixed": {"rotation": [0, 0, 0], "translation": [0, 0, 0], "scale": [0.5] * 3},
+        "thirdperson_righthand": {"rotation": [75, 45, 0], "translation": [0, 2.5, 0], "scale": [0.375] * 3},
+        "firstperson_righthand": {"rotation": [0, 45, 0], "translation": [0, 0, 0], "scale": [0.4] * 3},
+        "firstperson_lefthand": {"rotation": [0, 225, 0], "translation": [0, 0, 0], "scale": [0.4] * 3},
+    }
+    with open(os.path.join(bdir, "photo_laptop.json"), "w") as f:
+        json.dump(d, f, indent=1)
+    with open(os.path.join(MODEL_DIR, "photo_laptop.json"), "w") as f:
+        json.dump({"parent": f"{NS}:block/photo_laptop"}, f, indent=2)
+    bs = os.path.join(ASSETS, "blockstates"); os.makedirs(bs, exist_ok=True)
+    with open(os.path.join(bs, "photo_laptop.json"), "w") as f:
+        json.dump({"variants": {f"facing={k}": ({"model": f"{NS}:block/photo_laptop", "y": v} if v else
+                                              {"model": f"{NS}:block/photo_laptop"})
+                                for k, v in (("north", 0), ("east", 90), ("south", 180), ("west", 270))}}, f, indent=2)
+    out = os.path.join(ROOT, "build/preview"); os.makedirs(out, exist_ok=True)
+    render([(m, (0, 0, 0))], [25, 200, 0], size=256).save(os.path.join(out, "laptop.png"))
+
+
+if __name__ == "__main__" and "--photo" in sys.argv:
+    save_photo_assets()

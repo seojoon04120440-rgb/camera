@@ -19,6 +19,7 @@ import net.minecraft.util.math.RotationAxis;
 import net.minecraft.util.math.random.Random;
 
 import com.shutter_rig.AttachmentItem;
+import com.shutter_rig.BodySpec;
 import com.shutter_rig.AttachmentSlot;
 import com.shutter_rig.PartPlacement;
 import com.shutter_rig.RigState;
@@ -47,7 +48,8 @@ public class CameraBodyRenderer implements BuiltinItemRendererRegistry.DynamicIt
 			return;   // 뷰파인더로 들여다보는 중에는 1인칭 모델 숨김
 		}
 		MinecraftClient mc = MinecraftClient.getInstance();
-		BakedModel body = model(mc, ShutterRigClient.BODY_MODEL);
+		BodySpec bodySpec = RigState.body(stack);
+		BakedModel body = model(mc, bodySpec.model);
 		checkReload(body);
 		VertexConsumer vc = vertexConsumers.getBuffer(TexturedRenderLayers.getEntityCutout());
 
@@ -61,7 +63,7 @@ public class CameraBodyRenderer implements BuiltinItemRendererRegistry.DynamicIt
 		}
 		drawModel(body, matrices, vc, light, overlay);
 		if (RigState.attachment(stack, AttachmentSlot.LENS) != null) {
-			MonitorRig.drawLcd(matrices, vertexConsumers, MonitorFeed.isLiveFor(stack, mode));
+			MonitorRig.drawLcd(matrices, vertexConsumers, MonitorFeed.isLiveFor(stack, mode), bodySpec);
 		}
 		for (AttachmentSlot slot : AttachmentSlot.VALUES) {
 			AttachmentItem att = RigState.attachment(stack, slot);
@@ -80,7 +82,7 @@ public class CameraBodyRenderer implements BuiltinItemRendererRegistry.DynamicIt
 			}
 			matrices.pop();
 			if (slot == AttachmentSlot.MONITOR) {
-				MonitorRig.drawCable(mc, matrices, vc, s, light, overlay);
+				MonitorRig.drawCable(mc, matrices, vc, s, light, overlay, bodySpec);
 			}
 		}
 		matrices.pop();
@@ -137,7 +139,7 @@ public class CameraBodyRenderer implements BuiltinItemRendererRegistry.DynamicIt
 	}
 
 	public static Fit fit(MinecraftClient mc, ItemStack stack) {
-		BakedModel body = model(mc, ShutterRigClient.BODY_MODEL);
+		BakedModel body = model(mc, RigState.body(stack).model);
 		checkReload(body);
 		float[] b = bounds(body).clone();
 		for (AttachmentSlot slot : AttachmentSlot.VALUES) {

@@ -93,6 +93,9 @@ public final class RigState {
 
 	/** 장착된 그립에 모니터용 탑 플레이트가 있는지. */
 	public static boolean hasTopPlate(ItemStack camera) {
+		if (body(camera).builtinTopPlate) {
+			return true;
+		}
 		AttachmentItem grip = attachment(camera, AttachmentSlot.GRIP);
 		return grip != null && grip.getSpec().topPlate;
 	}
@@ -133,8 +136,16 @@ public final class RigState {
 	// ------------------------------------------------------------------------------------------
 	// 조합 성능
 
+	/** 카메라 아이템의 바디 사양 (카메라가 아니면 기본 바디). */
+	public static BodySpec body(ItemStack camera) {
+		return camera.getItem() instanceof CameraBodyItem b ? b.getBody() : ModItems.CAMERA_BODY.getBody();
+	}
+
 	public static Stats stats(ItemStack camera) {
 		Stats s = new Stats();
+		BodySpec body = body(camera);
+		s.body = body;
+		s.sensorScale = body.sensorScale;
 		AttachmentItem lens = attachment(camera, AttachmentSlot.LENS);
 		if (lens != null) {
 			AttachmentItem.Spec l = lens.getSpec();
@@ -196,13 +207,23 @@ public final class RigState {
 			s.photoIR |= m.photoIR;
 			s.photoFill = Math.max(s.photoFill, m.photoFill);
 		}
-		s.cooldownTicks = Math.max(4, Math.round(s.cooldownTicks * cooldownMult));
+		s.cooldownTicks = Math.max(4, Math.round(s.cooldownTicks * cooldownMult * body.cooldownMult));
+		s.baseDamage *= body.damageMult;
+		s.peripheralDamage *= body.damageMult * body.peripheralMult;
+		s.bulbRateMult *= body.bulbRateMult;
+		s.bulbMult += body.bulbMultBonus;
+		s.bulbRadius += body.bulbRadiusBonus;
+		s.photoFilm = body.filmLook;
 		s.centerRadius = MathHelper.clamp(s.centerRadius, 0.05f, 0.9f);
 		return s;
 	}
 
 	/** 장착 조합으로 계산된 최종 성능. */
 	public static final class Stats {
+		public BodySpec body;
+		/** 센서 크기 배율 (풀프레임 1.53). 화각 계산엔 frameFocal() 을 씁니다. */
+		public float sensorScale = 1.0f;
+		public float photoFilm;
 		@Nullable
 		public AttachmentItem lens;
 		public boolean hasLens;
@@ -272,6 +293,11 @@ public final class RigState {
 		public static final float CENTER_SCALE = 1.6f;
 		public static final float PERIPHERAL_SCALE = 2.4f;
 		public static final float BULB_SCALE = 1.5f;
+
+		/** 화각 계산용 초점거리 (센서가 크면 같은 렌즈도 넓게 찍힘). */
+		public float frameFocal(float focal) {
+			return focal / this.sensorScale;
+		}
 
 		public float centerDamage(boolean aiming) {
 			return this.baseDamage * this.centerMult * CENTER_SCALE * (aiming ? 1.15f : 1.0f);

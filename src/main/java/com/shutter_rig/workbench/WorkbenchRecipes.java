@@ -46,7 +46,7 @@ public final class WorkbenchRecipes {
 	public record Recipe(String id, Category category, Item result, int count, List<Ingredient> ingredients) {
 		public ItemStack resultStack() {
 			ItemStack s = new ItemStack(this.result, this.count);
-			if (this.result == ModItems.CAMERA_BODY) {
+			if (this.result instanceof com.shutter_rig.CameraBodyItem) {
 				RigState.ensureInitialized(s);   // 바디에는 기본 렌즈(18-50)가 끼워져 나옴
 			}
 			return s;
@@ -83,6 +83,21 @@ public final class WorkbenchRecipes {
 		// --- 바디 -----------------------------------------------------------------------------
 		add(Category.BODY, ModItems.CAMERA_BODY, 1, Items.IRON_INGOT, 6, Items.COPPER_INGOT, 2, ModItems.SHUTTER_UNIT, 1,
 				ModItems.IMAGE_SENSOR, 1, Items.TINTED_GLASS, 1, Items.DIAMOND, 1, Items.COAL, 2);
+		add(Category.BODY, ModItems.CAMERA_BODY_FF, 1, Items.IRON_INGOT, 8, Items.COPPER_INGOT, 2, ModItems.SHUTTER_UNIT, 1,
+				ModItems.IMAGE_SENSOR, 2, Items.TINTED_GLASS, 1, Items.DIAMOND, 2, Items.COAL, 2);
+		add(Category.BODY, ModItems.CAMERA_BODY_VLOG, 1, Items.IRON_INGOT, 4, Items.COPPER_INGOT, 3, ModItems.SHUTTER_UNIT, 1,
+				ModItems.IMAGE_SENSOR, 1, Items.REDSTONE, 4, Items.COAL, 2);
+		add(Category.BODY, ModItems.CAMERA_BODY_FILM, 1, Items.IRON_INGOT, 6, Items.GOLD_INGOT, 2, ModItems.SHUTTER_UNIT, 2,
+				ModItems.IMAGE_SENSOR, 2, Items.LEATHER, 2, Items.DIAMOND, 1);
+		add(Category.BODY, ModItems.CAMERA_BODY_CINE, 1, Items.IRON_INGOT, 12, Items.COPPER_INGOT, 4, ModItems.SHUTTER_UNIT, 1,
+				ModItems.IMAGE_SENSOR, 2, Items.DIAMOND, 2, Items.REDSTONE, 6, Items.COAL, 3);
+		// --- SD 카드 · 앨범 · 노트북 -------------------------------------------------------------
+		add(Category.PARTS, ModItems.SD_CARD_16, 1, Items.COPPER_INGOT, 1, Items.REDSTONE, 2, Items.GOLD_NUGGET, 2);
+		add(Category.PARTS, ModItems.SD_CARD_64, 1, Items.COPPER_INGOT, 1, Items.REDSTONE, 4, Items.GOLD_INGOT, 1, Items.LAPIS_LAZULI, 2);
+		add(Category.PARTS, ModItems.SD_CARD_256, 1, Items.COPPER_INGOT, 2, Items.REDSTONE, 8, Items.GOLD_INGOT, 2, Items.DIAMOND, 1);
+		add(Category.PARTS, ModItems.PHOTO_ALBUM, 1, Items.LEATHER, 2, Items.PAPER, 8, Items.STRING, 1);
+		add(Category.PARTS, com.shutter_rig.ModBlocks.PHOTO_LAPTOP_ITEM, 1, Items.IRON_INGOT, 4, Items.GLASS_PANE, 2, Items.REDSTONE, 6,
+				Items.COPPER_INGOT, 2, Items.QUARTZ, 2, Items.GLOWSTONE_DUST, 2);
 		// --- 렌즈 -----------------------------------------------------------------------------
 		add(Category.LENS, ModItems.LENS_SIGMA_18_50, 1, ModItems.LENS_ELEMENT, 2, ModItems.LENS_HELICOID, 1,
 				ModItems.APERTURE_BLADE, 2, Items.IRON_INGOT, 2, Items.COAL, 1);

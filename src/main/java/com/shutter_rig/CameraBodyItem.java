@@ -33,8 +33,15 @@ import net.minecraft.world.World;
  * </ul>
  */
 public class CameraBodyItem extends Item implements FabricItem {
-	public CameraBodyItem(Settings settings) {
+	private final BodySpec body;
+
+	public CameraBodyItem(Settings settings, BodySpec body) {
 		super(settings);
+		this.body = body;
+	}
+
+	public BodySpec getBody() {
+		return this.body;
 	}
 
 	@Override
@@ -104,11 +111,21 @@ public class CameraBodyItem extends Item implements FabricItem {
 	@Override
 	public void appendTooltip(ItemStack stack, @Nullable World world, List<Text> tooltip, TooltipContext context) {
 		RigState.Mode mode = RigState.getMode(stack);
+		tooltip.add(Text.translatable("body.shutter_rig." + this.body.id + ".desc").formatted(Formatting.GRAY));
+		tooltip.add(Text.translatable("tooltip.shutter_rig.body_stats",
+				Text.translatable(this.body.sensorScale > 1.2f ? "tooltip.shutter_rig.sensor_ff" : "tooltip.shutter_rig.sensor_apsc"),
+				String.format(Locale.ROOT, "%.2f", this.body.damageMult),
+				String.format(Locale.ROOT, "%.2f", this.body.cooldownMult),
+				Text.translatable(this.body.burst ? "tooltip.shutter_rig.burst_yes" : "tooltip.shutter_rig.burst_no"))
+				.formatted(Formatting.DARK_AQUA));
 		tooltip.add(Text.translatable("tooltip.shutter_rig.mode",
 				Text.translatable("mode.shutter_rig." + mode.name().toLowerCase(Locale.ROOT))
 						.formatted(mode == RigState.Mode.ATTACK ? Formatting.GOLD : Formatting.AQUA))
 				.formatted(Formatting.GRAY));
 		for (AttachmentSlot slot : AttachmentSlot.VALUES) {
+			if (!this.body.slotEnabled(slot)) {
+				continue;
+			}
 			ItemStack att = RigState.get(stack, slot);
 			MutableText line = Text.literal(" ").append(slot.displayName().copy().formatted(Formatting.DARK_GRAY)).append(" ");
 			if (att.isEmpty()) {

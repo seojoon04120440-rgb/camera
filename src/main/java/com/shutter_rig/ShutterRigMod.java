@@ -34,6 +34,8 @@ public class ShutterRigMod implements ModInitializer {
 		Registry.register(Registries.PARTICLE_TYPE, id("focus_bracket"), FOCUS_BRACKET);
 		ModPackets.registerServerReceivers();
 		ShutterCaptureHandler.init();
+		com.shutter_rig.photo.PhotoStore.init();
+		com.shutter_rig.photo.LaptopActions.init();
 		LOGGER.info("[ShutterRig] frame-capture arsenal loaded: {} attachments", ModItems.ATTACHMENTS.size());
 	}
 }

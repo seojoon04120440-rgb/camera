@@ -47,13 +47,13 @@ public final class PhotoCapture {
 	}
 
 	private record Request(float focal, float magnification, float vignette, float fill, float longExposure, int frameNo,
-			float gain, float saturation, boolean infrared, float bokeh, float distortion) {
+			float gain, float saturation, boolean infrared, float bokeh, float distortion, float film) {
 	}
 
 	public static void request(RigState.Stats stats, float focal, float longExposureSeconds, int frameNo) {
-		pending = new Request(focal, ClientRigState.aim > 0.5f ? stats.aimMagnification : 1.0f, stats.vignette,
+		pending = new Request(stats.frameFocal(focal), ClientRigState.aim > 0.5f ? stats.aimMagnification : 1.0f, stats.vignette,
 				stats.hasFlash ? Math.max(stats.photoFill, 0.2f) : 0.0f, longExposureSeconds, frameNo,
-				stats.photoGain, stats.photoSaturation, stats.photoIR, stats.photoBokeh, stats.photoDistortion);
+				stats.photoGain, stats.photoSaturation, stats.photoIR, stats.photoBokeh, stats.photoDistortion, stats.photoFilm);
 		if (stats.hasFlash) {
 			ClientRigState.flash(0.7f, 90);
 		}
@@ -148,6 +148,19 @@ public final class PhotoCapture {
 					rr[i] += (r2[i] - rr[i]) * t; gg[i] += (g2[i] - gg[i]) * t; bb[i] += (b2[i] - bb[i]) * t;
 				}
 			}
+			if (req.film() > 0.0f) {
+				// 필름 색감: 따뜻한 하이라이트, 살짝 빠진 채도, 들뜬 검정, 입자
+				float fa = req.film();
+				java.util.Random grain = new java.util.Random(req.frameNo() * 31L + 7L);
+				for (int i = 0; i < n; i++) {
+					float lum = 0.299f * rr[i] + 0.587f * gg[i] + 0.114f * bb[i];
+					float cr = lum + (rr[i] - lum) * 0.82f, cg = lum + (gg[i] - lum) * 0.82f, cb = lum + (bb[i] - lum) * 0.82f;
+					cr *= 1.06f; cg *= 1.01f; cb *= 0.88f;
+					float lift = 18.0f, noise = (float) grain.nextGaussian() * 6.0f;
+					cr = lift + cr * (1 - lift / 255f) + noise; cg = lift + cg * (1 - lift / 255f) + noise; cb = lift * 0.9f + cb * (1 - lift / 255f) + noise;
+					rr[i] += (cr - rr[i]) * fa; gg[i] += (cg - gg[i]) * fa; bb[i] += (cb - bb[i]) * fa;
+				}
+			}
 			out = new NativeImage(cw, ch, false);
 			for (int y = 0; y < ch; y++) {
 				for (int x = 0; x < cw; x++) {
@@ -158,10 +171,17 @@ public final class PhotoCapture {
 			}
 			shot.close();
 
-			dir.mkdirs();
-			String name = String.format(Locale.ROOT, "SR_%s_%04d.png", LocalDateTime.now().format(STAMP), req.frameNo() % 10000);
-			File file = new File(dir, name);
-			out.writeTo(file);
+			// SD 카드로: 긴 변 480px JPEG 으로 줄여 서버에 올림 (월드에 저장, 카드에는 id)
+			int ow = Math.min(480, cw);
+			int oh = Math.max(1, Math.round(ow * ch / (float) cw));
+			NativeImage small = new NativeImage(ow, oh, false);
+			out.resizeSubRectTo(0, 0, cw, ch, small);
+			byte[] jpeg = com.shutter_rig.client.photo.PhotoCache.encodeJpeg(small, 0.86f);
+			small.close();
+			java.util.UUID photoId = java.util.UUID.randomUUID();
+			com.shutter_rig.client.photo.PhotoCache.putLocal(mc, photoId, jpeg);
+			mc.execute(() -> com.shutter_rig.client.photo.PhotoCache.upload(photoId, jpeg));
+			String name = String.format(Locale.ROOT, "#%04d", req.frameNo() % 10000);
 
 			int tw = 132;
 			int th = Math.max(8, Math.round(tw / (float) FrameMath.ASPECT));
@@ -177,9 +197,6 @@ public final class PhotoCapture {
 				reviewHeight = th;
 				reviewName = name;
 				reviewStartNanos = System.nanoTime();
-				Text link = Text.literal(name).formatted(Formatting.UNDERLINE)
-						.styled(s -> s.withClickEvent(new ClickEvent(ClickEvent.Action.OPEN_FILE, file.getAbsolutePath())));
-				mc.inGameHud.getChatHud().addMessage(Text.translatable("message.shutter_rig.photo_saved", link).formatted(Formatting.GRAY));
 			});
 		} catch (Exception e) {
 			ShutterRigMod.LOGGER.error("[ShutterRig] photo develop failed", e);

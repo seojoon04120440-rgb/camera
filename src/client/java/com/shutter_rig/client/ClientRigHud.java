@@ -95,7 +95,7 @@ public final class ClientRigHud {
 			int w, int h, float tickDelta) {
 		boolean aiming = aim > 0.5f;
 		double screenHalf = Math.tan(Math.toRadians(ClientRigState.lastWorldFov * 0.5));
-		double lensHalf = FrameMath.halfTanV(focal * (aiming ? st.aimMagnification : 1.0f));
+		double lensHalf = FrameMath.halfTanV(st.frameFocal(focal) * (aiming ? st.aimMagnification : 1.0f));
 		int cx = w / 2;
 		int cy = h / 2;
 		int hh = (int) Math.min(h / 2.0 - 1, lensHalf / screenHalf * h / 2.0);
@@ -193,7 +193,7 @@ public final class ClientRigHud {
 			x = text(ctx, tr, SHUTTERS[sIndex], x, top, a) + 10;
 			text(ctx, tr, "ISO " + iso, x, top, d);
 			String fl = String.format(Locale.ROOT, "%.0fmm", focal * (aiming ? st.aimMagnification : 1.0f));
-			String eq = String.format(Locale.ROOT, "%.0f eq", FrameMath.equivalent35(focal));
+			String eq = String.format(Locale.ROOT, "%.0f eq", FrameMath.equivalent35(st.frameFocal(focal)));
 			int right = cx + hw - 6;
 			text(ctx, tr, fl, right - tr.getWidth(fl), top, a);
 			small(ctx, tr, eq, right - (int) (tr.getWidth(eq) * 0.75f), top + 10, d);
@@ -285,6 +285,7 @@ public final class ClientRigHud {
 				case VIEWFINDER -> "V";
 				case FILTER -> "O";
 				case MONITOR -> "M";
+				case CARD -> "S";
 			};
 			if (on) {
 				ctx.fill(gx, y - 1, gx + 9, y + 8, 0x30FFFFFF);
