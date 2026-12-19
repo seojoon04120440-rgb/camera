@@ -39,7 +39,21 @@ public final class ClientRigHud {
 	private static final int PANEL = 0x9A0D0E10;
 	private static final String[] SHUTTERS = {"1/15", "1/30", "1/60", "1/125", "1/250", "1/500", "1/1000", "1/2000"};
 
+	/** 이번 프레임 중앙 브라켓 아래 끝 (cy 기준 픽셀). 프레임을 안 그리면 -1. */
+	private static int bracketBottom = -1;
+
 	private ClientRigHud() {
+	}
+
+	/** 1인칭 + 렌즈 장착 + 화면 없음 = 카메라 프레임이 중앙 표시를 대신함 → 바닐라 십자선 숨김. */
+	public static boolean replacesCrosshair() {
+		MinecraftClient mc = MinecraftClient.getInstance();
+		if (mc.player == null || mc.options.hudHidden || mc.currentScreen != null
+				|| !mc.options.getPerspective().isFirstPerson()) {
+			return false;
+		}
+		ItemStack cam = ClientRigState.heldCamera(mc.player);
+		return !cam.isEmpty() && RigState.attachment(cam, AttachmentSlot.LENS) != null;
 	}
 
 	public static void render(DrawContext ctx, float tickDelta) {
@@ -65,6 +79,7 @@ public final class ClientRigHud {
 		float focal = ClientRigState.focal(st);
 		float aim = ClientRigState.aimDelta(tickDelta);
 		boolean firstPerson = mc.options.getPerspective().isFirstPerson();
+		bracketBottom = -1;
 		if (st.hasLens && firstPerson && mc.currentScreen == null) {
 			drawFrame(ctx, mc, st, mode, focal, aim, w, h, tickDelta);
 		}
@@ -122,6 +137,15 @@ public final class ClientRigHud {
 		ctx.fill(cx + rc, cy - half, cx + rc + 1, cy + half + 1, bc);
 		ctx.fill(cx + rc - arm + 1, cy - half, cx + rc + 1, cy - half + 1, bc);
 		ctx.fill(cx + rc - arm + 1, cy + half, cx + rc + 1, cy + half + 1, bc);
+		bracketBottom = half;
+		// 바닐라 십자선 대신 가운데 점 (가는 십자 + 가운데 비움: 겨냥 대상이 가려지지 않게)
+		int dot = ClientRigState.centerLocked ? ACCENT : argb(Math.max(alpha, 0.7f), 0xFFFFFF);
+		ctx.fill(cx, cy, cx + 1, cy + 1, dot);
+		int g = argb(Math.max(alpha, 0.55f) * 0.6f, 0xFFFFFF);
+		ctx.fill(cx - 3, cy, cx - 1, cy + 1, g);
+		ctx.fill(cx + 2, cy, cx + 4, cy + 1, g);
+		ctx.fill(cx, cy - 3, cx + 1, cy - 1, g);
+		ctx.fill(cx, cy + 2, cx + 1, cy + 4, g);
 
 		// AF 박스
 		if (!ClientRigState.AF.isEmpty()) {
@@ -207,6 +231,10 @@ public final class ClientRigHud {
 		int ph = 48;
 		int x0 = w - pw - 6;
 		int y0 = h - ph - 6;
+		if (x0 < w / 2 + 91 + 6) {
+			// 좁은 화면: 핫바·배고픔·방어구·공기 줄(아래에서 ~59px) 위로 올림
+			y0 = h - 59 - ph - 4;
+		}
 		int modeColor = mode == RigState.Mode.ATTACK ? ACCENT : CYAN;
 		ctx.fill(x0, y0, x0 + pw, y0 + ph, PANEL);
 		ctx.fill(x0, y0, x0 + 1, y0 + ph, modeColor);
@@ -275,7 +303,7 @@ public final class ClientRigHud {
 			return;
 		}
 		int cx = w / 2;
-		int y = h / 2 + 9;
+		int y = h / 2 + (bracketBottom >= 0 ? bracketBottom + 4 : 9);
 		int bw = 22;
 		ctx.fill(cx - bw / 2, y, cx + bw / 2, y + 1, 0x40FFFFFF);
 		ctx.fill(cx - bw / 2, y, cx - bw / 2 + (int) (bw * p), y + 1, 0xDDFFFFFF);
@@ -284,7 +312,7 @@ public final class ClientRigHud {
 	private static void drawBulb(DrawContext ctx, MinecraftClient mc, RigState.Stats st, int w, int h) {
 		TextRenderer tr = mc.textRenderer;
 		int cx = w / 2;
-		int y = h / 2 + 16;
+		int y = h / 2 + (bracketBottom >= 0 ? bracketBottom + 8 : 16);
 		if (ClientRigState.bulbCharge >= 0.0f) {
 			float c = MathHelper.clamp(ClientRigState.bulbCharge / 100.0f, 0.0f, 1.0f);
 			String label = String.format(Locale.ROOT, "BULB  %.0f  r %.1fm", ClientRigState.bulbCharge, st.bulbRadiusAt(c));
@@ -314,7 +342,7 @@ public final class ClientRigHud {
 		int tw = Math.max(40, PhotoCapture.reviewWidth * 3 / 4);
 		int th = Math.max(8, Math.round(tw / (float) FrameMath.ASPECT));
 		int x = 8;
-		int y = h - th - 26;
+		int y = 8;
 		ctx.fill(x - 1, y - 1, x + tw + 1, y + th + 1, argb(alpha, 0xF2F2F0));
 		RenderSystem.enableBlend();
 		RenderSystem.setShaderColor(1.0f, 1.0f, 1.0f, alpha);
