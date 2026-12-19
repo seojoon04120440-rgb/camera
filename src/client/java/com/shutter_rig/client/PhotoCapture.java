@@ -47,13 +47,15 @@ public final class PhotoCapture {
 	}
 
 	private record Request(float focal, float magnification, float vignette, float fill, float longExposure, int frameNo,
-			float gain, float saturation, boolean infrared, float bokeh, float distortion, float film) {
+			float gain, float saturation, boolean infrared, float bokeh, float distortion, float film,
+			float tiltShift, float anamorphic, float bloom, float mono) {
 	}
 
 	public static void request(RigState.Stats stats, float focal, float longExposureSeconds, int frameNo) {
 		pending = new Request(stats.frameFocal(focal), ClientRigState.aim > 0.5f ? stats.aimMagnification : 1.0f, stats.vignette,
 				stats.hasFlash ? Math.max(stats.photoFill, 0.2f) : 0.0f, longExposureSeconds, frameNo,
-				stats.photoGain, stats.photoSaturation, stats.photoIR, stats.photoBokeh, stats.photoDistortion, stats.photoFilm);
+				stats.photoGain, stats.photoSaturation, stats.photoIR, stats.photoBokeh, stats.photoDistortion, stats.photoFilm,
+				stats.photoTiltShift, stats.photoAnamorphic, stats.photoBloom, stats.photoMono);
 		if (stats.hasFlash) {
 			ClientRigState.flash(0.7f, 90);
 		}
@@ -148,6 +150,60 @@ public final class PhotoCapture {
 					rr[i] += (r2[i] - rr[i]) * t; gg[i] += (g2[i] - gg[i]) * t; bb[i] += (b2[i] - bb[i]) * t;
 				}
 			}
+			if (req.tiltShift() > 0.0f) {
+				// 틸트시프트 미니어처: 가운데 가로 띠만 선명, 위아래로 갈수록 흐림
+				int br = Math.max(2, cw / 110);
+				float[] r2 = blur(rr, cw, ch, br), g2 = blur(gg, cw, ch, br), b2 = blur(bb, cw, ch, br);
+				for (int y = 0; y < ch; y++) {
+					float t = smoothstep(0.1f, 0.4f, Math.abs(y - hy) / ch) * req.tiltShift();
+					for (int x = 0; x < cw; x++) {
+						int i = y * cw + x;
+						rr[i] += (r2[i] - rr[i]) * t; gg[i] += (g2[i] - gg[i]) * t; bb[i] += (b2[i] - bb[i]) * t;
+					}
+				}
+				float sat = 1.0f + 0.3f * req.tiltShift();
+				for (int i = 0; i < n; i++) {
+					float lum = 0.299f * rr[i] + 0.587f * gg[i] + 0.114f * bb[i];
+					rr[i] = lum + (rr[i] - lum) * sat; gg[i] = lum + (gg[i] - lum) * sat; bb[i] = lum + (bb[i] - lum) * sat;
+				}
+			}
+			if (req.bloom() > 0.0f) {
+				// 블랙 미스트: 밝은 곳이 넓게 번지고 검정이 살짝 뜸
+				float[] br = new float[n], bg = new float[n], bbb = new float[n];
+				for (int i = 0; i < n; i++) {
+					br[i] = Math.max(0f, rr[i] - 165f); bg[i] = Math.max(0f, gg[i] - 165f); bbb[i] = Math.max(0f, bb[i] - 165f);
+				}
+				int rad = Math.max(3, cw / 36);
+				br = blur(blur(br, cw, ch, rad), cw, ch, rad); bg = blur(blur(bg, cw, ch, rad), cw, ch, rad); bbb = blur(blur(bbb, cw, ch, rad), cw, ch, rad);
+				float k2 = req.bloom();
+				for (int i = 0; i < n; i++) {
+					rr[i] = rr[i] * (1 - 0.06f * k2) + 10f * k2 + br[i] * 1.1f * k2;
+					gg[i] = gg[i] * (1 - 0.06f * k2) + 10f * k2 + bg[i] * 1.1f * k2;
+					bb[i] = bb[i] * (1 - 0.06f * k2) + 10f * k2 + bbb[i] * 1.1f * k2;
+				}
+			}
+			if (req.anamorphic() > 0.0f) {
+				// 아나모픽: 밝은 점에서 가로로 길게 뻗는 파란 플레어
+				float[] streak = new float[n];
+				for (int i = 0; i < n; i++) {
+					float lum = 0.299f * rr[i] + 0.587f * gg[i] + 0.114f * bb[i];
+					streak[i] = Math.max(0f, lum - 195f);
+				}
+				int rad = Math.max(4, cw / 6);
+				streak = hblur(hblur(streak, cw, ch, rad), cw, ch, rad);
+				float k3 = req.anamorphic() * 2.2f;
+				for (int i = 0; i < n; i++) {
+					rr[i] += streak[i] * 0.25f * k3; gg[i] += streak[i] * 0.55f * k3; bb[i] += streak[i] * 1.0f * k3;
+				}
+			}
+			if (req.mono() > 0.0f) {
+				// 빨강 필터 흑백: 빨강 많이·파랑 적게 → 하늘이 어둡고 대비 강함
+				for (int i = 0; i < n; i++) {
+					float lum = 0.62f * rr[i] + 0.34f * gg[i] + 0.04f * bb[i];
+					lum = (lum - 118f) * 1.2f + 118f;
+					rr[i] += (lum - rr[i]) * req.mono(); gg[i] += (lum - gg[i]) * req.mono(); bb[i] += (lum - bb[i]) * req.mono();
+				}
+			}
 			if (req.film() > 0.0f) {
 				// 필름 색감: 따뜻한 하이라이트, 살짝 빠진 채도, 들뜬 검정, 입자
 				float fa = req.film();
@@ -161,10 +217,16 @@ public final class PhotoCapture {
 					rr[i] += (cr - rr[i]) * fa; gg[i] += (cg - gg[i]) * fa; bb[i] += (cb - bb[i]) * fa;
 				}
 			}
+			// 아나모픽 2.39:1 레터박스
+			int bar = req.anamorphic() > 0.0f ? Math.round(ch * (1.0f - (float) (FrameMath.ASPECT / 2.39)) * 0.5f) : 0;
 			out = new NativeImage(cw, ch, false);
 			for (int y = 0; y < ch; y++) {
 				for (int x = 0; x < cw; x++) {
 					int i = y * cw + x;
+					if (y < bar || y >= ch - bar) {
+						out.setColor(x, y, 0xFF000000);
+						continue;
+					}
 					int r8 = tone(rr[i]), g8 = tone(gg[i]), b8 = tone(bb[i]);
 					out.setColor(x, y, 0xFF000000 | (b8 << 16) | (g8 << 8) | r8);
 				}
@@ -238,6 +300,24 @@ public final class PhotoCapture {
 	}
 
 	/** 부드러운 하이라이트 숄더가 있는 톤 커브 (입력은 게인 적용된 0~255+ 값). */
+	/** 가로 방향 박스 블러 (아나모픽 플레어). */
+	private static float[] hblur(float[] src, int w, int h, int r) {
+		float[] out = new float[src.length];
+		float inv = 1.0f / (2 * r + 1);
+		for (int y = 0; y < h; y++) {
+			int row = y * w;
+			float acc = 0f;
+			for (int x = -r; x <= r; x++) {
+				acc += src[row + MathHelper.clamp(x, 0, w - 1)];
+			}
+			for (int x = 0; x < w; x++) {
+				out[row + x] = acc * inv;
+				acc += src[row + Math.min(w - 1, x + r + 1)] - src[row + Math.max(0, x - r)];
+			}
+		}
+		return out;
+	}
+
 	private static int tone(float c) {
 		float x = Math.max(0.0f, c) / 255.0f;
 		float y = x <= 0.8f ? x : 0.8f + (1.0f - (float) Math.exp(-(x - 0.8f) * 5.0f)) * 0.2f;

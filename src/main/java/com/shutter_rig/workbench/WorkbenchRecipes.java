@@ -91,6 +91,25 @@ public final class WorkbenchRecipes {
 				ModItems.IMAGE_SENSOR, 2, Items.LEATHER, 2, Items.DIAMOND, 1);
 		add(Category.BODY, ModItems.CAMERA_BODY_CINE, 1, Items.IRON_INGOT, 12, Items.COPPER_INGOT, 4, ModItems.SHUTTER_UNIT, 1,
 				ModItems.IMAGE_SENSOR, 2, Items.DIAMOND, 2, Items.REDSTONE, 6, Items.COAL, 3);
+		// --- 1.7.0 부품 ---------------------------------------------------------------------------
+		add(Category.LENS, ModItems.LENS_24_70, 1, ModItems.LENS_ELEMENT, 5, ModItems.LENS_HELICOID, 2, ModItems.APERTURE_BLADE, 3,
+				Items.IRON_INGOT, 4, Items.GOLD_INGOT, 1, Items.COAL, 2);
+		add(Category.LENS, ModItems.LENS_135, 1, ModItems.LENS_ELEMENT, 5, ModItems.LENS_HELICOID, 1, ModItems.APERTURE_BLADE, 4,
+				Items.IRON_INGOT, 4, Items.DIAMOND, 1, Items.COAL, 2);
+		add(Category.LENS, ModItems.LENS_TILT_SHIFT, 1, ModItems.LENS_ELEMENT, 4, ModItems.LENS_HELICOID, 2, ModItems.APERTURE_BLADE, 2,
+				Items.IRON_INGOT, 5, Items.REDSTONE, 2);
+		add(Category.LENS, ModItems.LENS_ANAMORPHIC, 1, ModItems.LENS_ELEMENT, 4, ModItems.LENS_HELICOID, 1, ModItems.APERTURE_BLADE, 2,
+				Items.IRON_INGOT, 4, Items.LAPIS_LAZULI, 4, Items.AMETHYST_SHARD, 2);
+		add(Category.LENS, ModItems.LENS_HELIOS, 1, ModItems.LENS_ELEMENT, 2, ModItems.LENS_HELICOID, 1, ModItems.APERTURE_BLADE, 2,
+				Items.IRON_INGOT, 2, Items.COPPER_INGOT, 1);
+		add(Category.FLASH, ModItems.FLASH_SOFTBOX, 1, ModItems.FLASH_SPEEDLITE, 1, Items.WHITE_WOOL, 2, Items.STICK, 2);
+		add(Category.FLASH, ModItems.MIC_SHOTGUN, 1, Items.IRON_INGOT, 2, Items.COPPER_INGOT, 2, Items.REDSTONE, 2, Items.GRAY_WOOL, 1);
+		add(Category.GRIP, ModItems.GRIP_GIMBAL, 1, Items.IRON_INGOT, 6, Items.REDSTONE, 6, Items.COPPER_INGOT, 4, Items.GOLD_INGOT, 1);
+		add(Category.GRIP, ModItems.GRIP_WOOD, 1, Items.DARK_OAK_PLANKS, 3, Items.IRON_INGOT, 1);
+		add(Category.FINDER, ModItems.MONITOR_7IN, 1, ModItems.MONITOR_FIELD, 1, Items.GLASS_PANE, 2, Items.IRON_INGOT, 2, Items.REDSTONE, 2);
+		add(Category.FILTER, ModItems.FILTER_MIST, 1, ModItems.OPTICAL_GLASS_BLANK, 1, Items.IRON_NUGGET, 4, Items.BONE_MEAL, 1);
+		add(Category.FILTER, ModItems.FILTER_VND, 1, ModItems.OPTICAL_GLASS_BLANK, 2, Items.IRON_NUGGET, 6, Items.COAL, 2);
+		add(Category.FILTER, ModItems.FILTER_RED, 1, ModItems.OPTICAL_GLASS_BLANK, 1, Items.IRON_NUGGET, 4, Items.RED_DYE, 2);
 		// --- SD 카드 · 앨범 · 노트북 -------------------------------------------------------------
 		add(Category.PARTS, ModItems.SD_CARD_16, 1, Items.COPPER_INGOT, 1, Items.REDSTONE, 2, Items.GOLD_NUGGET, 2);
 		add(Category.PARTS, ModItems.SD_CARD_64, 1, Items.COPPER_INGOT, 1, Items.REDSTONE, 4, Items.GOLD_INGOT, 1, Items.LAPIS_LAZULI, 2);

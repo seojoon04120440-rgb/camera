@@ -15,7 +15,7 @@ loader_version=0.15.11
 loom_version=1.5.4
 
 # Mod Properties
-mod_version=1.6.0
+mod_version=1.7.0
 maven_group=com.shutter_rig
 archives_base_name=shutter_rig
 
@@ -488,12 +488,80 @@ public final class ModItems {
 	public static final AttachmentItem FILTER_IR = attachment("filter_ir", AttachmentSlot.FILTER, Rarity.RARE,
 			AttachmentItem.Spec.mod().mark().rangeBonus(2.0f).infrared());
 
+	// --- 1.7.0 추가 부품 --------------------------------------------------------------------------
+	/** 풀프레임 표준 줌 24-70mm F2.8: 표준 줌의 상위판, 무겁고 길다. */
+	public static final AttachmentItem LENS_24_70 = attachment("lens_24_70", AttachmentSlot.LENS, Rarity.EPIC,
+			AttachmentItem.Spec.lens(24, 70).aperture(2.8f, 2.8f).range(18, 34).center(0.28f, 1.9f).damage(8.0f, 2.8f)
+					.knockback(0.45f).stun(32).cooldown(15).bulb(9.5f, 1.05f).vignette(0.12f).length(16.8f)
+					.filter(16.8f, 1.49f)
+					.offset(-0.8f, 0.9f, -18.52f)
+					.pivot(7.2f, 8.9f, 5.48f).scale(0.8f));
+	/** 135mm F1.8: 좁은 중앙 영역에 아주 큰 크리티컬, 배경 흐림 최강. */
+	public static final AttachmentItem LENS_135 = attachment("lens_135", AttachmentSlot.LENS, Rarity.EPIC,
+			AttachmentItem.Spec.lens(135, 135).aperture(1.8f, 1.8f).range(36, 36).center(0.18f, 3.0f).damage(10.0f, 1.2f)
+					.knockback(0.25f).stun(42).cooldown(18).bulb(6.5f, 0.8f).vignette(0.2f).length(16.93f)
+					.filter(16.93f, 1.49f).bokeh(0.95f)
+					.offset(-0.8f, 0.9f, -18.52f)
+					.pivot(7.2f, 8.9f, 5.48f).scale(0.8f));
+	/** 24mm 틸트·시프트: 사진이 미니어처처럼 (위아래 흐림). 넓은 중앙 영역. */
+	public static final AttachmentItem LENS_TILT_SHIFT = attachment("lens_tilt_shift", AttachmentSlot.LENS, Rarity.RARE,
+			AttachmentItem.Spec.lens(24, 24).aperture(3.5f, 3.5f).range(16, 16).center(0.3f, 1.7f).damage(7.0f, 3.0f)
+					.knockback(0.4f).stun(30).cooldown(15).bulb(10.0f, 1.0f).vignette(0.15f).length(13.47f)
+					.filter(13.47f, 1.45f).tiltShift(0.9f)
+					.offset(-0.8f, 0.9f, -18.52f)
+					.pivot(7.2f, 8.9f, 5.48f).scale(0.85f));
+	/** 50mm 아나모픽: 사진이 2.39:1 와이드 + 파란 가로 플레어. 외곽 피해가 강함. */
+	public static final AttachmentItem LENS_ANAMORPHIC = attachment("lens_anamorphic", AttachmentSlot.LENS, Rarity.EPIC,
+			AttachmentItem.Spec.lens(50, 50).aperture(2.0f, 2.0f).range(22, 22).center(0.24f, 2.2f).damage(7.5f, 3.2f)
+					.knockback(0.4f).stun(32).cooldown(14).bulb(9.0f, 1.1f).vignette(0.3f).length(11.73f)
+					.filter(11.73f, 1.0f).anamorphic(1.0f)
+					.offset(-0.8f, 0.9f, -18.52f)
+					.pivot(7.2f, 8.9f, 5.48f).scale(0.85f));
+	/** 빈티지 58mm F2 수동 렌즈: 값싸고 무난, 비네팅 진하고 배경이 소용돌이처럼 흐림. */
+	public static final AttachmentItem LENS_HELIOS = attachment("lens_helios", AttachmentSlot.LENS, Rarity.UNCOMMON,
+			AttachmentItem.Spec.lens(58, 58).aperture(2.0f, 2.0f).range(22, 22).center(0.22f, 2.4f).damage(7.5f, 1.8f)
+					.knockback(0.3f).stun(30).cooldown(13).bulb(7.0f, 0.9f).vignette(0.35f).length(8.53f)
+					.filter(8.53f, 0.89f).bokeh(0.7f)
+					.offset(-0.8f, 0.9f, -18.52f)
+					.pivot(7.2f, 8.9f, 5.48f).scale(0.9f));
+	/** 스피드라이트 + 미니 소프트박스: 눈부심은 짧지만 사진 보조광이 아주 부드럽고 밝음. */
+	public static final AttachmentItem FLASH_SOFTBOX = attachment("flash_softbox", AttachmentSlot.FLASH, Rarity.RARE,
+			AttachmentItem.Spec.mod().flash(30, 1.0f).cooldownMult(1.15f).bulbMods(1.1f, 0.0f).regen(0.95f).fill(0.85f)
+					.offset(-0.8f, 10.75f, 0.0f).pivot(7.2f, 12.75f, 8.0f).scale(0.55f));
+	/** 샷건 마이크 (핫슈, 플래시 아님): 소리로 대상을 찾아 맞힌 대상 발광 · 사거리 +3 · 게이지 회복 +15%. */
+	public static final AttachmentItem MIC_SHOTGUN = attachment("mic_shotgun", AttachmentSlot.FLASH, Rarity.UNCOMMON,
+			AttachmentItem.Spec.mod().noFlash().mark().rangeBonus(3.0f).regen(1.15f)
+					.offset(-0.8f, 10.75f, 0.0f).pivot(7.2f, 12.75f, 8.0f).scale(0.7f));
+	/** 3축 짐벌: 흔들림 보정 → 중앙 영역 +6% · 중앙 배율 +0.15 · 조준 ×1.05, 약간 느림. */
+	public static final AttachmentItem GRIP_GIMBAL = attachment("grip_gimbal", AttachmentSlot.GRIP, Rarity.EPIC,
+			AttachmentItem.Spec.mod().centerBonus(0.06f, 0.15f).magnify(1.05f).cooldownMult(1.05f)
+					.offset(0.0f, 0.0f, 0.0f).pivot(7.2f, 4.0f, 8.0f).scale(0.8f));
+	/** 호두나무 핸드 그립: 가볍게 손에 붙음 → 넉백 +0.15 · 쿨다운 -5%. */
+	public static final AttachmentItem GRIP_WOOD = attachment("grip_wood", AttachmentSlot.GRIP, Rarity.UNCOMMON,
+			AttachmentItem.Spec.mod().knockbackBonus(0.15f).cooldownMult(0.95f).centerBonus(0.02f, 0.05f)
+					.offset(0.0f, 0.0f, 0.0f).pivot(7.2f, 4.0f, 8.0f).scale(1.0f));
+	/** 블랙 미스트 필터: 사진 하이라이트가 은은하게 번짐 · 중앙 영역 +3%. */
+	public static final AttachmentItem FILTER_MIST = attachment("filter_mist", AttachmentSlot.FILTER, Rarity.UNCOMMON,
+			AttachmentItem.Spec.mod().bloom(0.8f).centerBonus(0.03f, 0.0f));
+	/** 가변 ND: ND 보다 약하지만 벌브 충전이 빠름. */
+	public static final AttachmentItem FILTER_VND = attachment("filter_vnd", AttachmentSlot.FILTER, Rarity.RARE,
+			AttachmentItem.Spec.mod().photoGain(0.6f).bulbPower(0.25f).bulbMods(1.2f, 1.0f));
+	/** 빨강 필터: 흑백 사진(하늘이 어둡고 극적인 톤) · 연무를 뚫어 사거리 +3. */
+	public static final AttachmentItem FILTER_RED = attachment("filter_red", AttachmentSlot.FILTER, Rarity.UNCOMMON,
+			AttachmentItem.Spec.mod().mono(1.0f).rangeBonus(3.0f).centerBonus(0.0f, 0.1f));
+	/** 7" 대형 모니터: 5.5" 보다 크고 성능도 높음. */
+	public static final AttachmentItem MONITOR_7IN = attachment("monitor_7in", AttachmentSlot.MONITOR, Rarity.EPIC,
+			AttachmentItem.Spec.mod().rangeBonus(7.0f).centerBonus(0.08f, 0.0f).magnify(1.15f).afAssist().liveView()
+					.monitorSize(178.0f, 118.0f, 24.0f)
+					.offset(-0.8f, 12.25f, -2.3f).pivot(7.2f, 14.25f, 5.7f).scale(0.8f));
+
 	public static final List<AttachmentItem> ATTACHMENTS = List.of(
 			LENS_SIGMA_18_50, LENS_TELEPHOTO, LENS_WIDE, LENS_MACRO, LENS_FISHEYE, LENS_PORTRAIT, LENS_PANCAKE, LENS_SUPERZOOM,
-			FLASH_SPEEDLITE, FLASH_MINI, FLASH_LED, FLASH_TRIGGER,
-			GRIP_SHOOTING, GRIP_CAGE, GRIP_CAGE_FULL, GRIP_BATTERY, GRIP_L_BRACKET,
-			FINDER_LOUPE, FINDER_EYECUP, FINDER_ANGLE, FINDER_HOOD, MONITOR_FIELD,
-			FILTER_ND, FILTER_CPL, FILTER_STAR, FILTER_IR);
+			LENS_24_70, LENS_135, LENS_TILT_SHIFT, LENS_ANAMORPHIC, LENS_HELIOS,
+			FLASH_SPEEDLITE, FLASH_MINI, FLASH_LED, FLASH_TRIGGER, FLASH_SOFTBOX, MIC_SHOTGUN,
+			GRIP_SHOOTING, GRIP_CAGE, GRIP_CAGE_FULL, GRIP_BATTERY, GRIP_L_BRACKET, GRIP_GIMBAL, GRIP_WOOD,
+			FINDER_LOUPE, FINDER_EYECUP, FINDER_ANGLE, FINDER_HOOD, MONITOR_FIELD, MONITOR_7IN,
+			FILTER_ND, FILTER_CPL, FILTER_STAR, FILTER_IR, FILTER_MIST, FILTER_VND, FILTER_RED);
 
 	// --- Create 가공 재료 (레시피는 Create 가 있을 때만 로딩, data/shutter_rig/recipes/create/) -------
 	/** 광학 유리 원판: 유리 2 + 석영, 가열 혼합. */
@@ -806,6 +874,8 @@ public final class RigState {
 			s.vignette = l.vignette;
 			s.lensLength = l.lensLength;
 			s.photoBokeh = l.photoBokeh;
+			s.photoTiltShift = l.photoTiltShift;
+			s.photoAnamorphic = l.photoAnamorphic;
 			s.photoDistortion = l.photoDistortion;
 		}
 		float cooldownMult = 1.0f;
@@ -817,7 +887,7 @@ public final class RigState {
 			}
 			AttachmentItem.Spec m = item.getSpec();
 			switch (slot) {
-				case FLASH -> s.hasFlash = true;
+				case FLASH -> s.hasFlash = !m.noFlash;
 				case GRIP -> s.hasGrip = true;
 				case VIEWFINDER -> s.hasFinder = true;
 				case FILTER -> s.hasFilter = true;
@@ -842,6 +912,8 @@ public final class RigState {
 			s.photoGain *= m.photoGain;
 			s.photoSaturation += m.photoSaturation;
 			s.photoIR |= m.photoIR;
+			s.photoBloom = Math.max(s.photoBloom, m.photoBloom);
+			s.photoMono = Math.max(s.photoMono, m.photoMono);
 			s.photoFill = Math.max(s.photoFill, m.photoFill);
 		}
 		s.cooldownTicks = Math.max(4, Math.round(s.cooldownTicks * cooldownMult * body.cooldownMult));
@@ -875,6 +947,10 @@ public final class RigState {
 		public float photoGain = 1.0f;
 		public float photoSaturation;
 		public boolean photoIR;
+		public float photoTiltShift;
+		public float photoAnamorphic;
+		public float photoBloom;
+		public float photoMono;
 		public float photoFill;
 		public float focalMin = 18.0f;
 		public float focalMax = 18.0f;
@@ -1405,6 +1481,17 @@ public class AttachmentItem extends Item {
 		public boolean lcdMount = false;
 		/** 그립 슬롯: 기본 바디 치수 전용 케이지. */
 		public boolean cageOnly = false;
+		/** 사진 효과 (1.7): 틸트시프트 미니어처, 아나모픽 와이드+가로 플레어, 블랙미스트 빛 번짐, 흑백(빨강 필터). */
+		public float photoTiltShift = 0.0f;
+		public float photoAnamorphic = 0.0f;
+		public float photoBloom = 0.0f;
+		public float photoMono = 0.0f;
+		/** 핫슈 부품이지만 플래시가 아님 (마이크). */
+		public boolean noFlash = false;
+		/** 모니터 화면 크기 (mm, 바깥 크기). */
+		public float monW = 140.0f;
+		public float monH = 88.0f;
+		public float monD = 22.0f;
 
 		// --- 3D 파츠 배치 (소켓 - 파츠 앵커, 모델 픽셀) --------------------------------------
 		public float offsetX;
@@ -1461,6 +1548,12 @@ public class AttachmentItem extends Item {
 		public Spec liveView() { this.liveView = true; return this; }
 		public Spec lcdMount() { this.lcdMount = true; return this; }
 		public Spec cageOnly() { this.cageOnly = true; return this; }
+		public Spec tiltShift(float v) { this.photoTiltShift = v; return this; }
+		public Spec anamorphic(float v) { this.photoAnamorphic = v; return this; }
+		public Spec bloom(float v) { this.photoBloom = v; return this; }
+		public Spec mono(float v) { this.photoMono = v; return this; }
+		public Spec noFlash() { this.noFlash = true; return this; }
+		public Spec monitorSize(float wMm, float hMm, float dMm) { this.monW = wMm; this.monH = hMm; this.monD = dMm; return this; }
 		public Spec offset(float x, float y, float z) { this.offsetX = x; this.offsetY = y; this.offsetZ = z; return this; }
 		public Spec pivot(float x, float y, float z) { this.pivotX = x; this.pivotY = y; this.pivotZ = z; return this; }
 		public Spec scale(float s) { this.partScale = s; return this; }
@@ -1487,6 +1580,8 @@ public class AttachmentItem extends Item {
 				out.add(stat("bulb", fmt(this.bulbRadius) + "m ×" + fmt(this.bulbMult)));
 				if (this.photoBokeh > 0) out.add(bonus("bokeh", Math.round(this.photoBokeh * 100) + "%"));
 				if (this.photoDistortion > 0) out.add(bonus("distortion", "fisheye"));
+				if (this.photoTiltShift > 0) out.add(bonus("tiltshift", Math.round(this.photoTiltShift * 100) + "%"));
+				if (this.photoAnamorphic > 0) out.add(bonus("anamorphic", "2.39:1"));
 				return;
 			}
 			if (this.rangeBonus != 0) out.add(bonus("range", "+" + fmt(this.rangeBonus) + "m"));
@@ -1507,6 +1602,9 @@ public class AttachmentItem extends Item {
 			if (this.photoSaturation != 0) out.add(bonus("saturation", "+" + Math.round(this.photoSaturation * 100) + "%"));
 			if (this.photoIR) out.add(Text.translatable("tooltip.shutter_rig.infrared").formatted(Formatting.GRAY));
 			if (this.photoFill > 0) out.add(bonus("fill", Math.round(this.photoFill * 100) + "%"));
+			if (this.photoBloom > 0) out.add(bonus("bloom", Math.round(this.photoBloom * 100) + "%"));
+			if (this.photoMono > 0) out.add(bonus("mono", "B&W"));
+			if (this.noFlash) out.add(Text.translatable("tooltip.shutter_rig.not_flash").formatted(Formatting.GRAY));
 			if (this.topPlate) out.add(Text.translatable("tooltip.shutter_rig.top_plate").formatted(Formatting.GRAY));
 			if (this.liveView) {
 				out.add(Text.translatable("tooltip.shutter_rig.live_view").formatted(Formatting.GRAY));
@@ -2499,6 +2597,25 @@ public final class WorkbenchRecipes {
 				ModItems.IMAGE_SENSOR, 2, Items.LEATHER, 2, Items.DIAMOND, 1);
 		add(Category.BODY, ModItems.CAMERA_BODY_CINE, 1, Items.IRON_INGOT, 12, Items.COPPER_INGOT, 4, ModItems.SHUTTER_UNIT, 1,
 				ModItems.IMAGE_SENSOR, 2, Items.DIAMOND, 2, Items.REDSTONE, 6, Items.COAL, 3);
+		// --- 1.7.0 부품 ---------------------------------------------------------------------------
+		add(Category.LENS, ModItems.LENS_24_70, 1, ModItems.LENS_ELEMENT, 5, ModItems.LENS_HELICOID, 2, ModItems.APERTURE_BLADE, 3,
+				Items.IRON_INGOT, 4, Items.GOLD_INGOT, 1, Items.COAL, 2);
+		add(Category.LENS, ModItems.LENS_135, 1, ModItems.LENS_ELEMENT, 5, ModItems.LENS_HELICOID, 1, ModItems.APERTURE_BLADE, 4,
+				Items.IRON_INGOT, 4, Items.DIAMOND, 1, Items.COAL, 2);
+		add(Category.LENS, ModItems.LENS_TILT_SHIFT, 1, ModItems.LENS_ELEMENT, 4, ModItems.LENS_HELICOID, 2, ModItems.APERTURE_BLADE, 2,
+				Items.IRON_INGOT, 5, Items.REDSTONE, 2);
+		add(Category.LENS, ModItems.LENS_ANAMORPHIC, 1, ModItems.LENS_ELEMENT, 4, ModItems.LENS_HELICOID, 1, ModItems.APERTURE_BLADE, 2,
+				Items.IRON_INGOT, 4, Items.LAPIS_LAZULI, 4, Items.AMETHYST_SHARD, 2);
+		add(Category.LENS, ModItems.LENS_HELIOS, 1, ModItems.LENS_ELEMENT, 2, ModItems.LENS_HELICOID, 1, ModItems.APERTURE_BLADE, 2,
+				Items.IRON_INGOT, 2, Items.COPPER_INGOT, 1);
+		add(Category.FLASH, ModItems.FLASH_SOFTBOX, 1, ModItems.FLASH_SPEEDLITE, 1, Items.WHITE_WOOL, 2, Items.STICK, 2);
+		add(Category.FLASH, ModItems.MIC_SHOTGUN, 1, Items.IRON_INGOT, 2, Items.COPPER_INGOT, 2, Items.REDSTONE, 2, Items.GRAY_WOOL, 1);
+		add(Category.GRIP, ModItems.GRIP_GIMBAL, 1, Items.IRON_INGOT, 6, Items.REDSTONE, 6, Items.COPPER_INGOT, 4, Items.GOLD_INGOT, 1);
+		add(Category.GRIP, ModItems.GRIP_WOOD, 1, Items.DARK_OAK_PLANKS, 3, Items.IRON_INGOT, 1);
+		add(Category.FINDER, ModItems.MONITOR_7IN, 1, ModItems.MONITOR_FIELD, 1, Items.GLASS_PANE, 2, Items.IRON_INGOT, 2, Items.REDSTONE, 2);
+		add(Category.FILTER, ModItems.FILTER_MIST, 1, ModItems.OPTICAL_GLASS_BLANK, 1, Items.IRON_NUGGET, 4, Items.BONE_MEAL, 1);
+		add(Category.FILTER, ModItems.FILTER_VND, 1, ModItems.OPTICAL_GLASS_BLANK, 2, Items.IRON_NUGGET, 6, Items.COAL, 2);
+		add(Category.FILTER, ModItems.FILTER_RED, 1, ModItems.OPTICAL_GLASS_BLANK, 1, Items.IRON_NUGGET, 4, Items.RED_DYE, 2);
 		// --- SD 카드 · 앨범 · 노트북 -------------------------------------------------------------
 		add(Category.PARTS, ModItems.SD_CARD_16, 1, Items.COPPER_INGOT, 1, Items.REDSTONE, 2, Items.GOLD_NUGGET, 2);
 		add(Category.PARTS, ModItems.SD_CARD_64, 1, Items.COPPER_INGOT, 1, Items.REDSTONE, 4, Items.GOLD_INGOT, 1, Items.LAPIS_LAZULI, 2);
@@ -4240,11 +4357,11 @@ public class CameraBodyRenderer implements BuiltinItemRendererRegistry.DynamicIt
 			applyPlacement(matrices, s);
 			drawModel(model(mc, att.getPartModel()), matrices, vc, light, overlay);
 			if (slot == AttachmentSlot.MONITOR && att.getSpec().liveView) {
-				MonitorRig.drawScreen(matrices, vertexConsumers, MonitorFeed.isLiveFor(stack, mode));
+				MonitorRig.drawScreen(matrices, vertexConsumers, MonitorFeed.isLiveFor(stack, mode), att.getSpec());
 			}
 			matrices.pop();
 			if (slot == AttachmentSlot.MONITOR) {
-				MonitorRig.drawCable(mc, matrices, vc, s, light, overlay, bodySpec);
+				MonitorRig.drawCable(mc, matrices, vc, s, light, overlay, bodySpec, att.getSpec());
 			}
 		}
 		matrices.pop();
@@ -4999,13 +5116,15 @@ public final class PhotoCapture {
 	}
 
 	private record Request(float focal, float magnification, float vignette, float fill, float longExposure, int frameNo,
-			float gain, float saturation, boolean infrared, float bokeh, float distortion, float film) {
+			float gain, float saturation, boolean infrared, float bokeh, float distortion, float film,
+			float tiltShift, float anamorphic, float bloom, float mono) {
 	}
 
 	public static void request(RigState.Stats stats, float focal, float longExposureSeconds, int frameNo) {
 		pending = new Request(stats.frameFocal(focal), ClientRigState.aim > 0.5f ? stats.aimMagnification : 1.0f, stats.vignette,
 				stats.hasFlash ? Math.max(stats.photoFill, 0.2f) : 0.0f, longExposureSeconds, frameNo,
-				stats.photoGain, stats.photoSaturation, stats.photoIR, stats.photoBokeh, stats.photoDistortion, stats.photoFilm);
+				stats.photoGain, stats.photoSaturation, stats.photoIR, stats.photoBokeh, stats.photoDistortion, stats.photoFilm,
+				stats.photoTiltShift, stats.photoAnamorphic, stats.photoBloom, stats.photoMono);
 		if (stats.hasFlash) {
 			ClientRigState.flash(0.7f, 90);
 		}
@@ -5100,6 +5219,60 @@ public final class PhotoCapture {
 					rr[i] += (r2[i] - rr[i]) * t; gg[i] += (g2[i] - gg[i]) * t; bb[i] += (b2[i] - bb[i]) * t;
 				}
 			}
+			if (req.tiltShift() > 0.0f) {
+				// 틸트시프트 미니어처: 가운데 가로 띠만 선명, 위아래로 갈수록 흐림
+				int br = Math.max(2, cw / 110);
+				float[] r2 = blur(rr, cw, ch, br), g2 = blur(gg, cw, ch, br), b2 = blur(bb, cw, ch, br);
+				for (int y = 0; y < ch; y++) {
+					float t = smoothstep(0.1f, 0.4f, Math.abs(y - hy) / ch) * req.tiltShift();
+					for (int x = 0; x < cw; x++) {
+						int i = y * cw + x;
+						rr[i] += (r2[i] - rr[i]) * t; gg[i] += (g2[i] - gg[i]) * t; bb[i] += (b2[i] - bb[i]) * t;
+					}
+				}
+				float sat = 1.0f + 0.3f * req.tiltShift();
+				for (int i = 0; i < n; i++) {
+					float lum = 0.299f * rr[i] + 0.587f * gg[i] + 0.114f * bb[i];
+					rr[i] = lum + (rr[i] - lum) * sat; gg[i] = lum + (gg[i] - lum) * sat; bb[i] = lum + (bb[i] - lum) * sat;
+				}
+			}
+			if (req.bloom() > 0.0f) {
+				// 블랙 미스트: 밝은 곳이 넓게 번지고 검정이 살짝 뜸
+				float[] br = new float[n], bg = new float[n], bbb = new float[n];
+				for (int i = 0; i < n; i++) {
+					br[i] = Math.max(0f, rr[i] - 165f); bg[i] = Math.max(0f, gg[i] - 165f); bbb[i] = Math.max(0f, bb[i] - 165f);
+				}
+				int rad = Math.max(3, cw / 36);
+				br = blur(blur(br, cw, ch, rad), cw, ch, rad); bg = blur(blur(bg, cw, ch, rad), cw, ch, rad); bbb = blur(blur(bbb, cw, ch, rad), cw, ch, rad);
+				float k2 = req.bloom();
+				for (int i = 0; i < n; i++) {
+					rr[i] = rr[i] * (1 - 0.06f * k2) + 10f * k2 + br[i] * 1.1f * k2;
+					gg[i] = gg[i] * (1 - 0.06f * k2) + 10f * k2 + bg[i] * 1.1f * k2;
+					bb[i] = bb[i] * (1 - 0.06f * k2) + 10f * k2 + bbb[i] * 1.1f * k2;
+				}
+			}
+			if (req.anamorphic() > 0.0f) {
+				// 아나모픽: 밝은 점에서 가로로 길게 뻗는 파란 플레어
+				float[] streak = new float[n];
+				for (int i = 0; i < n; i++) {
+					float lum = 0.299f * rr[i] + 0.587f * gg[i] + 0.114f * bb[i];
+					streak[i] = Math.max(0f, lum - 195f);
+				}
+				int rad = Math.max(4, cw / 6);
+				streak = hblur(hblur(streak, cw, ch, rad), cw, ch, rad);
+				float k3 = req.anamorphic() * 2.2f;
+				for (int i = 0; i < n; i++) {
+					rr[i] += streak[i] * 0.25f * k3; gg[i] += streak[i] * 0.55f * k3; bb[i] += streak[i] * 1.0f * k3;
+				}
+			}
+			if (req.mono() > 0.0f) {
+				// 빨강 필터 흑백: 빨강 많이·파랑 적게 → 하늘이 어둡고 대비 강함
+				for (int i = 0; i < n; i++) {
+					float lum = 0.62f * rr[i] + 0.34f * gg[i] + 0.04f * bb[i];
+					lum = (lum - 118f) * 1.2f + 118f;
+					rr[i] += (lum - rr[i]) * req.mono(); gg[i] += (lum - gg[i]) * req.mono(); bb[i] += (lum - bb[i]) * req.mono();
+				}
+			}
 			if (req.film() > 0.0f) {
 				// 필름 색감: 따뜻한 하이라이트, 살짝 빠진 채도, 들뜬 검정, 입자
 				float fa = req.film();
@@ -5113,10 +5286,16 @@ public final class PhotoCapture {
 					rr[i] += (cr - rr[i]) * fa; gg[i] += (cg - gg[i]) * fa; bb[i] += (cb - bb[i]) * fa;
 				}
 			}
+			// 아나모픽 2.39:1 레터박스
+			int bar = req.anamorphic() > 0.0f ? Math.round(ch * (1.0f - (float) (FrameMath.ASPECT / 2.39)) * 0.5f) : 0;
 			out = new NativeImage(cw, ch, false);
 			for (int y = 0; y < ch; y++) {
 				for (int x = 0; x < cw; x++) {
 					int i = y * cw + x;
+					if (y < bar || y >= ch - bar) {
+						out.setColor(x, y, 0xFF000000);
+						continue;
+					}
 					int r8 = tone(rr[i]), g8 = tone(gg[i]), b8 = tone(bb[i]);
 					out.setColor(x, y, 0xFF000000 | (b8 << 16) | (g8 << 8) | r8);
 				}
@@ -5190,6 +5369,24 @@ public final class PhotoCapture {
 	}
 
 	/** 부드러운 하이라이트 숄더가 있는 톤 커브 (입력은 게인 적용된 0~255+ 값). */
+	/** 가로 방향 박스 블러 (아나모픽 플레어). */
+	private static float[] hblur(float[] src, int w, int h, int r) {
+		float[] out = new float[src.length];
+		float inv = 1.0f / (2 * r + 1);
+		for (int y = 0; y < h; y++) {
+			int row = y * w;
+			float acc = 0f;
+			for (int x = -r; x <= r; x++) {
+				acc += src[row + MathHelper.clamp(x, 0, w - 1)];
+			}
+			for (int x = 0; x < w; x++) {
+				out[row + x] = acc * inv;
+				acc += src[row + Math.min(w - 1, x + r + 1)] - src[row + Math.max(0, x - r)];
+			}
+		}
+		return out;
+	}
+
 	private static int tone(float c) {
 		float x = Math.max(0.0f, c) / 255.0f;
 		float y = x <= 0.8f ? x : 0.8f + (1.0f - (float) Math.exp(-(x - 0.8f) * 5.0f)) * 0.2f;
@@ -8337,7 +8534,25 @@ public abstract class MouseMixin {
   "message.shutter_rig.laptop_need_both": "Insert both an SD card and an album",
   "message.shutter_rig.laptop_need_paper": "Printing needs paper",
   "message.shutter_rig.laptop_moved": "Moved %s photos to the album (%s/%s)",
-  "message.shutter_rig.laptop_wiped": "SD card wiped"
+  "message.shutter_rig.laptop_wiped": "SD card wiped",
+  "item.shutter_rig.lens_24_70": "24-70mm F2.8 Standard Zoom (FF)",
+  "item.shutter_rig.lens_135": "135mm F1.8 Telephoto Prime",
+  "item.shutter_rig.lens_tilt_shift": "24mm Tilt-Shift Lens",
+  "item.shutter_rig.lens_anamorphic": "50mm Anamorphic Cine Lens",
+  "item.shutter_rig.lens_helios": "Vintage 58mm F2 Manual Lens",
+  "item.shutter_rig.flash_softbox": "Speedlite + Mini Softbox",
+  "item.shutter_rig.mic_shotgun": "Shotgun Mic",
+  "item.shutter_rig.grip_gimbal": "3-Axis Handheld Gimbal",
+  "item.shutter_rig.grip_wood": "Walnut Hand Grip",
+  "item.shutter_rig.filter_mist": "Black Mist Filter",
+  "item.shutter_rig.filter_vnd": "Variable ND Filter",
+  "item.shutter_rig.filter_red": "Red Filter (B&W)",
+  "item.shutter_rig.monitor_7in": "7\" Field Monitor (HDMI)",
+  "stat.shutter_rig.tiltshift": "Photo miniature",
+  "stat.shutter_rig.anamorphic": "Photo widescreen + flare",
+  "stat.shutter_rig.bloom": "Photo glow",
+  "stat.shutter_rig.mono": "Photo",
+  "tooltip.shutter_rig.not_flash": "Hot-shoe accessory (not a flash)"
 }
 ```
 
@@ -8530,7 +8745,25 @@ public abstract class MouseMixin {
   "message.shutter_rig.laptop_need_both": "SD 카드와 앨범을 모두 넣어야 합니다",
   "message.shutter_rig.laptop_need_paper": "인화하려면 종이가 필요합니다",
   "message.shutter_rig.laptop_moved": "%s장을 앨범으로 옮겼습니다 (앨범 %s/%s)",
-  "message.shutter_rig.laptop_wiped": "SD 카드를 비웠습니다"
+  "message.shutter_rig.laptop_wiped": "SD 카드를 비웠습니다",
+  "item.shutter_rig.lens_24_70": "24-70mm F2.8 표준 줌 (풀프레임)",
+  "item.shutter_rig.lens_135": "135mm F1.8 망원 단렌즈",
+  "item.shutter_rig.lens_tilt_shift": "24mm 틸트·시프트 렌즈",
+  "item.shutter_rig.lens_anamorphic": "50mm 아나모픽 시네 렌즈",
+  "item.shutter_rig.lens_helios": "빈티지 58mm F2 수동 렌즈",
+  "item.shutter_rig.flash_softbox": "스피드라이트 + 미니 소프트박스",
+  "item.shutter_rig.mic_shotgun": "샷건 마이크",
+  "item.shutter_rig.grip_gimbal": "3축 핸드헬드 짐벌",
+  "item.shutter_rig.grip_wood": "호두나무 핸드 그립",
+  "item.shutter_rig.filter_mist": "블랙 미스트 필터",
+  "item.shutter_rig.filter_vnd": "가변 ND 필터",
+  "item.shutter_rig.filter_red": "빨강 필터 (흑백)",
+  "item.shutter_rig.monitor_7in": "7\" 대형 외장 모니터 (HDMI)",
+  "stat.shutter_rig.tiltshift": "사진 미니어처",
+  "stat.shutter_rig.anamorphic": "사진 와이드·플레어",
+  "stat.shutter_rig.bloom": "사진 빛 번짐",
+  "stat.shutter_rig.mono": "사진",
+  "tooltip.shutter_rig.not_flash": "핫슈 부품 (플래시 아님)"
 }
 ```
 
@@ -10920,8 +11153,9 @@ MON_A = (8.0, 2.0, 8.0)       # 모니터 앵커: 콜드슈 발 바닥
 MON_W, MON_H, MON_D = 140 * MM, 88 * MM, 22 * MM
 
 
-def build_monitor_field():
-    m = Model("monitor_field")
+def build_monitor_field(name="monitor_field", MW=None, MH=None, MD=None, hood=5.5):
+    MW = MW or MON_W; MH = MH or MON_H; MD = MD or MON_D
+    m = Model(name)
     cx, y0, cz = MON_A
     m.box([cx - 1.1, y0, cz - 1.1], [cx + 1.1, y0 + 0.3, cz + 1.1], "metal_dark", over={"down": ("flash_foot", [0, 0, 16, 16])})
     m.cyl("y", cx, cz, 1.2, y0 + 0.3, y0 + 0.8, "knurl", cap_hi="dial_cap", cap_lo="dial_cap")
@@ -10931,18 +11165,18 @@ def build_monitor_field():
     m.box([cx + 1.6, y0 + 2.7, cz - 0.55], [cx + 2.0, y0 + 4.1, cz + 0.55], "knob_red")
     m.box([cx - 0.6, y0 + 3.6, cz - 0.6], [cx + 0.6, y0 + 4.5, cz + 0.6], "metal_dark")
     by0 = y0 + 4.5
-    bz0, bz1 = cz - MON_D / 2, cz + MON_D / 2
-    m.rbox([cx - MON_W / 2, by0, bz0], [cx + MON_W / 2, by0 + MON_H, bz1], 0.45, "monitor_back", axis="z",
+    bz0, bz1 = cz - MD / 2, cz + MD / 2
+    m.rbox([cx - MW / 2, by0, bz0], [cx + MW / 2, by0 + MH, bz1], 0.45, "monitor_back", axis="z",
            over={"south": ("monitor_bezel", [0, 0, 16, 16])})
-    m.box([cx - MON_W / 2 - 0.5, by0 + 1.3, cz - 0.62], [cx - MON_W / 2, by0 + 2.3, cz + 0.62], "metal_dark")   # HDMI 플러그 쉘
-    m.box([cx - MON_W / 2 - 1.4, by0 + 1.38, cz - 0.55], [cx - MON_W / 2 - 0.5, by0 + 2.22, cz + 0.55], "cable")     # 플러그 부트
+    m.box([cx - MW / 2 - 0.5, by0 + 1.3, cz - 0.62], [cx - MW / 2, by0 + 2.3, cz + 0.62], "metal_dark")   # HDMI 플러그 쉘
+    m.box([cx - MW / 2 - 1.4, by0 + 1.38, cz - 0.55], [cx - MW / 2 - 0.5, by0 + 2.22, cz + 0.55], "cable")     # 플러그 부트
     # 차양 (위·양옆 덮개, 촬영자 쪽으로)
-    hz1 = bz1 + 5.5
-    m.box([cx - MON_W / 2 - 0.25, by0 + MON_H, bz1 - 0.2], [cx + MON_W / 2 + 0.25, by0 + MON_H + 0.25, hz1], "rubber",
+    hz1 = bz1 + hood
+    m.box([cx - MW / 2 - 0.25, by0 + MH, bz1 - 0.2], [cx + MW / 2 + 0.25, by0 + MH + 0.25, hz1], "rubber",
           over={"down": ("hood_inner", [0, 0, 16, 16])})
-    m.box([cx - MON_W / 2 - 0.25, by0 + 0.4, bz1 - 0.2], [cx - MON_W / 2, by0 + MON_H, hz1 - 1.0], "rubber",
+    m.box([cx - MW / 2 - 0.25, by0 + 0.4, bz1 - 0.2], [cx - MW / 2, by0 + MH, hz1 - 1.0], "rubber",
           over={"east": ("hood_inner", [0, 0, 16, 16])})
-    m.box([cx + MON_W / 2, by0 + 0.4, bz1 - 0.2], [cx + MON_W / 2 + 0.25, by0 + MON_H, hz1 - 1.0], "rubber",
+    m.box([cx + MW / 2, by0 + 0.4, bz1 - 0.2], [cx + MW / 2 + 0.25, by0 + MH, hz1 - 1.0], "rubber",
           over={"west": ("hood_inner", [0, 0, 16, 16])})
     return m
 
@@ -11305,6 +11539,236 @@ def save_photo_assets():
 
 if __name__ == "__main__" and "--photo" in sys.argv:
     save_photo_assets()
+
+
+# ==============================================================================================
+# 1.7.0: 부품 13종 추가 (렌즈 5 · 플래시/마이크 2 · 그립 2 · 필터 3 · 7" 모니터)
+def make_more_textures():
+    a = solid(32, 32, (128, 84, 50), noise=4.0, seed=701)                  # 호두나무 그립
+    yy, xx = np.mgrid[0:32, 0:32].astype(np.float32)
+    a[..., :3] += (np.sin(xx * 0.55 + np.sin(yy * 0.21) * 2.4) * 14)[..., None] * np.array([1.0, 0.7, 0.45])
+    save_tex("wood", a)
+    save_tex("softbox", solid(16, 16, (236, 236, 232), noise=1.5, seed=702))
+    f = solid(16, 16, (70, 72, 76), noise=10.0, seed=703)                  # 마이크 폼 윈드스크린
+    save_tex("foam", f)
+    save_tex("mic_body", solid(16, 16, (38, 39, 42), noise=1.2, seed=704))
+    save_tex("gimbal", solid(16, 16, (30, 31, 34), noise=1.5, seed=705))
+    a = solid(32, 16, (30, 31, 34), noise=1.0, seed=706)                   # 짐벌 손잡이 버튼판
+    a[4:12, 10:22, :3] = (52, 54, 58); a[6:10, 14:18, :3] = (200, 40, 40)
+    save_tex("gimbal_panel", a)
+
+    def filt(name, base, rings, alpha=255, dots=False):
+        def fn(r, th):
+            c = glass(r, base, rings, 1.0)
+            if dots:
+                d = ((np.sin(r * 90) * np.sin(th * 23)) > 0.92).astype(np.float32) * 40
+                c = [c[i] + d for i in range(3)]
+            return c + [np.full_like(r, alpha)]
+        radial_tex(name, 64, fn)
+    filt("filter_mist", (54, 56, 60), [(0.6, 0.12, (80, 82, 88)), (0.25, 0.1, (66, 68, 72))], dots=True)
+    filt("filter_vnd", (16, 16, 18), [(0.75, 0.1, (34, 30, 40)), (0.3, 0.12, (10, 10, 12))])
+    filt("filter_red", (150, 18, 20), [(0.6, 0.1, (190, 40, 40)), (0.25, 0.08, (120, 10, 14))])
+    filt("anamorphic_front", (12, 16, 30), [(0.75, 0.06, (40, 60, 120)), (0.4, 0.08, (70, 46, 110))])
+
+
+def _lens_seg(m):
+    cx, cy, az = LA
+    return lambda d0, d1, rmm, tex, **kw: m.cyl("z", cx, cy, rmm * MM, zc(az, d1), zc(az, d0), tex, **kw)
+
+
+def build_lens_24_70():
+    """풀프레임 표준 줌 24-70mm F2.8 (87.6×136mm, 82mm 필터) + 꽃잎 후드."""
+    m = Model("lens_24_70")
+    cx, cy, az = LA
+    lens_common(m)
+    seg = _lens_seg(m)
+    seg(2.5, 12.0, 38.0, "lens_barrel", cap_hi="lens_barrel")
+    seg(12.0, 46.0, 43.8, "lens_rib_coarse", cap_hi="lens_barrel", cap_lo="lens_barrel", side_scale=(2.0, 1.0))
+    seg(46.0, 70.0, 43.4, "lens_barrel", cap_lo="lens_barrel")
+    seg(70.0, 100.0, 43.8, "lens_rib_fine", cap_hi="lens_barrel", cap_lo="lens_barrel", side_scale=(2.0, 1.0))
+    seg(100.0, 126.0, 43.0, "lens_barrel", cap_lo="lens_front")
+    hz = lambda d: zc(az, d)
+    petal = {0: 142, 22.5: 144, 45: 150, 67.5: 156, 90: 158}
+
+    def pf(a):
+        a = a % 180
+        a = 180 - a if a > 90 else a
+        return hz(petal[min(petal, key=lambda k: abs(k - a))])
+    m.tube_z(cx, cy, 46.0 * MM, 1.6 * MM, hz(116), pf, "hood_outer", "hood_inner", "hood_outer")
+    m.box([cx + 43.4 * MM - 0.02, cy - 0.25, zc(az, 58) - 0.3], [cx + 43.4 * MM + 0.05, cy + 0.25, zc(az, 58) + 0.3],
+          "accent_orange", skip=("west",))
+    return m
+
+
+def build_lens_135():
+    """135mm F1.8 망원 단렌즈 (89.5×127mm, 82mm 필터) + 둥근 후드."""
+    m = Model("lens_135")
+    cx, cy, az = LA
+    lens_common(m)
+    seg = _lens_seg(m)
+    seg(2.5, 14.0, 38.0, "lens_barrel", cap_hi="lens_barrel")
+    seg(14.0, 40.0, 44.7, "lens_barrel", cap_hi="lens_barrel")
+    seg(40.0, 88.0, 44.9, "lens_rib_fine", cap_hi="lens_barrel", cap_lo="lens_barrel", side_scale=(2.0, 1.0))
+    seg(88.0, 127.0, 44.2, "lens_barrel", cap_lo="lens_front")
+    m.tube_z(cx, cy, 47.0 * MM, 1.6 * MM, zc(az, 118), lambda a: zc(az, 170), "hood_outer", "hood_inner", "hood_outer")
+    m.box([cx + 44.7 * MM - 0.02, cy - 0.3, zc(az, 26) - 0.3], [cx + 44.7 * MM + 0.06, cy + 0.3, zc(az, 26) + 0.3],
+          "badge_silver", skip=("west",))
+    return m
+
+
+def build_lens_tilt_shift():
+    """24mm 틸트·시프트 (틸트 손잡이·시프트 레일, 큰 볼록 앞알)."""
+    m = Model("lens_tilt_shift")
+    cx, cy, az = LA
+    lens_common(m)
+    seg = _lens_seg(m)
+    seg(2.5, 14.0, 34.0, "lens_barrel", cap_hi="lens_barrel")
+    m.box([cx - 36 * MM, cy - 40 * MM, zc(az, 30)], [cx + 36 * MM, cy + 40 * MM, zc(az, 14)], "metal_dark")    # 틸트 블록
+    m.cyl("x", cy, zc(az, 22), 0.75, cx + 36 * MM, cx + 36 * MM + 1.0, "knurl", cap_hi="dial_cap", segs=8)    # 틸트 손잡이
+    m.cyl("y", cx, zc(az, 22), 0.6, cy + 40 * MM, cy + 40 * MM + 0.9, "knurl", cap_hi="dial_cap", segs=8)     # 시프트 손잡이
+    m.box([cx - 0.3, cy - 40 * MM - 0.2, zc(az, 29)], [cx + 0.3, cy - 40 * MM, zc(az, 15)], "metal_silver")   # 레일 눈금
+    seg(30.0, 70.0, 41.0, "lens_rib_fine", cap_hi="lens_barrel", cap_lo="lens_barrel", side_scale=(2.0, 1.0))
+    seg(70.0, 88.0, 41.0, "lens_barrel", cap_lo="lens_barrel")
+    seg(88.0, 96.0, 38.0, "lens_barrel", cap_lo="lens_front")
+    seg(96.0, 101.0, 32.0, "lens_barrel", cap_lo="lens_front")
+    return m
+
+
+def build_lens_anamorphic():
+    """50mm 아나모픽 시네 렌즈 (기어 링 하우징 + 가로로 긴 앞 유리)."""
+    m = Model("lens_anamorphic")
+    cx, cy, az = LA
+    lens_common(m)
+    seg = _lens_seg(m)
+    seg(2.5, 10.0, 36.0, "lens_barrel", cap_hi="lens_barrel")
+    seg(10.0, 34.0, 41.0, "lens_rib_coarse", cap_hi="lens_barrel", cap_lo="lens_barrel", side_scale=(3.0, 1.0))
+    seg(34.0, 44.0, 39.0, "lens_barrel", cap_lo="lens_barrel")
+    seg(44.0, 66.0, 41.0, "lens_rib_coarse", cap_hi="lens_barrel", cap_lo="lens_barrel", side_scale=(3.0, 1.0))
+    m.rbox([cx - 40 * MM, cy - 26 * MM, zc(az, 88)], [cx + 40 * MM, cy + 26 * MM, zc(az, 66)], 0.4, "lens_barrel", axis="z",
+           over={"north": ("anamorphic_front", [0, 0, 16, 16])})
+    m.box([cx - 40 * MM - 0.04, cy - 0.25, zc(az, 80)], [cx - 40 * MM, cy + 0.25, zc(az, 72)], "accent_orange", faces=("west",))
+    return m
+
+
+def build_lens_helios():
+    """빈티지 58mm F2 수동 렌즈 + 어댑터 (은색 조리개 링)."""
+    m = Model("lens_helios")
+    lens_common(m)
+    seg = _lens_seg(m)
+    seg(2.5, 9.0, 30.0, "metal_silver", cap_hi="metal_silver")
+    seg(9.0, 40.0, 30.5, "lens_rib_fine", cap_hi="metal_silver", cap_lo="lens_barrel", side_scale=(2.0, 1.0))
+    seg(40.0, 50.0, 31.0, "metal_silver", cap_lo="metal_silver")
+    seg(50.0, 58.0, 30.0, "knurl", cap_lo="lens_barrel")
+    seg(58.0, 64.0, 28.5, "lens_barrel", cap_lo="lens_front")
+    return m
+
+
+def build_flash_softbox():
+    """스피드라이트 + 접이식 미니 소프트박스 (헤드 앞을 흰 천 상자로 덮음)."""
+    m = build_flash_speedlite()
+    m.name = "flash_softbox"
+    cx, y0, cz = FA
+    W = 62 * MM / 2
+    yb1 = y0 + 1.0 + 66 * MM
+    hy0, hy1 = yb1 + 0.9, yb1 + 0.9 + 38 * MM
+    hz0 = cz - 3.9
+    m.box([cx - W - 1.4, hy0 - 1.0, hz0 - 3.2], [cx + W + 1.4, hy1 + 1.0, hz0 - 0.1], "softbox",
+          over={"south": ("hood_inner", [0, 0, 16, 16])})
+    m.box([cx - W - 0.1, hy0 - 0.1, hz0 - 0.1], [cx + W + 0.1, hy1 + 0.1, hz0 + 0.6], "rubber")
+    return m
+
+
+def build_mic_shotgun():
+    """샷건 마이크 (쇼크 마운트 + 폼 윈드스크린), 핫슈. 앞(-Z)을 향함."""
+    m = Model("mic_shotgun")
+    cx, y0, cz = FA
+    flash_foot(m)
+    m.box([cx - 0.35, y0 + 1.0, cz - 0.35], [cx + 0.35, y0 + 2.0, cz + 0.35], "metal_dark")
+    yc = y0 + 3.0
+    for z in (cz - 1.4, cz + 1.6):                                                   # 쇼크 마운트 링 2개
+        m.cyl("z", cx, yc, 1.45, z - 0.25, z + 0.25, "rubber", cap_lo="rubber", cap_hi="rubber")
+    m.box([cx - 0.3, y0 + 1.9, cz - 1.6], [cx + 0.3, yc - 1.2, cz + 1.8], "metal_dark")
+    m.cyl("z", cx, yc, 0.85, cz - 3.5, cz + 3.6, "mic_body", cap_hi="metal_dark")
+    m.cyl("z", cx, yc, 1.25, cz - 13.0, cz - 3.5, "foam", cap_lo="foam", cap_hi="foam")
+    return m
+
+
+def build_grip_gimbal():
+    """3축 핸드헬드 짐벌 (바디 아래 퀵릴리즈 → 틸트·롤 모터 → 세로 손잡이). 바디 좌표, 크게 줄여 씀."""
+    m = Model("grip_gimbal")
+    m.box([2.0, 3.1, 6.2], [13.5, 4.0, 9.8], "metal_dark")                          # 퀵릴리즈 판
+    m.box([13.5, 3.1, 7.0], [16.8, 4.0, 9.0], "gimbal")                             # 판 → 틸트 모터 팔
+    m.cyl("x", 8.0, 8.0, 1.6, 16.8, 18.0, "gimbal", cap_lo="dial_cap", cap_hi="dial_cap")   # 틸트 모터 (오른쪽)
+    m.box([16.9, -2.0, 7.2], [17.9, 8.0, 8.8], "gimbal")                            # 세로 팔
+    m.box([7.0, -3.0, 7.2], [17.9, -2.0, 8.8], "gimbal")                            # 아래 가로 팔
+    m.cyl("z", 7.8, -2.5, 1.7, 8.8, 10.2, "gimbal", cap_lo="dial_cap", cap_hi="dial_cap")   # 롤 모터 (뒤)
+    m.cyl("y", 7.8, 9.5, 1.5, -6.0, -3.6, "gimbal", cap_hi="dial_cap", cap_lo="dial_cap")    # 팬 모터
+    m.rbox([6.4, -15.5, 8.1], [9.2, -6.0, 10.9], 0.5, "rubber", axis="y", over={"south": ("gimbal_panel", [0, 0, 16, 16])})
+    m.cyl("y", 7.8, 9.5, 1.6, -15.9, -15.5, "metal_dark", cap_lo="dial_cap")
+    return m
+
+
+def build_grip_wood():
+    """호두나무 핸드 그립 (아래 판 + 오른쪽 그립을 감싸는 나무)."""
+    m = Model("grip_wood")
+    m.box([0.8, 3.35, 6.3], [16.2, 4.0, 9.7], "metal_dark")
+    m.rbox([11.7, 3.35, 2.6], [16.5, 11.2, 6.25], 0.6, "wood", axis="y")
+    m.rbox([12.0, 3.35, 2.2], [16.2, 10.9, 2.6], 0.5, "wood", axis="y", skip=("south",))
+    m.box([16.2, 3.35, 6.25], [16.5, 9.0, 9.7], "wood")
+    m.cyl("y", 8.0, 8.0, 0.8, 3.05, 3.35, "knurl", cap_lo="dial_cap")
+    return m
+
+
+MORE_LENS_FILTER = {   # 마운트 → 필터 나사산 (px), 필터 배율 (55mm 기준)
+    "lens_24_70": (126 * MM, 1.49), "lens_135": (127 * MM, 1.49), "lens_tilt_shift": (101 * MM, 1.45),
+    "lens_anamorphic": (88 * MM, 1.0), "lens_helios": (64 * MM, 0.89),
+}
+
+
+def more_parts():
+    make_more_textures()
+    make_monitor_textures()
+    return {
+        "lens_24_70": (build_lens_24_70(), "lens"),
+        "lens_135": (build_lens_135(), "lens"),
+        "lens_tilt_shift": (build_lens_tilt_shift(), "lens"),
+        "lens_anamorphic": (build_lens_anamorphic(), "lens"),
+        "lens_helios": (build_lens_helios(), "lens"),
+        "flash_softbox": (build_flash_softbox(), "flash"),
+        "mic_shotgun": (build_mic_shotgun(), "flash"),
+        "grip_gimbal": (build_grip_gimbal(), "grip"),
+        "grip_wood": (build_grip_wood(), "grip"),
+        "filter_mist": (build_filter("filter_mist", "filter_mist"), "filter"),
+        "filter_vnd": (build_filter("filter_vnd", "filter_vnd", cpl=True), "filter"),
+        "filter_red": (build_filter("filter_red", "filter_red"), "filter"),
+        "monitor_7in": (build_monitor_field("monitor_7in", 178 * MM, 118 * MM, 24 * MM, hood=6.5), "monitor"),
+    }
+
+
+if __name__ == "__main__" and "--more" in sys.argv:
+    make_textures()
+    make_extra_textures()
+    parts = more_parts()
+    out = os.path.join(ROOT, "build/preview"); os.makedirs(out, exist_ok=True)
+    sheet = Image.new("RGB", (5 * 200, 3 * 200), (240, 240, 240))
+    for i, (name, (m, slot)) in enumerate(parts.items()):
+        m.save("rig/" + name)
+        gui_rot = {"lens": (25, 155, 0), "filter": (20, 160, 0), "monitor": (25, 35, 0)}.get(slot, (25, 215, 0))
+        with open(os.path.join(MODEL_DIR, name + ".json"), "w") as f:
+            json.dump({"parent": f"{NS}:item/rig/{name}", "display": part_display(m, gui_rot=gui_rot)}, f, indent=2)
+        ang = [25, 155, 0] if slot in ("lens", "filter") else [25, 215, 0] if slot != "monitor" else [20, 30, 0]
+        sheet.paste(render([(m, (0, 0, 0))], ang, size=200), ((i % 5) * 200, (i // 5) * 200))
+    sheet.save(os.path.join(out, "more_parts.png"))
+    body = build_body()
+    rig = [(body, (0, 0, 0)), (parts["lens_24_70"][0], offset("lens", LA), SOCKETS["lens"], 0.8),
+           (parts["mic_shotgun"][0], offset("flash", FA), SOCKETS["flash"], 0.7),
+           (parts["grip_gimbal"][0], (0, 0, 0), (7.2, 4.0, 8.0), 0.8)]
+    rig2 = [(body, (0, 0, 0)), (parts["lens_anamorphic"][0], offset("lens", LA), SOCKETS["lens"], 0.85),
+            (parts["flash_softbox"][0], offset("flash", FA), SOCKETS["flash"], 0.55),
+            (parts["grip_wood"][0], (0, 0, 0))]
+    W = Image.new("RGB", (1024, 512))
+    W.paste(render(rig, [15, 140, 0], size=512), (0, 0)); W.paste(render(rig2, [15, 140, 0], size=512), (512, 0))
+    W.save(os.path.join(out, "more_rigs.png"))
 ```
 
 ## `tools/gen_sounds.py`

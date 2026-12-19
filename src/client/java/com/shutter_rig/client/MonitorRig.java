@@ -14,6 +14,7 @@ import net.minecraft.client.texture.Sprite;
 import net.minecraft.client.util.math.MatrixStack;
 import net.minecraft.screen.PlayerScreenHandler;
 
+import com.shutter_rig.AttachmentItem;
 import com.shutter_rig.BodySpec;
 import com.shutter_rig.PartPlacement;
 import com.shutter_rig.ShutterRigMod;
@@ -29,17 +30,16 @@ import com.shutter_rig.ShutterRigMod;
  * 클램프가 케이블을 잡아 줘서 선이 카메라 몸체에 닿지 않습니다.
  */
 final class MonitorRig {
-	// monitor_field 모델 좌표 (tools/gen_assets.py: MON_A=(8,2,8), 140×88×22mm, 1px=7.5mm)
-	private static final float MON_W = 140f / 7.5f;
-	private static final float MON_H = 88f / 7.5f;
-	private static final float BY0 = 2.0f + 4.5f;
-	private static final float SX0 = 8f - MON_W / 2f + MON_W * 3f / 64f;
-	private static final float SX1 = 8f - MON_W / 2f + MON_W * 61f / 64f;
-	private static final float SY1 = BY0 + MON_H * (1f - 3f / 64f);
-	private static final float SY0 = BY0 + MON_H * (1f - 59f / 64f);
-	private static final float SZ = 8f + (22f / 7.5f) / 2f;
-	/** 모니터 쪽 플러그 부트 끝 (모델 좌표). */
-	private static final float[] PLUG_TIP = {8f - MON_W / 2f - 1.4f, BY0 + 1.8f, 8f};
+	/** 모니터 모델 좌표의 화면 사각형·플러그 끝 (tools/gen_assets.py build_monitor_field 와 같은 식, 1px=7.5mm). */
+	private record Geo(float sx0, float sx1, float sy0, float sy1, float sz, float[] plugTip) {
+		static Geo of(AttachmentItem.Spec spec) {
+			float w = spec.monW / 7.5f, h = spec.monH / 7.5f, d = spec.monD / 7.5f;
+			float by0 = 2.0f + 4.5f;
+			return new Geo(8f - w / 2f + w * 3f / 64f, 8f - w / 2f + w * 61f / 64f,
+					by0 + h * (1f - 59f / 64f), by0 + h * (1f - 3f / 64f), 8f + d / 2f,
+					new float[] {8f - w / 2f - 1.4f, by0 + 1.8f, 8f});
+		}
+	}
 
 	private static final float CABLE_R = 0.42f;
 	private static final int SIDES = 7;
@@ -50,7 +50,9 @@ final class MonitorRig {
 	}
 
 	/** 모니터 파츠 변환이 적용된 상태에서 호출 (모델 좌표). */
-	static void drawScreen(MatrixStack matrices, VertexConsumerProvider buffers, boolean live) {
+	static void drawScreen(MatrixStack matrices, VertexConsumerProvider buffers, boolean live, AttachmentItem.Spec spec) {
+		Geo g = Geo.of(spec);
+		float SX0 = g.sx0(), SX1 = g.sx1(), SY0 = g.sy0(), SY1 = g.sy1(), SZ = g.sz();
 		MatrixStack.Entry e = matrices.peek();
 		Matrix4f pos = e.getPositionMatrix();
 		Matrix3f nrm = e.getNormalMatrix();
@@ -120,7 +122,8 @@ final class MonitorRig {
 
 	/** 바디 좌표계 상태(파츠 변환 전)에서 호출. */
 	static void drawCable(MinecraftClient mc, MatrixStack matrices, VertexConsumer vc, PartPlacement mon, int light, int overlay,
-			BodySpec body) {
+			BodySpec body, AttachmentItem.Spec spec) {
+		float[] PLUG_TIP = Geo.of(spec).plugTip();
 		float[][] VIA = body.cableVia;
 		if (VIA == null || VIA.length == 0) {
 			return;

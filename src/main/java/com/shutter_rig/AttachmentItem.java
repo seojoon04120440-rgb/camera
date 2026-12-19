@@ -119,6 +119,17 @@ public class AttachmentItem extends Item {
 		public boolean lcdMount = false;
 		/** 그립 슬롯: 기본 바디 치수 전용 케이지. */
 		public boolean cageOnly = false;
+		/** 사진 효과 (1.7): 틸트시프트 미니어처, 아나모픽 와이드+가로 플레어, 블랙미스트 빛 번짐, 흑백(빨강 필터). */
+		public float photoTiltShift = 0.0f;
+		public float photoAnamorphic = 0.0f;
+		public float photoBloom = 0.0f;
+		public float photoMono = 0.0f;
+		/** 핫슈 부품이지만 플래시가 아님 (마이크). */
+		public boolean noFlash = false;
+		/** 모니터 화면 크기 (mm, 바깥 크기). */
+		public float monW = 140.0f;
+		public float monH = 88.0f;
+		public float monD = 22.0f;
 
 		// --- 3D 파츠 배치 (소켓 - 파츠 앵커, 모델 픽셀) --------------------------------------
 		public float offsetX;
@@ -175,6 +186,12 @@ public class AttachmentItem extends Item {
 		public Spec liveView() { this.liveView = true; return this; }
 		public Spec lcdMount() { this.lcdMount = true; return this; }
 		public Spec cageOnly() { this.cageOnly = true; return this; }
+		public Spec tiltShift(float v) { this.photoTiltShift = v; return this; }
+		public Spec anamorphic(float v) { this.photoAnamorphic = v; return this; }
+		public Spec bloom(float v) { this.photoBloom = v; return this; }
+		public Spec mono(float v) { this.photoMono = v; return this; }
+		public Spec noFlash() { this.noFlash = true; return this; }
+		public Spec monitorSize(float wMm, float hMm, float dMm) { this.monW = wMm; this.monH = hMm; this.monD = dMm; return this; }
 		public Spec offset(float x, float y, float z) { this.offsetX = x; this.offsetY = y; this.offsetZ = z; return this; }
 		public Spec pivot(float x, float y, float z) { this.pivotX = x; this.pivotY = y; this.pivotZ = z; return this; }
 		public Spec scale(float s) { this.partScale = s; return this; }
@@ -201,6 +218,8 @@ public class AttachmentItem extends Item {
 				out.add(stat("bulb", fmt(this.bulbRadius) + "m ×" + fmt(this.bulbMult)));
 				if (this.photoBokeh > 0) out.add(bonus("bokeh", Math.round(this.photoBokeh * 100) + "%"));
 				if (this.photoDistortion > 0) out.add(bonus("distortion", "fisheye"));
+				if (this.photoTiltShift > 0) out.add(bonus("tiltshift", Math.round(this.photoTiltShift * 100) + "%"));
+				if (this.photoAnamorphic > 0) out.add(bonus("anamorphic", "2.39:1"));
 				return;
 			}
 			if (this.rangeBonus != 0) out.add(bonus("range", "+" + fmt(this.rangeBonus) + "m"));
@@ -221,6 +240,9 @@ public class AttachmentItem extends Item {
 			if (this.photoSaturation != 0) out.add(bonus("saturation", "+" + Math.round(this.photoSaturation * 100) + "%"));
 			if (this.photoIR) out.add(Text.translatable("tooltip.shutter_rig.infrared").formatted(Formatting.GRAY));
 			if (this.photoFill > 0) out.add(bonus("fill", Math.round(this.photoFill * 100) + "%"));
+			if (this.photoBloom > 0) out.add(bonus("bloom", Math.round(this.photoBloom * 100) + "%"));
+			if (this.photoMono > 0) out.add(bonus("mono", "B&W"));
+			if (this.noFlash) out.add(Text.translatable("tooltip.shutter_rig.not_flash").formatted(Formatting.GRAY));
 			if (this.topPlate) out.add(Text.translatable("tooltip.shutter_rig.top_plate").formatted(Formatting.GRAY));
 			if (this.liveView) {
 				out.add(Text.translatable("tooltip.shutter_rig.live_view").formatted(Formatting.GRAY));

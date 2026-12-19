@@ -169,6 +169,8 @@ public final class RigState {
 			s.vignette = l.vignette;
 			s.lensLength = l.lensLength;
 			s.photoBokeh = l.photoBokeh;
+			s.photoTiltShift = l.photoTiltShift;
+			s.photoAnamorphic = l.photoAnamorphic;
 			s.photoDistortion = l.photoDistortion;
 		}
 		float cooldownMult = 1.0f;
@@ -180,7 +182,7 @@ public final class RigState {
 			}
 			AttachmentItem.Spec m = item.getSpec();
 			switch (slot) {
-				case FLASH -> s.hasFlash = true;
+				case FLASH -> s.hasFlash = !m.noFlash;
 				case GRIP -> s.hasGrip = true;
 				case VIEWFINDER -> s.hasFinder = true;
 				case FILTER -> s.hasFilter = true;
@@ -205,6 +207,8 @@ public final class RigState {
 			s.photoGain *= m.photoGain;
 			s.photoSaturation += m.photoSaturation;
 			s.photoIR |= m.photoIR;
+			s.photoBloom = Math.max(s.photoBloom, m.photoBloom);
+			s.photoMono = Math.max(s.photoMono, m.photoMono);
 			s.photoFill = Math.max(s.photoFill, m.photoFill);
 		}
 		s.cooldownTicks = Math.max(4, Math.round(s.cooldownTicks * cooldownMult * body.cooldownMult));
@@ -238,6 +242,10 @@ public final class RigState {
 		public float photoGain = 1.0f;
 		public float photoSaturation;
 		public boolean photoIR;
+		public float photoTiltShift;
+		public float photoAnamorphic;
+		public float photoBloom;
+		public float photoMono;
 		public float photoFill;
 		public float focalMin = 18.0f;
 		public float focalMax = 18.0f;

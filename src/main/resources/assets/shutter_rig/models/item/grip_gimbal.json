@@ -1,0 +1,124 @@
+{
+  "parent": "shutter_rig:item/rig/grip_gimbal",
+  "display": {
+    "gui": {
+      "rotation": [
+        25,
+        215,
+        0
+      ],
+      "translation": [
+        1.027,
+        5.281,
+        2.115
+      ],
+      "scale": [
+        0.509,
+        0.509,
+        0.509
+      ]
+    },
+    "ground": {
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "translation": [
+        -0.512,
+        4.845,
+        -0.166
+      ],
+      "scale": [
+        0.255,
+        0.255,
+        0.255
+      ]
+    },
+    "fixed": {
+      "rotation": [
+        0,
+        180,
+        0
+      ],
+      "translation": [
+        0.92,
+        5.111,
+        0.298
+      ],
+      "scale": [
+        0.458,
+        0.458,
+        0.458
+      ]
+    },
+    "thirdperson_righthand": {
+      "rotation": [
+        75,
+        45,
+        0
+      ],
+      "translation": [
+        -0.431,
+        2.949,
+        2.525
+      ],
+      "scale": [
+        0.229,
+        0.229,
+        0.229
+      ]
+    },
+    "firstperson_righthand": {
+      "rotation": [
+        0,
+        45,
+        0
+      ],
+      "translation": [
+        -0.479,
+        3.845,
+        0.245
+      ],
+      "scale": [
+        0.255,
+        0.255,
+        0.255
+      ]
+    },
+    "firstperson_lefthand": {
+      "rotation": [
+        0,
+        -45,
+        0
+      ],
+      "translation": [
+        -0.245,
+        3.845,
+        -0.479
+      ],
+      "scale": [
+        0.255,
+        0.255,
+        0.255
+      ]
+    },
+    "head": {
+      "rotation": [
+        0,
+        180,
+        0
+      ],
+      "translation": [
+        0.818,
+        10.542,
+        0.265
+      ],
+      "scale": [
+        0.407,
+        0.407,
+        0.407
+      ]
+    }
+  }
+}

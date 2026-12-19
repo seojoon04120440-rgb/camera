@@ -1,0 +1,124 @@
+{
+  "parent": "shutter_rig:item/rig/grip_wood",
+  "display": {
+    "gui": {
+      "rotation": [
+        25,
+        215,
+        0
+      ],
+      "translation": [
+        -0.533,
+        1.381,
+        -1.231
+      ],
+      "scale": [
+        0.828,
+        0.828,
+        0.828
+      ]
+    },
+    "ground": {
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "translation": [
+        -0.269,
+        2.366,
+        0.849
+      ],
+      "scale": [
+        0.414,
+        0.414,
+        0.414
+      ]
+    },
+    "fixed": {
+      "rotation": [
+        0,
+        180,
+        0
+      ],
+      "translation": [
+        0.484,
+        0.658,
+        -1.527
+      ],
+      "scale": [
+        0.745,
+        0.745,
+        0.745
+      ]
+    },
+    "thirdperson_righthand": {
+      "rotation": [
+        75,
+        45,
+        0
+      ],
+      "translation": [
+        0.369,
+        1.897,
+        0.503
+      ],
+      "scale": [
+        0.373,
+        0.373,
+        0.373
+      ]
+    },
+    "firstperson_righthand": {
+      "rotation": [
+        0,
+        45,
+        0
+      ],
+      "translation": [
+        0.41,
+        1.366,
+        0.79
+      ],
+      "scale": [
+        0.414,
+        0.414,
+        0.414
+      ]
+    },
+    "firstperson_lefthand": {
+      "rotation": [
+        0,
+        -45,
+        0
+      ],
+      "translation": [
+        -0.79,
+        1.366,
+        0.41
+      ],
+      "scale": [
+        0.414,
+        0.414,
+        0.414
+      ]
+    },
+    "head": {
+      "rotation": [
+        0,
+        180,
+        0
+      ],
+      "translation": [
+        0.43,
+        6.585,
+        -1.357
+      ],
+      "scale": [
+        0.662,
+        0.662,
+        0.662
+      ]
+    }
+  }
+}

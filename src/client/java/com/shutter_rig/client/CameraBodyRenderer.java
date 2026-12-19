@@ -78,11 +78,11 @@ public class CameraBodyRenderer implements BuiltinItemRendererRegistry.DynamicIt
 			applyPlacement(matrices, s);
 			drawModel(model(mc, att.getPartModel()), matrices, vc, light, overlay);
 			if (slot == AttachmentSlot.MONITOR && att.getSpec().liveView) {
-				MonitorRig.drawScreen(matrices, vertexConsumers, MonitorFeed.isLiveFor(stack, mode));
+				MonitorRig.drawScreen(matrices, vertexConsumers, MonitorFeed.isLiveFor(stack, mode), att.getSpec());
 			}
 			matrices.pop();
 			if (slot == AttachmentSlot.MONITOR) {
-				MonitorRig.drawCable(mc, matrices, vc, s, light, overlay, bodySpec);
+				MonitorRig.drawCable(mc, matrices, vc, s, light, overlay, bodySpec, att.getSpec());
 			}
 		}
 		matrices.pop();

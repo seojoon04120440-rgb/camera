@@ -216,12 +216,80 @@ public final class ModItems {
 	public static final AttachmentItem FILTER_IR = attachment("filter_ir", AttachmentSlot.FILTER, Rarity.RARE,
 			AttachmentItem.Spec.mod().mark().rangeBonus(2.0f).infrared());
 
+	// --- 1.7.0 추가 부품 --------------------------------------------------------------------------
+	/** 풀프레임 표준 줌 24-70mm F2.8: 표준 줌의 상위판, 무겁고 길다. */
+	public static final AttachmentItem LENS_24_70 = attachment("lens_24_70", AttachmentSlot.LENS, Rarity.EPIC,
+			AttachmentItem.Spec.lens(24, 70).aperture(2.8f, 2.8f).range(18, 34).center(0.28f, 1.9f).damage(8.0f, 2.8f)
+					.knockback(0.45f).stun(32).cooldown(15).bulb(9.5f, 1.05f).vignette(0.12f).length(16.8f)
+					.filter(16.8f, 1.49f)
+					.offset(-0.8f, 0.9f, -18.52f)
+					.pivot(7.2f, 8.9f, 5.48f).scale(0.8f));
+	/** 135mm F1.8: 좁은 중앙 영역에 아주 큰 크리티컬, 배경 흐림 최강. */
+	public static final AttachmentItem LENS_135 = attachment("lens_135", AttachmentSlot.LENS, Rarity.EPIC,
+			AttachmentItem.Spec.lens(135, 135).aperture(1.8f, 1.8f).range(36, 36).center(0.18f, 3.0f).damage(10.0f, 1.2f)
+					.knockback(0.25f).stun(42).cooldown(18).bulb(6.5f, 0.8f).vignette(0.2f).length(16.93f)
+					.filter(16.93f, 1.49f).bokeh(0.95f)
+					.offset(-0.8f, 0.9f, -18.52f)
+					.pivot(7.2f, 8.9f, 5.48f).scale(0.8f));
+	/** 24mm 틸트·시프트: 사진이 미니어처처럼 (위아래 흐림). 넓은 중앙 영역. */
+	public static final AttachmentItem LENS_TILT_SHIFT = attachment("lens_tilt_shift", AttachmentSlot.LENS, Rarity.RARE,
+			AttachmentItem.Spec.lens(24, 24).aperture(3.5f, 3.5f).range(16, 16).center(0.3f, 1.7f).damage(7.0f, 3.0f)
+					.knockback(0.4f).stun(30).cooldown(15).bulb(10.0f, 1.0f).vignette(0.15f).length(13.47f)
+					.filter(13.47f, 1.45f).tiltShift(0.9f)
+					.offset(-0.8f, 0.9f, -18.52f)
+					.pivot(7.2f, 8.9f, 5.48f).scale(0.85f));
+	/** 50mm 아나모픽: 사진이 2.39:1 와이드 + 파란 가로 플레어. 외곽 피해가 강함. */
+	public static final AttachmentItem LENS_ANAMORPHIC = attachment("lens_anamorphic", AttachmentSlot.LENS, Rarity.EPIC,
+			AttachmentItem.Spec.lens(50, 50).aperture(2.0f, 2.0f).range(22, 22).center(0.24f, 2.2f).damage(7.5f, 3.2f)
+					.knockback(0.4f).stun(32).cooldown(14).bulb(9.0f, 1.1f).vignette(0.3f).length(11.73f)
+					.filter(11.73f, 1.0f).anamorphic(1.0f)
+					.offset(-0.8f, 0.9f, -18.52f)
+					.pivot(7.2f, 8.9f, 5.48f).scale(0.85f));
+	/** 빈티지 58mm F2 수동 렌즈: 값싸고 무난, 비네팅 진하고 배경이 소용돌이처럼 흐림. */
+	public static final AttachmentItem LENS_HELIOS = attachment("lens_helios", AttachmentSlot.LENS, Rarity.UNCOMMON,
+			AttachmentItem.Spec.lens(58, 58).aperture(2.0f, 2.0f).range(22, 22).center(0.22f, 2.4f).damage(7.5f, 1.8f)
+					.knockback(0.3f).stun(30).cooldown(13).bulb(7.0f, 0.9f).vignette(0.35f).length(8.53f)
+					.filter(8.53f, 0.89f).bokeh(0.7f)
+					.offset(-0.8f, 0.9f, -18.52f)
+					.pivot(7.2f, 8.9f, 5.48f).scale(0.9f));
+	/** 스피드라이트 + 미니 소프트박스: 눈부심은 짧지만 사진 보조광이 아주 부드럽고 밝음. */
+	public static final AttachmentItem FLASH_SOFTBOX = attachment("flash_softbox", AttachmentSlot.FLASH, Rarity.RARE,
+			AttachmentItem.Spec.mod().flash(30, 1.0f).cooldownMult(1.15f).bulbMods(1.1f, 0.0f).regen(0.95f).fill(0.85f)
+					.offset(-0.8f, 10.75f, 0.0f).pivot(7.2f, 12.75f, 8.0f).scale(0.55f));
+	/** 샷건 마이크 (핫슈, 플래시 아님): 소리로 대상을 찾아 맞힌 대상 발광 · 사거리 +3 · 게이지 회복 +15%. */
+	public static final AttachmentItem MIC_SHOTGUN = attachment("mic_shotgun", AttachmentSlot.FLASH, Rarity.UNCOMMON,
+			AttachmentItem.Spec.mod().noFlash().mark().rangeBonus(3.0f).regen(1.15f)
+					.offset(-0.8f, 10.75f, 0.0f).pivot(7.2f, 12.75f, 8.0f).scale(0.7f));
+	/** 3축 짐벌: 흔들림 보정 → 중앙 영역 +6% · 중앙 배율 +0.15 · 조준 ×1.05, 약간 느림. */
+	public static final AttachmentItem GRIP_GIMBAL = attachment("grip_gimbal", AttachmentSlot.GRIP, Rarity.EPIC,
+			AttachmentItem.Spec.mod().centerBonus(0.06f, 0.15f).magnify(1.05f).cooldownMult(1.05f)
+					.offset(0.0f, 0.0f, 0.0f).pivot(7.2f, 4.0f, 8.0f).scale(0.8f));
+	/** 호두나무 핸드 그립: 가볍게 손에 붙음 → 넉백 +0.15 · 쿨다운 -5%. */
+	public static final AttachmentItem GRIP_WOOD = attachment("grip_wood", AttachmentSlot.GRIP, Rarity.UNCOMMON,
+			AttachmentItem.Spec.mod().knockbackBonus(0.15f).cooldownMult(0.95f).centerBonus(0.02f, 0.05f)
+					.offset(0.0f, 0.0f, 0.0f).pivot(7.2f, 4.0f, 8.0f).scale(1.0f));
+	/** 블랙 미스트 필터: 사진 하이라이트가 은은하게 번짐 · 중앙 영역 +3%. */
+	public static final AttachmentItem FILTER_MIST = attachment("filter_mist", AttachmentSlot.FILTER, Rarity.UNCOMMON,
+			AttachmentItem.Spec.mod().bloom(0.8f).centerBonus(0.03f, 0.0f));
+	/** 가변 ND: ND 보다 약하지만 벌브 충전이 빠름. */
+	public static final AttachmentItem FILTER_VND = attachment("filter_vnd", AttachmentSlot.FILTER, Rarity.RARE,
+			AttachmentItem.Spec.mod().photoGain(0.6f).bulbPower(0.25f).bulbMods(1.2f, 1.0f));
+	/** 빨강 필터: 흑백 사진(하늘이 어둡고 극적인 톤) · 연무를 뚫어 사거리 +3. */
+	public static final AttachmentItem FILTER_RED = attachment("filter_red", AttachmentSlot.FILTER, Rarity.UNCOMMON,
+			AttachmentItem.Spec.mod().mono(1.0f).rangeBonus(3.0f).centerBonus(0.0f, 0.1f));
+	/** 7" 대형 모니터: 5.5" 보다 크고 성능도 높음. */
+	public static final AttachmentItem MONITOR_7IN = attachment("monitor_7in", AttachmentSlot.MONITOR, Rarity.EPIC,
+			AttachmentItem.Spec.mod().rangeBonus(7.0f).centerBonus(0.08f, 0.0f).magnify(1.15f).afAssist().liveView()
+					.monitorSize(178.0f, 118.0f, 24.0f)
+					.offset(-0.8f, 12.25f, -2.3f).pivot(7.2f, 14.25f, 5.7f).scale(0.8f));
+
 	public static final List<AttachmentItem> ATTACHMENTS = List.of(
 			LENS_SIGMA_18_50, LENS_TELEPHOTO, LENS_WIDE, LENS_MACRO, LENS_FISHEYE, LENS_PORTRAIT, LENS_PANCAKE, LENS_SUPERZOOM,
-			FLASH_SPEEDLITE, FLASH_MINI, FLASH_LED, FLASH_TRIGGER,
-			GRIP_SHOOTING, GRIP_CAGE, GRIP_CAGE_FULL, GRIP_BATTERY, GRIP_L_BRACKET,
-			FINDER_LOUPE, FINDER_EYECUP, FINDER_ANGLE, FINDER_HOOD, MONITOR_FIELD,
-			FILTER_ND, FILTER_CPL, FILTER_STAR, FILTER_IR);
+			LENS_24_70, LENS_135, LENS_TILT_SHIFT, LENS_ANAMORPHIC, LENS_HELIOS,
+			FLASH_SPEEDLITE, FLASH_MINI, FLASH_LED, FLASH_TRIGGER, FLASH_SOFTBOX, MIC_SHOTGUN,
+			GRIP_SHOOTING, GRIP_CAGE, GRIP_CAGE_FULL, GRIP_BATTERY, GRIP_L_BRACKET, GRIP_GIMBAL, GRIP_WOOD,
+			FINDER_LOUPE, FINDER_EYECUP, FINDER_ANGLE, FINDER_HOOD, MONITOR_FIELD, MONITOR_7IN,
+			FILTER_ND, FILTER_CPL, FILTER_STAR, FILTER_IR, FILTER_MIST, FILTER_VND, FILTER_RED);
 
 	// --- Create 가공 재료 (레시피는 Create 가 있을 때만 로딩, data/shutter_rig/recipes/create/) -------
 	/** 광학 유리 원판: 유리 2 + 석영, 가열 혼합. */
