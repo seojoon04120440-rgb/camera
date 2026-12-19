@@ -15,7 +15,7 @@ loader_version=0.15.11
 loom_version=1.5.4
 
 # Mod Properties
-mod_version=1.5.2
+mod_version=1.6.0
 maven_group=com.shutter_rig
 archives_base_name=shutter_rig
 
@@ -170,6 +170,7 @@ rootProject.name = 'shutter_rig'
   "package": "com.shutter_rig.mixin.client",
   "compatibilityLevel": "JAVA_17",
   "client": [
+    "EntityRenderRangeMixin",
     "GameRendererMixin",
     "InGameHudMixin",
     "MinecraftClientMixin",
@@ -220,6 +221,8 @@ public class ShutterRigMod implements ModInitializer {
 		Registry.register(Registries.PARTICLE_TYPE, id("focus_bracket"), FOCUS_BRACKET);
 		ModPackets.registerServerReceivers();
 		ShutterCaptureHandler.init();
+		com.shutter_rig.photo.PhotoStore.init();
+		com.shutter_rig.photo.LaptopActions.init();
 		LOGGER.info("[ShutterRig] frame-capture arsenal loaded: {} attachments", ModItems.ATTACHMENTS.size());
 	}
 }
@@ -289,8 +292,46 @@ import net.minecraft.util.Rarity;
  */
 public final class ModItems {
 	// --- 베이스 바디 ------------------------------------------------------------------------------
-	public static final CameraBodyItem CAMERA_BODY = register("camera_body",
-			new CameraBodyItem(new Item.Settings().maxCount(1).fireproof().rarity(Rarity.EPIC)));
+	/** 기본 APS-C 바디 (α6700 계열). 케이지·모니터 케이블 경로가 이 바디 기준. 균형형, 연사 가능. */
+	public static final CameraBodyItem CAMERA_BODY = body("camera_body", new BodySpec("camera_body", "camera_body_base")
+			.cage().cable(BodySpec.CAGE_CABLE).card(16.0f, 7.0f, 8.0f));
+
+	/** 풀프레임: 같은 렌즈도 화각이 넓어지고 한 방이 셈, 대신 느림. EVF 가 가운데 혹 위. */
+	public static final CameraBodyItem CAMERA_BODY_FF = body("camera_body_ff", new BodySpec("camera_body_ff", "camera_body_ff_base")
+			.sensor(1.53f).damage(1.3f).cooldown(1.2f)
+			.move(AttachmentSlot.FLASH, 0.0f, 2.4f, 0.55f).evf(4.95f, 2.19f, 0.15f).lcdMount(0.0f, 0.0f, 0.4f)
+			.lcd(1.25f, 4.85f, 10.35f, 10.05f, 11.14f).card(16.4f, 7.9f, 8.3f));
+
+	/** 브이로그 컴팩트: EVF 없음, 셔터가 빨라 한 방은 약하지만 연사가 빠름. */
+	public static final CameraBodyItem CAMERA_BODY_VLOG = body("camera_body_vlog", new BodySpec("camera_body_vlog", "camera_body_vlog_base")
+			.noEvf().damage(0.42f).cooldown(0.32f).bulb(0.8f, 0.0f, 0.0f)
+			.move(AttachmentSlot.FLASH, 0.0f, -0.2f, 0.55f).lcdMount(0.0f, 0.0f, -0.45f)
+			.lcd(1.15f, 4.6f, 10.45f, 10.4f, 10.29f).card(15.6f, 7.2f, 7.8f));
+
+	/** 레트로 필름 감성: 단발(연사 없음), 한 방이 가장 셈, 사진에 필름 색감. */
+	public static final CameraBodyItem CAMERA_BODY_FILM = body("camera_body_film", new BodySpec("camera_body_film", "camera_body_film_base")
+			.sensor(1.53f).damage(1.6f).cooldown(1.45f).singleShot().film(1.0f)
+			.move(AttachmentSlot.FLASH, 0.0f, 2.6f, 0.125f).evf(4.95f, 2.04f, -0.65f).lcdMount(0.0f, 0.0f, -0.1f)
+			.lcd(1.35f, 5.05f, 10.05f, 10.25f, 10.64f).card(16.2f, 7.6f, 8.0f));
+
+	/** 시네마 박스: EVF 없음, 탑 핸들 콜드슈에 모니터를 바로 올림, 벌브·광역 특화. */
+	public static final CameraBodyItem CAMERA_BODY_CINE = body("camera_body_cine", new BodySpec("camera_body_cine", "camera_body_cine_base")
+			.sensor(1.53f).noEvf().topHandle().damage(0.85f).cooldown(0.9f).peripheral(1.3f).bulb(1.6f, 0.4f, 3.0f)
+			.move(AttachmentSlot.FLASH, 0.0f, 3.0f, -1.0f).move(AttachmentSlot.MONITOR, 0.0f, 1.5f, 1.3f)
+			.lcdMount(0.0f, 0.0f, 0.85f).lcd(1.25f, 4.75f, 10.35f, 10.35f, 11.59f).card(16.3f, 7.0f, 8.4f)
+			.cable(new float[][] {{-2.6f, 20.2f, 7.2f}, {-3.0f, 17.4f, 7.6f}, {-2.6f, 14.4f, 8.0f}, {-1.6f, 11.2f, 8.2f}, {-1.4f, 7.0f, 7.4f}}));
+
+	public static final List<CameraBodyItem> BODIES = List.of(CAMERA_BODY, CAMERA_BODY_FF, CAMERA_BODY_VLOG, CAMERA_BODY_FILM, CAMERA_BODY_CINE);
+
+	// --- SD 카드 (사진 모드 저장 매체, 용량 등급) ------------------------------------------------
+	public static final SdCardItem SD_CARD_16 = register("sd_card_16", new SdCardItem(new Item.Settings().maxCount(1), 24, "16GB"));
+	public static final SdCardItem SD_CARD_64 = register("sd_card_64", new SdCardItem(new Item.Settings().maxCount(1).rarity(Rarity.UNCOMMON), 96, "64GB"));
+	public static final SdCardItem SD_CARD_256 = register("sd_card_256", new SdCardItem(new Item.Settings().maxCount(1).rarity(Rarity.RARE), 384, "256GB"));
+	public static final List<SdCardItem> CARDS = List.of(SD_CARD_16, SD_CARD_64, SD_CARD_256);
+	public static final com.shutter_rig.photo.AlbumItem PHOTO_ALBUM = register("photo_album",
+			new com.shutter_rig.photo.AlbumItem(new Item.Settings().maxCount(1)));
+	public static final com.shutter_rig.photo.PhotoPrintItem PHOTO_PRINT = register("photo_print",
+			new com.shutter_rig.photo.PhotoPrintItem(new Item.Settings().maxCount(16)));
 
 	// --- 렌즈 (앵커 8,8,24 → E 마운트 7.2,8.9,5.48) ------------------------------------------
 	/** 표준 줌 18-50mm F2.8 (기본 렌즈). 밸런스형. */
@@ -342,13 +383,13 @@ public final class ModItems {
 					.pivot(7.2f, 4.0f, 8.0f).scale(0.6f));
 	/** 알루미늄 케이지 + 아르카 플레이트. 묵직함: 넉백·중앙 배율·벌브 반경 증가. */
 	public static final AttachmentItem GRIP_CAGE = attachment("grip_cage", AttachmentSlot.GRIP, Rarity.UNCOMMON,
-			AttachmentItem.Spec.mod().knockbackBonus(0.35f).centerBonus(0.0f, 0.2f).bulbMods(1.0f, 1.5f).cooldownMult(0.95f)
+			AttachmentItem.Spec.mod().cageOnly().knockbackBonus(0.35f).centerBonus(0.0f, 0.2f).bulbMods(1.0f, 1.5f).cooldownMult(0.95f)
 					.offset(0.0f, 0.0f, 0.0f)
 					.pivot(7.2f, 4.0f, 8.0f).scale(1.0f));
 
 	/** 풀 케이지: 왼쪽 판 케이블 클램프 + 앞쪽 탑 플레이트(콜드슈 3개). 외장 모니터를 올릴 수 있음. */
 	public static final AttachmentItem GRIP_CAGE_FULL = attachment("grip_cage_full", AttachmentSlot.GRIP, Rarity.RARE,
-			AttachmentItem.Spec.mod().knockbackBonus(0.4f).centerBonus(0.0f, 0.25f).bulbMods(1.0f, 2.0f).cooldownMult(0.95f).topPlate()
+			AttachmentItem.Spec.mod().cageOnly().knockbackBonus(0.4f).centerBonus(0.0f, 0.25f).bulbMods(1.0f, 2.0f).cooldownMult(0.95f).topPlate()
 					.offset(0.0f, 0.0f, 0.0f)
 					.pivot(7.2f, 4.0f, 8.0f).scale(1.0f));
 
@@ -362,7 +403,7 @@ public final class ModItems {
 	// --- 뷰파인더 (EVF 접안부 / LCD) ----------------------------------------------------------
 	/** 3x LCD 루페. 사거리·중앙 영역 증가, 조준 확대 ×1.2, AF 보조 상시 표시. */
 	public static final AttachmentItem FINDER_LOUPE = attachment("finder_loupe", AttachmentSlot.VIEWFINDER, Rarity.RARE,
-			AttachmentItem.Spec.mod().rangeBonus(8.0f).centerBonus(0.05f, 0.0f).magnify(1.2f).afAssist()
+			AttachmentItem.Spec.mod().lcdMount().rangeBonus(8.0f).centerBonus(0.05f, 0.0f).magnify(1.2f).afAssist()
 					.offset(-2.2f, -0.55f, 2.74f)
 					.pivot(5.8f, 7.45f, 10.74f).scale(0.8f));
 	/** 대형 아이컵. 가벼운 사거리 보정 + 노출 회복 증가. */
@@ -429,7 +470,7 @@ public final class ModItems {
 					.pivot(2.25f, 11.56f, 11.27f).scale(0.9f));
 	/** LCD 차양 후드. AF 상시 표시 · 노출 회복 ×1.1. */
 	public static final AttachmentItem FINDER_HOOD = attachment("finder_hood", AttachmentSlot.VIEWFINDER, Rarity.UNCOMMON,
-			AttachmentItem.Spec.mod().afAssist().regen(1.1f).rangeBonus(2.0f)
+			AttachmentItem.Spec.mod().lcdMount().afAssist().regen(1.1f).rangeBonus(2.0f)
 					.offset(-2.2f, -0.55f, 2.74f)
 					.pivot(5.8f, 7.45f, 10.74f).scale(1.0f));
 
@@ -479,7 +520,14 @@ public final class ModItems {
 					.displayName(Text.translatable("itemGroup.shutter_rig.main"))
 					.entries((context, entries) -> {
 						entries.add(new ItemStack(ModBlocks.OPTICS_WORKBENCH_ITEM));
-						entries.add(kitStack());
+						for (CameraBodyItem body : BODIES) {
+							entries.add(kitStack(body));
+						}
+						entries.add(new ItemStack(ModBlocks.PHOTO_LAPTOP_ITEM));
+						for (SdCardItem card : CARDS) {
+							entries.add(new ItemStack(card));
+						}
+						entries.add(new ItemStack(PHOTO_ALBUM));
 						for (AttachmentItem item : ATTACHMENTS) {
 							entries.add(new ItemStack(item));
 						}
@@ -494,9 +542,17 @@ public final class ModItems {
 
 	/** 기본 렌즈가 장착된 카메라. */
 	public static ItemStack kitStack() {
-		ItemStack stack = new ItemStack(CAMERA_BODY);
+		return kitStack(CAMERA_BODY);
+	}
+
+	public static ItemStack kitStack(CameraBodyItem body) {
+		ItemStack stack = new ItemStack(body);
 		RigState.ensureInitialized(stack);
 		return stack;
+	}
+
+	private static CameraBodyItem body(String name, BodySpec spec) {
+		return register(name, new CameraBodyItem(new Item.Settings().maxCount(1).fireproof().rarity(Rarity.EPIC), spec));
 	}
 
 	private static AttachmentItem attachment(String name, AttachmentSlot slot, Rarity rarity, AttachmentItem.Spec spec) {
@@ -542,7 +598,9 @@ public enum AttachmentSlot {
 	/** 렌즈 앞 필터 나사산 (실제 위치는 장착된 렌즈를 따라감, PartPlacement). */
 	FILTER("filter", "filter_thread", 7.2f, 8.9f, 5.0f),
 	/** 케이지 탑 플레이트 가운데 콜드슈 (탑 플레이트가 있는 케이지에서만 사용, HDMI 로 바디와 연결). */
-	MONITOR("monitor", "cage_cold_shoe", 7.2f, 14.25f, 5.7f);
+	MONITOR("monitor", "cage_cold_shoe", 7.2f, 14.25f, 5.7f),
+	/** SD 카드 덮개 (그립 쪽 옆면). 파츠 모델 없음, 사진 모드는 카드가 있어야 찍힘. */
+	CARD("card", "card_door", 16.0f, 7.0f, 8.0f);
 
 	public static final AttachmentSlot[] VALUES = values();
 
@@ -672,6 +730,9 @@ public final class RigState {
 
 	/** 장착된 그립에 모니터용 탑 플레이트가 있는지. */
 	public static boolean hasTopPlate(ItemStack camera) {
+		if (body(camera).builtinTopPlate) {
+			return true;
+		}
 		AttachmentItem grip = attachment(camera, AttachmentSlot.GRIP);
 		return grip != null && grip.getSpec().topPlate;
 	}
@@ -712,8 +773,16 @@ public final class RigState {
 	// ------------------------------------------------------------------------------------------
 	// 조합 성능
 
+	/** 카메라 아이템의 바디 사양 (카메라가 아니면 기본 바디). */
+	public static BodySpec body(ItemStack camera) {
+		return camera.getItem() instanceof CameraBodyItem b ? b.getBody() : ModItems.CAMERA_BODY.getBody();
+	}
+
 	public static Stats stats(ItemStack camera) {
 		Stats s = new Stats();
+		BodySpec body = body(camera);
+		s.body = body;
+		s.sensorScale = body.sensorScale;
 		AttachmentItem lens = attachment(camera, AttachmentSlot.LENS);
 		if (lens != null) {
 			AttachmentItem.Spec l = lens.getSpec();
@@ -775,13 +844,23 @@ public final class RigState {
 			s.photoIR |= m.photoIR;
 			s.photoFill = Math.max(s.photoFill, m.photoFill);
 		}
-		s.cooldownTicks = Math.max(4, Math.round(s.cooldownTicks * cooldownMult));
+		s.cooldownTicks = Math.max(4, Math.round(s.cooldownTicks * cooldownMult * body.cooldownMult));
+		s.baseDamage *= body.damageMult;
+		s.peripheralDamage *= body.damageMult * body.peripheralMult;
+		s.bulbRateMult *= body.bulbRateMult;
+		s.bulbMult += body.bulbMultBonus;
+		s.bulbRadius += body.bulbRadiusBonus;
+		s.photoFilm = body.filmLook;
 		s.centerRadius = MathHelper.clamp(s.centerRadius, 0.05f, 0.9f);
 		return s;
 	}
 
 	/** 장착 조합으로 계산된 최종 성능. */
 	public static final class Stats {
+		public BodySpec body;
+		/** 센서 크기 배율 (풀프레임 1.53). 화각 계산엔 frameFocal() 을 씁니다. */
+		public float sensorScale = 1.0f;
+		public float photoFilm;
 		@Nullable
 		public AttachmentItem lens;
 		public boolean hasLens;
@@ -847,16 +926,26 @@ public final class RigState {
 			return this.centerRadius * (aiming ? 1.15f : 1.0f);
 		}
 
+		/** 1.5.4 밸런스: 기본 렌즈 기준 좀비(20) 를 중앙 1방, 외곽 4방, 완충 벌브 1~2방. */
+		public static final float CENTER_SCALE = 1.6f;
+		public static final float PERIPHERAL_SCALE = 2.4f;
+		public static final float BULB_SCALE = 1.5f;
+
+		/** 화각 계산용 초점거리 (센서가 크면 같은 렌즈도 넓게 찍힘). */
+		public float frameFocal(float focal) {
+			return focal / this.sensorScale;
+		}
+
 		public float centerDamage(boolean aiming) {
-			return this.baseDamage * this.centerMult * (aiming ? 1.15f : 1.0f);
+			return this.baseDamage * this.centerMult * CENTER_SCALE * (aiming ? 1.15f : 1.0f);
 		}
 
 		public float peripheralDamageTotal() {
-			return this.peripheralDamage + (this.hasFlash ? this.flashPower : 0.0f);
+			return this.peripheralDamage * PERIPHERAL_SCALE + (this.hasFlash ? this.flashPower : 0.0f);
 		}
 
 		public float bulbDamage(float charge01) {
-			return (3.0f + 9.0f * charge01) * this.bulbMult;
+			return (3.0f + 9.0f * charge01) * this.bulbMult * BULB_SCALE;
 		}
 
 		public float bulbRadiusAt(float charge01) {
@@ -1077,8 +1166,15 @@ import net.minecraft.world.World;
  * </ul>
  */
 public class CameraBodyItem extends Item implements FabricItem {
-	public CameraBodyItem(Settings settings) {
+	private final BodySpec body;
+
+	public CameraBodyItem(Settings settings, BodySpec body) {
 		super(settings);
+		this.body = body;
+	}
+
+	public BodySpec getBody() {
+		return this.body;
 	}
 
 	@Override
@@ -1148,11 +1244,21 @@ public class CameraBodyItem extends Item implements FabricItem {
 	@Override
 	public void appendTooltip(ItemStack stack, @Nullable World world, List<Text> tooltip, TooltipContext context) {
 		RigState.Mode mode = RigState.getMode(stack);
+		tooltip.add(Text.translatable("body.shutter_rig." + this.body.id + ".desc").formatted(Formatting.GRAY));
+		tooltip.add(Text.translatable("tooltip.shutter_rig.body_stats",
+				Text.translatable(this.body.sensorScale > 1.2f ? "tooltip.shutter_rig.sensor_ff" : "tooltip.shutter_rig.sensor_apsc"),
+				String.format(Locale.ROOT, "%.2f", this.body.damageMult),
+				String.format(Locale.ROOT, "%.2f", this.body.cooldownMult),
+				Text.translatable(this.body.burst ? "tooltip.shutter_rig.burst_yes" : "tooltip.shutter_rig.burst_no"))
+				.formatted(Formatting.DARK_AQUA));
 		tooltip.add(Text.translatable("tooltip.shutter_rig.mode",
 				Text.translatable("mode.shutter_rig." + mode.name().toLowerCase(Locale.ROOT))
 						.formatted(mode == RigState.Mode.ATTACK ? Formatting.GOLD : Formatting.AQUA))
 				.formatted(Formatting.GRAY));
 		for (AttachmentSlot slot : AttachmentSlot.VALUES) {
+			if (!this.body.slotEnabled(slot)) {
+				continue;
+			}
 			ItemStack att = RigState.get(stack, slot);
 			MutableText line = Text.literal(" ").append(slot.displayName().copy().formatted(Formatting.DARK_GRAY)).append(" ");
 			if (att.isEmpty()) {
@@ -1295,6 +1401,10 @@ public class AttachmentItem extends Item {
 		public boolean topPlate = false;
 		/** 모니터: 촬영 화면을 HDMI 로 받아 띄움 (클라이언트 렌더). */
 		public boolean liveView = false;
+		/** 뷰파인더 슬롯: EVF 가 아니라 뒷면 LCD 에 붙는 부품 (루페·차양). EVF 없는 바디에도 끼울 수 있음. */
+		public boolean lcdMount = false;
+		/** 그립 슬롯: 기본 바디 치수 전용 케이지. */
+		public boolean cageOnly = false;
 
 		// --- 3D 파츠 배치 (소켓 - 파츠 앵커, 모델 픽셀) --------------------------------------
 		public float offsetX;
@@ -1349,6 +1459,8 @@ public class AttachmentItem extends Item {
 		public Spec fill(float v) { this.photoFill = v; return this; }
 		public Spec topPlate() { this.topPlate = true; return this; }
 		public Spec liveView() { this.liveView = true; return this; }
+		public Spec lcdMount() { this.lcdMount = true; return this; }
+		public Spec cageOnly() { this.cageOnly = true; return this; }
 		public Spec offset(float x, float y, float z) { this.offsetX = x; this.offsetY = y; this.offsetZ = z; return this; }
 		public Spec pivot(float x, float y, float z) { this.pivotX = x; this.pivotY = y; this.pivotZ = z; return this; }
 		public Spec scale(float s) { this.partScale = s; return this; }
@@ -1478,7 +1590,10 @@ public final class ShutterCaptureHandler {
 				tickPlayer(player, now);
 			}
 		});
-		ServerPlayConnectionEvents.DISCONNECT.register((handler, server) -> RUNTIME.remove(handler.player.getUuid()));
+		ServerPlayConnectionEvents.DISCONNECT.register((handler, server) -> {
+			RUNTIME.remove(handler.player.getUuid());
+			com.shutter_rig.photo.PhotoStore.forget(handler.player);
+		});
 	}
 
 	public static RigState.Runtime runtime(ServerPlayerEntity player) {
@@ -1572,6 +1687,13 @@ public final class ShutterCaptureHandler {
 		fx.flags = (stats.hasFlash ? ModPackets.CaptureFx.FLAG_FLASH : 0);
 
 		if (mode == RigState.Mode.PHOTO) {
+			ItemStack card = RigState.get(camera, AttachmentSlot.CARD);
+			if (card.isEmpty() || SdCardItem.free(card) <= 0) {
+				player.sendMessage(Text.translatable(card.isEmpty() ? "message.shutter_rig.no_card" : "message.shutter_rig.card_full")
+						.formatted(Formatting.RED), true);
+				return;
+			}
+			com.shutter_rig.photo.PhotoStore.grantTicket(player);
 			fx.flags |= ModPackets.CaptureFx.FLAG_PHOTO;
 			startCooldown(rt, now, PHOTO_COOLDOWN);
 			if (stats.hasFlash) {
@@ -1584,7 +1706,7 @@ public final class ShutterCaptureHandler {
 
 		// --- 공격 모드: 프레임 판정 ---------------------------------------------------------
 		// 루페 등 조준 확대 배율은 디지털 텔레컨버터처럼 판정 화각도 좁힙니다 (HUD·사진과 일치)
-		double halfTan = FrameMath.halfTanV(f * (aiming ? stats.aimMagnification : 1.0f));
+		double halfTan = FrameMath.halfTanV(stats.frameFocal(f) * (aiming ? stats.aimMagnification : 1.0f));
 		double range = stats.rangeAt(f);
 		double centerR = stats.centerRadius(aiming);
 		FrameMath.Basis basis = FrameMath.Basis.of(player.getPitch(), player.getYaw());
@@ -1897,6 +2019,11 @@ public final class ShutterCaptureHandler {
 			if (!(src.getItem() instanceof AttachmentItem att) || att.getSlot() != slot) {
 				return;
 			}
+			String reject = RigState.body(camera).rejectReason(slot, att.getSpec());
+			if (reject != null) {
+				player.sendMessage(Text.translatable(reject).formatted(Formatting.RED), true);
+				return;
+			}
 			if (slot == AttachmentSlot.MONITOR && !RigState.hasTopPlate(camera)) {
 				player.sendMessage(Text.translatable("message.shutter_rig.need_top_plate").formatted(Formatting.RED), true);
 				return;
@@ -2072,10 +2199,21 @@ public record PartPlacement(float ox, float oy, float oz, float px, float py, fl
 	}
 
 	/** null = 그리지 않음 (렌즈 없이 필터만 끼운 경우). */
+	/** 바디 차이만큼 통째로 옮긴 배치 (pivot 과 offset 을 같이 옮기면 결과가 delta 만큼 평행이동). */
+	public PartPlacement shifted(float[] d) {
+		if (d[0] == 0f && d[1] == 0f && d[2] == 0f) {
+			return this;
+		}
+		return new PartPlacement(this.ox + d[0], this.oy + d[1], this.oz + d[2], this.px + d[0], this.py + d[1], this.pz + d[2], this.scale);
+	}
+
 	@Nullable
 	public static PartPlacement of(ItemStack camera, AttachmentSlot slot, AttachmentItem att) {
+		if (slot == AttachmentSlot.CARD) {
+			return null;   // 카드는 바디 안에 들어가서 그리지 않음
+		}
 		if (slot != AttachmentSlot.FILTER) {
-			return of(att.getSpec());
+			return of(att.getSpec()).shifted(RigState.body(camera).delta(slot, att.getSpec()));
 		}
 		float[] p = filterPivot(camera);
 		if (p == null) {
@@ -2094,7 +2232,8 @@ public record PartPlacement(float ox, float oy, float oz, float px, float py, fl
 			return null;
 		}
 		AttachmentItem.Spec ls = lens.getSpec();
-		return new float[] {ls.pivotX, ls.pivotY, ls.pivotZ - ls.filterDepth * ls.partScale};
+		float[] d = RigState.body(camera).delta(AttachmentSlot.LENS, ls);
+		return new float[] {ls.pivotX + d[0], ls.pivotY + d[1], ls.pivotZ - ls.filterDepth * ls.partScale + d[2]};
 	}
 }
 ```
@@ -2129,6 +2268,15 @@ public final class ModBlocks {
 
 	public static final ScreenHandlerType<WorkbenchScreenHandler> WORKBENCH_SCREEN = Registry.register(Registries.SCREEN_HANDLER,
 			ShutterRigMod.id("optics_workbench"), new ScreenHandlerType<>(WorkbenchScreenHandler::new, FeatureFlags.VANILLA_FEATURES));
+
+	/** 사진 작업 노트북: SD 카드 → 앨범 옮기기, 인화, 카드 비우기. */
+	public static final com.shutter_rig.photo.LaptopBlock PHOTO_LAPTOP = Registry.register(Registries.BLOCK, ShutterRigMod.id("photo_laptop"),
+			new com.shutter_rig.photo.LaptopBlock(AbstractBlock.Settings.create().mapColor(MapColor.GRAY).strength(1.5f, 4.0f)
+					.sounds(BlockSoundGroup.METAL).nonOpaque()));
+	public static final Item PHOTO_LAPTOP_ITEM = Registry.register(Registries.ITEM, ShutterRigMod.id("photo_laptop"),
+			new BlockItem(PHOTO_LAPTOP, new Item.Settings()));
+	public static final ScreenHandlerType<com.shutter_rig.photo.LaptopScreenHandler> LAPTOP_SCREEN = Registry.register(Registries.SCREEN_HANDLER,
+			ShutterRigMod.id("photo_laptop"), new ScreenHandlerType<>(com.shutter_rig.photo.LaptopScreenHandler::new, FeatureFlags.VANILLA_FEATURES));
 
 	private ModBlocks() {
 	}
@@ -2306,7 +2454,7 @@ public final class WorkbenchRecipes {
 	public record Recipe(String id, Category category, Item result, int count, List<Ingredient> ingredients) {
 		public ItemStack resultStack() {
 			ItemStack s = new ItemStack(this.result, this.count);
-			if (this.result == ModItems.CAMERA_BODY) {
+			if (this.result instanceof com.shutter_rig.CameraBodyItem) {
 				RigState.ensureInitialized(s);   // 바디에는 기본 렌즈(18-50)가 끼워져 나옴
 			}
 			return s;
@@ -2343,6 +2491,21 @@ public final class WorkbenchRecipes {
 		// --- 바디 -----------------------------------------------------------------------------
 		add(Category.BODY, ModItems.CAMERA_BODY, 1, Items.IRON_INGOT, 6, Items.COPPER_INGOT, 2, ModItems.SHUTTER_UNIT, 1,
 				ModItems.IMAGE_SENSOR, 1, Items.TINTED_GLASS, 1, Items.DIAMOND, 1, Items.COAL, 2);
+		add(Category.BODY, ModItems.CAMERA_BODY_FF, 1, Items.IRON_INGOT, 8, Items.COPPER_INGOT, 2, ModItems.SHUTTER_UNIT, 1,
+				ModItems.IMAGE_SENSOR, 2, Items.TINTED_GLASS, 1, Items.DIAMOND, 2, Items.COAL, 2);
+		add(Category.BODY, ModItems.CAMERA_BODY_VLOG, 1, Items.IRON_INGOT, 4, Items.COPPER_INGOT, 3, ModItems.SHUTTER_UNIT, 1,
+				ModItems.IMAGE_SENSOR, 1, Items.REDSTONE, 4, Items.COAL, 2);
+		add(Category.BODY, ModItems.CAMERA_BODY_FILM, 1, Items.IRON_INGOT, 6, Items.GOLD_INGOT, 2, ModItems.SHUTTER_UNIT, 2,
+				ModItems.IMAGE_SENSOR, 2, Items.LEATHER, 2, Items.DIAMOND, 1);
+		add(Category.BODY, ModItems.CAMERA_BODY_CINE, 1, Items.IRON_INGOT, 12, Items.COPPER_INGOT, 4, ModItems.SHUTTER_UNIT, 1,
+				ModItems.IMAGE_SENSOR, 2, Items.DIAMOND, 2, Items.REDSTONE, 6, Items.COAL, 3);
+		// --- SD 카드 · 앨범 · 노트북 -------------------------------------------------------------
+		add(Category.PARTS, ModItems.SD_CARD_16, 1, Items.COPPER_INGOT, 1, Items.REDSTONE, 2, Items.GOLD_NUGGET, 2);
+		add(Category.PARTS, ModItems.SD_CARD_64, 1, Items.COPPER_INGOT, 1, Items.REDSTONE, 4, Items.GOLD_INGOT, 1, Items.LAPIS_LAZULI, 2);
+		add(Category.PARTS, ModItems.SD_CARD_256, 1, Items.COPPER_INGOT, 2, Items.REDSTONE, 8, Items.GOLD_INGOT, 2, Items.DIAMOND, 1);
+		add(Category.PARTS, ModItems.PHOTO_ALBUM, 1, Items.LEATHER, 2, Items.PAPER, 8, Items.STRING, 1);
+		add(Category.PARTS, com.shutter_rig.ModBlocks.PHOTO_LAPTOP_ITEM, 1, Items.IRON_INGOT, 4, Items.GLASS_PANE, 2, Items.REDSTONE, 6,
+				Items.COPPER_INGOT, 2, Items.QUARTZ, 2, Items.GLOWSTONE_DUST, 2);
 		// --- 렌즈 -----------------------------------------------------------------------------
 		add(Category.LENS, ModItems.LENS_SIGMA_18_50, 1, ModItems.LENS_ELEMENT, 2, ModItems.LENS_HELICOID, 1,
 				ModItems.APERTURE_BLADE, 2, Items.IRON_INGOT, 2, Items.COAL, 1);
@@ -2527,6 +2690,8 @@ import net.minecraft.util.Formatting;
 import net.minecraft.util.Identifier;
 
 import com.shutter_rig.AttachmentItem;
+import com.shutter_rig.AttachmentSlot;
+import com.shutter_rig.SdCardItem;
 import com.shutter_rig.CameraBodyItem;
 import com.shutter_rig.ModItems;
 import com.shutter_rig.ModPackets;
@@ -2567,18 +2732,62 @@ public final class ShutterRigClient implements ClientModInitializer {
 		ModelLoadingPlugin.register(context -> {
 			List<Identifier> ids = new ArrayList<>();
 			ids.add(BODY_MODEL);
+			for (CameraBodyItem body : ModItems.BODIES) {
+				ids.add(body.getBody().model);
+			}
 			for (AttachmentItem item : ModItems.ATTACHMENTS) {
 				ids.add(item.getPartModel());
 			}
 			context.addModels(ids);
 		});
-		BuiltinItemRendererRegistry.INSTANCE.register(ModItems.CAMERA_BODY, new CameraBodyRenderer());
+		CameraBodyRenderer bodyRenderer = new CameraBodyRenderer();
+		for (CameraBodyItem body : ModItems.BODIES) {
+			BuiltinItemRendererRegistry.INSTANCE.register(body, bodyRenderer);
+		}
 		ParticleFactoryRegistry.getInstance().register(ShutterRigMod.FOCUS_BRACKET, FocusBracketParticle.Factory::new);
 
 		HandledScreens.register(ModBlocks.WORKBENCH_SCREEN, WorkbenchScreen::new);
+		// SD 카드 · 노트북 · 앨범 · 인화 사진
+		HandledScreens.register(ModBlocks.LAPTOP_SCREEN, com.shutter_rig.client.photo.LaptopScreen::new);
+		com.shutter_rig.photo.AlbumItem.clientOpener = hand -> net.minecraft.client.MinecraftClient.getInstance()
+				.setScreen(new com.shutter_rig.client.photo.AlbumScreen(hand));
+		BuiltinItemRendererRegistry.INSTANCE.register(ModItems.PHOTO_PRINT, new com.shutter_rig.client.photo.PhotoPrintRenderer());
+		net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking.registerGlobalReceiver(com.shutter_rig.photo.PhotoStore.DATA,
+				(client, handler, buf, sender) -> {
+					java.util.UUID id = buf.readUuid();
+					boolean found = buf.readBoolean();
+					byte[] data = found ? buf.readByteArray(com.shutter_rig.photo.PhotoStore.MAX_BYTES) : null;
+					com.shutter_rig.client.photo.PhotoCache.onData(client, id, found, data);
+				});
+		net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking.registerGlobalReceiver(com.shutter_rig.photo.PhotoStore.SAVED,
+				(client, handler, buf, sender) -> buf.readUuid());
+		net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents.DISCONNECT.register((handler, client) ->
+				client.execute(com.shutter_rig.client.photo.PhotoCache::clear));
 		CameraAnimations.init();   // playerAnimator: 카메라 든 자세·조준·벌브·반동
 		HudRenderCallback.EVENT.register(ClientRigHud::render);
 		ClientTickEvents.END_CLIENT_TICK.register(ShutterRigClient::tick);
+		// 바닐라는 아이템 사용(우클릭 홀드 = 줌) 중 좌클릭 입력을 그냥 버림 → 그 전에 가로채서 셔터로
+		ClientTickEvents.START_CLIENT_TICK.register(client -> {
+			if (client.player == null || client.currentScreen != null || !isHoldingCamera(client)) {
+				return;
+			}
+			// 연사: 좌클릭을 누르고 있으면 쿨다운이 끝날 때마다 계속 촬영 (공격 모드, 연사 가능한 바디만)
+			ItemStack held = ClientRigState.heldCamera(client.player);
+			if (client.options.attackKey.isPressed() && !held.isEmpty() && RigState.body(held).burst
+					&& RigState.getMode(held) == RigState.Mode.ATTACK && ClientRigState.cooldownRemaining() <= 0
+					&& ClientRigState.bulbCharge < 0.0f && System.nanoTime() - ClientRigState.lastShotNanos > 120_000_000L) {
+				onShutterPressed(client);
+			}
+			if (!client.player.isUsingItem()) {
+				return;
+			}
+			if (client.options.attackKey.wasPressed()) {
+				while (client.options.attackKey.wasPressed()) {
+					// 한 틱에 여러 번 눌려도 셔터는 한 번 (쿨다운은 서버가 판정)
+				}
+				interceptAttack(client);
+			}
+		});
 		WorldRenderEvents.END.register(context -> {
 			MonitorFeed.capture(MinecraftClient.getInstance());
 			PhotoCapture.onWorldRenderEnd();
@@ -2622,6 +2831,7 @@ public final class ShutterRigClient implements ClientModInitializer {
 		ClientPlayerEntity player = client.player;
 		ClientRigState.ticks++;
 		CameraAnimations.tick(client);
+		ClientRigState.updateRenderRange(client.player);
 		if (player == null) {
 			return;
 		}
@@ -2722,6 +2932,15 @@ public final class ShutterRigClient implements ClientModInitializer {
 	private static void takePhoto(MinecraftClient client, ItemStack cam, float longExposureSeconds) {
 		RigState.Stats stats = RigState.stats(cam);
 		if (!stats.hasLens) {
+			return;
+		}
+		ItemStack card = RigState.get(cam, AttachmentSlot.CARD);
+		if (card.isEmpty()) {
+			client.player.sendMessage(Text.translatable("message.shutter_rig.no_card").formatted(Formatting.RED), true);
+			return;
+		}
+		if (SdCardItem.free(card) <= 0) {
+			client.player.sendMessage(Text.translatable("message.shutter_rig.card_full").formatted(Formatting.RED), true);
 			return;
 		}
 		if (ClientRigState.cooldownRemaining() > 0) {
@@ -2866,7 +3085,7 @@ public final class ClientRigHud {
 			int w, int h, float tickDelta) {
 		boolean aiming = aim > 0.5f;
 		double screenHalf = Math.tan(Math.toRadians(ClientRigState.lastWorldFov * 0.5));
-		double lensHalf = FrameMath.halfTanV(focal * (aiming ? st.aimMagnification : 1.0f));
+		double lensHalf = FrameMath.halfTanV(st.frameFocal(focal) * (aiming ? st.aimMagnification : 1.0f));
 		int cx = w / 2;
 		int cy = h / 2;
 		int hh = (int) Math.min(h / 2.0 - 1, lensHalf / screenHalf * h / 2.0);
@@ -2964,7 +3183,7 @@ public final class ClientRigHud {
 			x = text(ctx, tr, SHUTTERS[sIndex], x, top, a) + 10;
 			text(ctx, tr, "ISO " + iso, x, top, d);
 			String fl = String.format(Locale.ROOT, "%.0fmm", focal * (aiming ? st.aimMagnification : 1.0f));
-			String eq = String.format(Locale.ROOT, "%.0f eq", FrameMath.equivalent35(focal));
+			String eq = String.format(Locale.ROOT, "%.0f eq", FrameMath.equivalent35(st.frameFocal(focal)));
 			int right = cx + hw - 6;
 			text(ctx, tr, fl, right - tr.getWidth(fl), top, a);
 			small(ctx, tr, eq, right - (int) (tr.getWidth(eq) * 0.75f), top + 10, d);
@@ -3056,6 +3275,7 @@ public final class ClientRigHud {
 				case VIEWFINDER -> "V";
 				case FILTER -> "O";
 				case MONITOR -> "M";
+				case CARD -> "S";
 			};
 			if (on) {
 				ctx.fill(gx, y - 1, gx + 9, y + 8, 0x30FFFFFF);
@@ -3380,7 +3600,8 @@ public class RigAttachmentScreen extends Screen {
 				ctx.fill(lx - 4, rowY - 1, lx - 2, rowY + 18, ACCENT);
 			}
 			ClientRigHud.small(ctx, tr, slot.socketName().getString().toUpperCase(Locale.ROOT), lx, rowY, labelCol);
-			String name = att.isEmpty() ? "—" : att.getName().getString();
+			boolean enabled = RigState.body(cam).slotEnabled(slot);
+			String name = !enabled ? Text.translatable("screen.shutter_rig.slot_none").getString() : att.isEmpty() ? "—" : att.getName().getString();
 			name = tr.trimToWidth(name, 82);
 			ctx.drawText(tr, name, lx, rowY + 8, att.isEmpty() ? FAINT : TEXT, false);
 
@@ -3411,7 +3632,7 @@ public class RigAttachmentScreen extends Screen {
 					return f;
 				}
 			}
-			return new float[] {slot.socketX, slot.socketY, slot.socketZ};
+			return RigState.body(cam).socket(slot);
 		}
 		float[] b = CameraBodyRenderer.bounds(mc.getBakedModelManager().getModel(att.getPartModel()));
 		return new float[] {s.placeX((b[0] + b[3]) * 0.5f), s.placeY((b[1] + b[4]) * 0.5f), s.placeZ((b[2] + b[5]) * 0.5f)};
@@ -3466,7 +3687,8 @@ public class RigAttachmentScreen extends Screen {
 		for (int i = 0; i < inv.size(); i++) {
 			boolean allowed = (i < PlayerInventory.MAIN_SIZE || i == PlayerInventory.OFF_HAND_SLOT) && i != inv.selectedSlot;
 			ItemStack st = inv.getStack(i);
-			if (allowed && st.getItem() instanceof AttachmentItem att && att.getSlot() == this.selected) {
+			if (allowed && st.getItem() instanceof AttachmentItem att && att.getSlot() == this.selected
+					&& RigState.body(cam).rejectReason(att.getSlot(), att.getSpec()) == null) {
 				found.add(new int[] {i});
 			}
 		}
@@ -3718,6 +3940,18 @@ public final class ClientRigState {
 
 	// --- 시간 ---------------------------------------------------------------------------------
 	public static int ticks;
+	/** 카메라를 든 동안 몹을 그릴 최대 거리 (렌즈 최대 사거리 + 여유). 0 = 바닐라. 매 틱 갱신. */
+	public static volatile double extendedRenderRange;
+
+	public static void updateRenderRange(net.minecraft.client.network.ClientPlayerEntity player) {
+		ItemStack cam = heldCamera(player);
+		if (cam.isEmpty() || com.shutter_rig.RigState.attachment(cam, com.shutter_rig.AttachmentSlot.LENS) == null) {
+			extendedRenderRange = 0.0;
+			return;
+		}
+		com.shutter_rig.RigState.Stats st = com.shutter_rig.RigState.stats(cam);
+		extendedRenderRange = Math.max(st.rangeMin, st.rangeMax) + 12.0;
+	}
 
 	// --- 줌 / 조준 ----------------------------------------------------------------------------
 	private static final Map<Item, Float> FOCAL = new HashMap<>();
@@ -3842,7 +4076,7 @@ public final class ClientRigState {
 		if (!stats.hasLens) {
 			return vanilla;
 		}
-		double half = FrameMath.halfTanV(focal(stats)) / stats.aimMagnification;
+		double half = FrameMath.halfTanV(stats.frameFocal(focal(stats))) / stats.aimMagnification;
 		double target = Math.toDegrees(2.0 * Math.atan(half));
 		return vanilla + (target - vanilla) * t;
 	}
@@ -3893,7 +4127,7 @@ public final class ClientRigState {
 		Vec3d eye = camera.getPos();
 		FrameMath.Basis basis = FrameMath.Basis.of(camera.getPitch(), camera.getYaw());
 		float f = focal(stats);
-		double halfTan = FrameMath.halfTanV(f * (aimingNow ? stats.aimMagnification : 1.0f));
+		double halfTan = FrameMath.halfTanV(stats.frameFocal(f) * (aimingNow ? stats.aimMagnification : 1.0f));
 		double range = stats.rangeAt(f);
 		double centerR = stats.centerRadius(aimingNow);
 		boolean anyCenter = false;
@@ -3947,6 +4181,7 @@ import net.minecraft.util.math.RotationAxis;
 import net.minecraft.util.math.random.Random;
 
 import com.shutter_rig.AttachmentItem;
+import com.shutter_rig.BodySpec;
 import com.shutter_rig.AttachmentSlot;
 import com.shutter_rig.PartPlacement;
 import com.shutter_rig.RigState;
@@ -3975,7 +4210,8 @@ public class CameraBodyRenderer implements BuiltinItemRendererRegistry.DynamicIt
 			return;   // 뷰파인더로 들여다보는 중에는 1인칭 모델 숨김
 		}
 		MinecraftClient mc = MinecraftClient.getInstance();
-		BakedModel body = model(mc, ShutterRigClient.BODY_MODEL);
+		BodySpec bodySpec = RigState.body(stack);
+		BakedModel body = model(mc, bodySpec.model);
 		checkReload(body);
 		VertexConsumer vc = vertexConsumers.getBuffer(TexturedRenderLayers.getEntityCutout());
 
@@ -3989,7 +4225,7 @@ public class CameraBodyRenderer implements BuiltinItemRendererRegistry.DynamicIt
 		}
 		drawModel(body, matrices, vc, light, overlay);
 		if (RigState.attachment(stack, AttachmentSlot.LENS) != null) {
-			MonitorRig.drawLcd(matrices, vertexConsumers, MonitorFeed.isLiveFor(stack, mode));
+			MonitorRig.drawLcd(matrices, vertexConsumers, MonitorFeed.isLiveFor(stack, mode), bodySpec);
 		}
 		for (AttachmentSlot slot : AttachmentSlot.VALUES) {
 			AttachmentItem att = RigState.attachment(stack, slot);
@@ -4008,7 +4244,7 @@ public class CameraBodyRenderer implements BuiltinItemRendererRegistry.DynamicIt
 			}
 			matrices.pop();
 			if (slot == AttachmentSlot.MONITOR) {
-				MonitorRig.drawCable(mc, matrices, vc, s, light, overlay);
+				MonitorRig.drawCable(mc, matrices, vc, s, light, overlay, bodySpec);
 			}
 		}
 		matrices.pop();
@@ -4065,7 +4301,7 @@ public class CameraBodyRenderer implements BuiltinItemRendererRegistry.DynamicIt
 	}
 
 	public static Fit fit(MinecraftClient mc, ItemStack stack) {
-		BakedModel body = model(mc, ShutterRigClient.BODY_MODEL);
+		BakedModel body = model(mc, RigState.body(stack).model);
 		checkReload(body);
 		float[] b = bounds(body).clone();
 		for (AttachmentSlot slot : AttachmentSlot.VALUES) {
@@ -4763,13 +4999,13 @@ public final class PhotoCapture {
 	}
 
 	private record Request(float focal, float magnification, float vignette, float fill, float longExposure, int frameNo,
-			float gain, float saturation, boolean infrared, float bokeh, float distortion) {
+			float gain, float saturation, boolean infrared, float bokeh, float distortion, float film) {
 	}
 
 	public static void request(RigState.Stats stats, float focal, float longExposureSeconds, int frameNo) {
-		pending = new Request(focal, ClientRigState.aim > 0.5f ? stats.aimMagnification : 1.0f, stats.vignette,
+		pending = new Request(stats.frameFocal(focal), ClientRigState.aim > 0.5f ? stats.aimMagnification : 1.0f, stats.vignette,
 				stats.hasFlash ? Math.max(stats.photoFill, 0.2f) : 0.0f, longExposureSeconds, frameNo,
-				stats.photoGain, stats.photoSaturation, stats.photoIR, stats.photoBokeh, stats.photoDistortion);
+				stats.photoGain, stats.photoSaturation, stats.photoIR, stats.photoBokeh, stats.photoDistortion, stats.photoFilm);
 		if (stats.hasFlash) {
 			ClientRigState.flash(0.7f, 90);
 		}
@@ -4864,6 +5100,19 @@ public final class PhotoCapture {
 					rr[i] += (r2[i] - rr[i]) * t; gg[i] += (g2[i] - gg[i]) * t; bb[i] += (b2[i] - bb[i]) * t;
 				}
 			}
+			if (req.film() > 0.0f) {
+				// 필름 색감: 따뜻한 하이라이트, 살짝 빠진 채도, 들뜬 검정, 입자
+				float fa = req.film();
+				java.util.Random grain = new java.util.Random(req.frameNo() * 31L + 7L);
+				for (int i = 0; i < n; i++) {
+					float lum = 0.299f * rr[i] + 0.587f * gg[i] + 0.114f * bb[i];
+					float cr = lum + (rr[i] - lum) * 0.82f, cg = lum + (gg[i] - lum) * 0.82f, cb = lum + (bb[i] - lum) * 0.82f;
+					cr *= 1.06f; cg *= 1.01f; cb *= 0.88f;
+					float lift = 18.0f, noise = (float) grain.nextGaussian() * 6.0f;
+					cr = lift + cr * (1 - lift / 255f) + noise; cg = lift + cg * (1 - lift / 255f) + noise; cb = lift * 0.9f + cb * (1 - lift / 255f) + noise;
+					rr[i] += (cr - rr[i]) * fa; gg[i] += (cg - gg[i]) * fa; bb[i] += (cb - bb[i]) * fa;
+				}
+			}
 			out = new NativeImage(cw, ch, false);
 			for (int y = 0; y < ch; y++) {
 				for (int x = 0; x < cw; x++) {
@@ -4874,10 +5123,17 @@ public final class PhotoCapture {
 			}
 			shot.close();
 
-			dir.mkdirs();
-			String name = String.format(Locale.ROOT, "SR_%s_%04d.png", LocalDateTime.now().format(STAMP), req.frameNo() % 10000);
-			File file = new File(dir, name);
-			out.writeTo(file);
+			// SD 카드로: 긴 변 480px JPEG 으로 줄여 서버에 올림 (월드에 저장, 카드에는 id)
+			int ow = Math.min(480, cw);
+			int oh = Math.max(1, Math.round(ow * ch / (float) cw));
+			NativeImage small = new NativeImage(ow, oh, false);
+			out.resizeSubRectTo(0, 0, cw, ch, small);
+			byte[] jpeg = com.shutter_rig.client.photo.PhotoCache.encodeJpeg(small, 0.86f);
+			small.close();
+			java.util.UUID photoId = java.util.UUID.randomUUID();
+			com.shutter_rig.client.photo.PhotoCache.putLocal(mc, photoId, jpeg);
+			mc.execute(() -> com.shutter_rig.client.photo.PhotoCache.upload(photoId, jpeg));
+			String name = String.format(Locale.ROOT, "#%04d", req.frameNo() % 10000);
 
 			int tw = 132;
 			int th = Math.max(8, Math.round(tw / (float) FrameMath.ASPECT));
@@ -4893,9 +5149,6 @@ public final class PhotoCapture {
 				reviewHeight = th;
 				reviewName = name;
 				reviewStartNanos = System.nanoTime();
-				Text link = Text.literal(name).formatted(Formatting.UNDERLINE)
-						.styled(s -> s.withClickEvent(new ClickEvent(ClickEvent.Action.OPEN_FILE, file.getAbsolutePath())));
-				mc.inGameHud.getChatHud().addMessage(Text.translatable("message.shutter_rig.photo_saved", link).formatted(Formatting.GRAY));
 			});
 		} catch (Exception e) {
 			ShutterRigMod.LOGGER.error("[ShutterRig] photo develop failed", e);
@@ -7900,7 +8153,7 @@ public abstract class MouseMixin {
 ```json
 {
   "itemGroup.shutter_rig.main": "ShutterRig",
-  "item.shutter_rig.camera_body": "ShutterRig Camera Body",
+  "item.shutter_rig.camera_body": "ShutterRig Body (APS-C)",
   "item.shutter_rig.lens_sigma_18_50": "Sigma 18-50mm F2.8 DC DN",
   "item.shutter_rig.lens_telephoto": "70-350mm F4.5-6.3 Telephoto Zoom",
   "item.shutter_rig.lens_wide": "10-18mm F4 Ultra-Wide Zoom",
@@ -8026,7 +8279,65 @@ public abstract class MouseMixin {
   "message.shutter_rig.monitor_removed_flash": "Monitor removed to make room for the flash",
   "message.shutter_rig.monitor_removed_grip": "No top plate, monitor removed",
   "screen.shutter_rig.need_top_plate": "Mount the full cage first",
-  "screen.shutter_rig.monitor_flash_note": "Mounting removes the flash"
+  "screen.shutter_rig.monitor_flash_note": "Mounting removes the flash",
+  "item.shutter_rig.camera_body_ff": "Full-Frame Body",
+  "item.shutter_rig.camera_body_vlog": "Vlog Compact Body",
+  "item.shutter_rig.camera_body_film": "Retro Film Body",
+  "item.shutter_rig.camera_body_cine": "Cinema Box Body",
+  "body.shutter_rig.camera_body.desc": "Balanced APS-C. Reference body for cage and monitor rigs",
+  "body.shutter_rig.camera_body_ff.desc": "Big sensor: wider view and harder hits, but slower",
+  "body.shutter_rig.camera_body_vlog.desc": "Fast shutter: weak hits, rapid burst when held. No viewfinder",
+  "body.shutter_rig.camera_body_film.desc": "Strongest single shot, no burst. Film colour in photos",
+  "body.shutter_rig.camera_body_cine.desc": "Monitor mounts on the top handle, bulb/area specialist. No viewfinder",
+  "tooltip.shutter_rig.body_stats": "%s · damage ×%s · cooldown ×%s · %s",
+  "tooltip.shutter_rig.sensor_ff": "Full frame",
+  "tooltip.shutter_rig.sensor_apsc": "APS-C",
+  "tooltip.shutter_rig.burst_yes": "burst",
+  "tooltip.shutter_rig.burst_no": "single shot",
+  "message.shutter_rig.body_no_slot": "This body has no mount for that",
+  "message.shutter_rig.body_no_evf": "This body has no EVF for eyepiece parts",
+  "message.shutter_rig.body_no_cage": "Cages only fit the ShutterRig APS-C body",
+  "screen.shutter_rig.slot_none": "(none)",
+  "slot.shutter_rig.card": "SD Card",
+  "socket.shutter_rig.card_door": "Card Slot",
+  "item.shutter_rig.sd_card_16": "SD Card 16GB",
+  "item.shutter_rig.sd_card_64": "SD Card 64GB",
+  "item.shutter_rig.sd_card_256": "SD Card 256GB",
+  "tooltip.shutter_rig.card_size": "Capacity %s",
+  "tooltip.shutter_rig.card_used": "%s / %s photos",
+  "tooltip.shutter_rig.card_hint": "Insert in the SD slot (C screen); photo mode saves here",
+  "message.shutter_rig.no_card": "No SD card (insert one on the C screen)",
+  "message.shutter_rig.card_full": "SD card full. Move photos to an album on the laptop",
+  "message.shutter_rig.photo_to_card": "Saved to SD card (%s/%s)",
+  "item.shutter_rig.photo_album": "Photo Album",
+  "item.shutter_rig.photo_print": "Photo Print",
+  "tooltip.shutter_rig.album_count": "%s / %s photos",
+  "tooltip.shutter_rig.album_hint": "Right-click to browse · fill it from an SD card on the laptop",
+  "tooltip.shutter_rig.print_hint": "Hang it in an item frame",
+  "tooltip.shutter_rig.print_blank": "Blank print",
+  "screen.shutter_rig.album.empty": "No photos yet",
+  "block.shutter_rig.photo_laptop": "Photo Laptop",
+  "container.shutter_rig.laptop": "Photo Laptop",
+  "screen.shutter_rig.laptop.move_all": "To album",
+  "screen.shutter_rig.laptop.print": "Print",
+  "screen.shutter_rig.laptop.export": "Save to PC",
+  "screen.shutter_rig.laptop.delete": "Delete",
+  "screen.shutter_rig.laptop.wipe": "Wipe card",
+  "screen.shutter_rig.laptop.wipe_confirm": "Really wipe?",
+  "screen.shutter_rig.laptop.tab_card": "SD card",
+  "screen.shutter_rig.laptop.tab_album": "Album",
+  "screen.shutter_rig.laptop.insert_card": "Put an SD card in the reader on the right",
+  "screen.shutter_rig.laptop.insert_album": "Put an album in the slot on the right",
+  "screen.shutter_rig.laptop.empty": "No photos",
+  "screen.shutter_rig.laptop.slot_card": "Card",
+  "screen.shutter_rig.laptop.slot_album": "Album",
+  "screen.shutter_rig.laptop.slot_paper": "Paper",
+  "screen.shutter_rig.laptop.export_wait": "Still downloading this photo",
+  "screen.shutter_rig.laptop.exported": "Saved screenshots/shutter_rig/%s",
+  "message.shutter_rig.laptop_need_both": "Insert both an SD card and an album",
+  "message.shutter_rig.laptop_need_paper": "Printing needs paper",
+  "message.shutter_rig.laptop_moved": "Moved %s photos to the album (%s/%s)",
+  "message.shutter_rig.laptop_wiped": "SD card wiped"
 }
 ```
 
@@ -8035,7 +8346,7 @@ public abstract class MouseMixin {
 ```json
 {
   "itemGroup.shutter_rig.main": "셔터리그",
-  "item.shutter_rig.camera_body": "셔터리그 카메라 바디",
+  "item.shutter_rig.camera_body": "셔터리그 바디 (APS-C)",
   "item.shutter_rig.lens_sigma_18_50": "시그마 18-50mm F2.8 DC DN",
   "item.shutter_rig.lens_telephoto": "70-350mm F4.5-6.3 망원 줌",
   "item.shutter_rig.lens_wide": "10-18mm F4 초광각 줌",
@@ -8161,7 +8472,65 @@ public abstract class MouseMixin {
   "message.shutter_rig.monitor_removed_flash": "플래시를 달기 위해 모니터를 내렸습니다",
   "message.shutter_rig.monitor_removed_grip": "탑 플레이트가 없어 모니터를 내렸습니다",
   "screen.shutter_rig.need_top_plate": "풀 케이지를 먼저 장착하세요",
-  "screen.shutter_rig.monitor_flash_note": "장착하면 플래시가 빠집니다"
+  "screen.shutter_rig.monitor_flash_note": "장착하면 플래시가 빠집니다",
+  "item.shutter_rig.camera_body_ff": "풀프레임 바디",
+  "item.shutter_rig.camera_body_vlog": "브이로그 컴팩트 바디",
+  "item.shutter_rig.camera_body_film": "레트로 필름 바디",
+  "item.shutter_rig.camera_body_cine": "시네마 박스 바디",
+  "body.shutter_rig.camera_body.desc": "균형형 APS-C. 케이지·외장 모니터 리그의 기준 바디",
+  "body.shutter_rig.camera_body_ff.desc": "큰 센서: 같은 렌즈도 넓게 찍히고 한 방이 셈, 대신 느림",
+  "body.shutter_rig.camera_body_vlog.desc": "빠른 셔터: 한 방은 약하지만 꾹 누르면 빠르게 연사. 뷰파인더 없음",
+  "body.shutter_rig.camera_body_film.desc": "단발 한 방이 가장 강함, 연사 없음. 사진에 필름 색감",
+  "body.shutter_rig.camera_body_cine.desc": "탑 핸들에 모니터 바로 장착, 벌브·광역 특화. 뷰파인더 없음",
+  "tooltip.shutter_rig.body_stats": "%s · 피해 ×%s · 쿨다운 ×%s · %s",
+  "tooltip.shutter_rig.sensor_ff": "풀프레임",
+  "tooltip.shutter_rig.sensor_apsc": "APS-C",
+  "tooltip.shutter_rig.burst_yes": "연사 가능",
+  "tooltip.shutter_rig.burst_no": "단발",
+  "message.shutter_rig.body_no_slot": "이 바디에는 그 자리가 없습니다",
+  "message.shutter_rig.body_no_evf": "이 바디는 뷰파인더(EVF)가 없어 접안부 부품을 달 수 없습니다",
+  "message.shutter_rig.body_no_cage": "케이지는 기본 셔터리그 바디 전용입니다",
+  "screen.shutter_rig.slot_none": "(없음)",
+  "slot.shutter_rig.card": "SD 카드",
+  "socket.shutter_rig.card_door": "카드 슬롯",
+  "item.shutter_rig.sd_card_16": "SD 카드 16GB",
+  "item.shutter_rig.sd_card_64": "SD 카드 64GB",
+  "item.shutter_rig.sd_card_256": "SD 카드 256GB",
+  "tooltip.shutter_rig.card_size": "용량 %s",
+  "tooltip.shutter_rig.card_used": "사진 %s / %s 장",
+  "tooltip.shutter_rig.card_hint": "카메라 부착물 화면(C)의 SD 칸에 끼우면 사진 모드로 찍은 사진이 저장됨",
+  "message.shutter_rig.no_card": "SD 카드가 없습니다 (C 화면에서 끼우세요)",
+  "message.shutter_rig.card_full": "SD 카드가 가득 찼습니다. 노트북에서 앨범으로 옮기세요",
+  "message.shutter_rig.photo_to_card": "SD 카드에 저장 (%s/%s)",
+  "item.shutter_rig.photo_album": "사진 앨범",
+  "item.shutter_rig.photo_print": "인화 사진",
+  "tooltip.shutter_rig.album_count": "사진 %s / %s 장",
+  "tooltip.shutter_rig.album_hint": "우클릭으로 펼쳐 보기 · 노트북에서 SD 카드 사진을 옮겨 담음",
+  "tooltip.shutter_rig.print_hint": "아이템 액자에 걸면 사진이 보임",
+  "tooltip.shutter_rig.print_blank": "빈 인화지",
+  "screen.shutter_rig.album.empty": "아직 사진이 없습니다",
+  "block.shutter_rig.photo_laptop": "사진 작업 노트북",
+  "container.shutter_rig.laptop": "사진 작업 노트북",
+  "screen.shutter_rig.laptop.move_all": "앨범으로",
+  "screen.shutter_rig.laptop.print": "인화",
+  "screen.shutter_rig.laptop.export": "PC 저장",
+  "screen.shutter_rig.laptop.delete": "선택 삭제",
+  "screen.shutter_rig.laptop.wipe": "카드 비우기",
+  "screen.shutter_rig.laptop.wipe_confirm": "정말 비울까요?",
+  "screen.shutter_rig.laptop.tab_card": "SD 카드",
+  "screen.shutter_rig.laptop.tab_album": "앨범",
+  "screen.shutter_rig.laptop.insert_card": "오른쪽 카드 리더에 SD 카드를 넣으세요",
+  "screen.shutter_rig.laptop.insert_album": "오른쪽 칸에 앨범을 넣으세요",
+  "screen.shutter_rig.laptop.empty": "사진이 없습니다",
+  "screen.shutter_rig.laptop.slot_card": "카드",
+  "screen.shutter_rig.laptop.slot_album": "앨범",
+  "screen.shutter_rig.laptop.slot_paper": "종이",
+  "screen.shutter_rig.laptop.export_wait": "사진을 아직 받는 중입니다",
+  "screen.shutter_rig.laptop.exported": "screenshots/shutter_rig/%s 에 저장",
+  "message.shutter_rig.laptop_need_both": "SD 카드와 앨범을 모두 넣어야 합니다",
+  "message.shutter_rig.laptop_need_paper": "인화하려면 종이가 필요합니다",
+  "message.shutter_rig.laptop_moved": "%s장을 앨범으로 옮겼습니다 (앨범 %s/%s)",
+  "message.shutter_rig.laptop_wiped": "SD 카드를 비웠습니다"
 }
 ```
 
@@ -9139,7 +9508,7 @@ class Model:
         self.textures = {}
 
     def t(self, key):
-        self.textures[key] = f"{NS}:block/{key}" if key.startswith("wb_") else f"{NS}:item/rig/{key}"
+        self.textures[key] = f"{NS}:block/{key}" if key.startswith(("wb_", "lt_")) else f"{NS}:item/rig/{key}"
         return "#" + key
 
     def box(self, frm, to, mat, faces=None, skip=(), uv_scale=1.0, rot=None, over=None, name=None):
@@ -10608,6 +10977,334 @@ if __name__ == "__main__" and "--monitor" in sys.argv:
     render(rig, [16, -30, 0], size=512).save(os.path.join(out, "monitor_back.png"))
     render(rig, [16, 150, 0], size=512).save(os.path.join(out, "monitor_front.png"))
     render([(m, (0, 0, 0)) for m in [parts["monitor_field"][0]]], [20, 30, 0], size=256).save(os.path.join(out, "part_monitor.png"))
+
+
+# ==============================================================================================
+# 1.6.0: 새 바디 4종 (상표·로고 없음). 렌즈 마운트 중심은 모두 (7.2, 8.9), 앞면 z 6.0 → 렌즈 소켓 그대로.
+def _emount(m, front=6.0, ring="metal_silver", collar=3.75):
+    mx, my = MOUNT_C
+    m.cyl("z", mx, my, collar, front - 0.14, front, "body_matte", cap_lo="body_matte")
+    m.cyl("z", mx, my, 3.5, MOUNT_Z, front - 0.14, ring, cap_lo="mount_face")
+    m.box([mx - 1.8, my - 1.25, MOUNT_Z - 0.014], [mx + 1.8, my + 1.25, MOUNT_Z - 0.006], "body_matte",
+          faces=("north",), over={"north": ("rubber", [0, 0, 4, 4])})
+    m.box([mx - 1.565, my - 1.04, MOUNT_Z - 0.022], [mx + 1.565, my + 1.04, MOUNT_Z - 0.016], "sensor",
+          faces=("north",), over={"north": ("sensor", [0, 0, 16, 16])})
+    m.cyl("z", 11.15, 6.05, 0.42, front - 0.38, front, "metal_silver", cap_lo="dial_cap", segs=8)
+
+
+def _shoe(m, cx, y, z0, z1):
+    m.box([cx - 1.15, y, z0], [cx + 1.15, y + 0.15, z1], "metal_dark", skip=("down",))
+    m.box([cx - 0.7, y + 0.15, z0 + 0.3], [cx + 0.7, y + 0.17, z0 + 1.5], "shoe_contacts", faces=("up",),
+          over={"up": ("shoe_contacts", [0, 0, 16, 16])})
+    for sx in (-1, 1):
+        m.box([cx + sx * 1.25 - 0.18, y + 0.15, z0], [cx + sx * 1.25 + 0.18, y + 0.38, z1], "metal_silver")
+        x0, x1 = (cx - 1.25, cx - 0.6) if sx < 0 else (cx + 0.6, cx + 1.25)
+        m.box([x0, y + 0.38, z0], [x1, y + 0.46, z1], "metal_silver")
+
+
+def _lcd(m, x0, y0, x1, y1, zb, depth=0.6, hinge=True):
+    m.box([x0 - 0.25, y0 - 0.25, zb], [x1 + 0.25, y1 + 0.25, zb + depth], "body_matte", skip=("north",))
+    m.box([x0, y0, zb + depth], [x1, y1, zb + depth + 0.14], "lcd", faces=("south", "east", "west", "up", "down"),
+          over={"south": ("lcd", [0, 0, 16, 16])})
+    if hinge:
+        m.box([x0 + 0.2, y1 + 0.25, zb], [x1 - 0.2, y1 + 0.52, zb + 0.38], "metal_dark", skip=("north",))
+
+
+def _buttons(m, z, pts):
+    for (bx, by, r) in pts:
+        m.cyl("z", bx, by, r, z, z + 0.16, "button", cap_hi="dial_cap", segs=8)
+
+
+def build_body_ff():
+    """풀프레임 미러리스 (α7 계열 비율 126×67(+EVF 혹)×59mm). EVF 가 가운데 혹 위, 핫슈는 혹 꼭대기."""
+    m = Model("camera_body_ff_base")
+    m.rbox([-0.4, 4.0, 6.0], [16.4, 12.9, 10.4], 0.4, "body_matte", axis="z", over={"down": ("body_bottom", [0, 0, 16, 16])})
+    m.rbox([12.0, 4.2, 2.7], [16.2, 12.0, 6.0], 0.5, "leather", axis="y")
+    m.rbox([12.3, 4.5, 2.25], [15.9, 11.7, 2.7], 0.4, "leather", axis="y", skip=("south",))
+    m.box([11.6, 4.6, 3.3], [12.0, 11.6, 6.0], "leather", skip=("east",))
+    m.box([12.2, 12.0, 2.9], [16.0, 12.45, 6.0], "body_matte", skip=("down",))
+    # EVF 혹 (계단식 프리즘)
+    m.box([4.2, 12.9, 6.3], [10.2, 14.1, 10.4], "body_matte", skip=("down",))
+    m.box([4.6, 14.1, 6.8], [9.8, 14.8, 10.2], "body_matte", skip=("down",))
+    m.box([5.0, 14.8, 7.2], [9.4, 15.0, 10.0], "body_matte", skip=("down",))
+    m.box([4.6, 12.9, 6.0], [9.8, 13.6, 6.3], "body_matte", skip=("south", "down"))
+    _shoe(m, 7.2, 15.0, 7.25, 9.85)
+    # EVF 아이컵
+    m.rbox([5.3, 12.75, 10.4], [9.1, 14.75, 11.4], 0.3, "rubber", axis="z")
+    m.box([5.85, 13.15, 11.4], [8.55, 14.35, 11.42], "evf_glass", faces=("south",), over={"south": ("evf_glass", [0, 0, 16, 16])})
+    # 셔터·전면 다이얼·후면 다이얼·모드 다이얼·노출 보정
+    m.cyl("y", 13.9, 4.1, 0.9, 12.45, 12.62, "knurl", cap_hi="dial_cap", cap_lo="dial_cap")
+    m.cyl("y", 13.9, 4.1, 0.55, 12.62, 12.9, "metal_silver", cap_hi="dial_cap")
+    m.cyl("z", 13.3, 11.6, 0.95, 2.55, 2.9, "knurl", cap_lo="dial_cap")
+    m.cyl("y", 13.8, 8.4, 1.25, 12.9, 13.7, "knurl", cap_hi="dial_cap")
+    m.cyl("y", 11.4, 9.3, 0.95, 12.9, 13.5, "knurl", cap_hi="dial_cap")
+    m.cyl("y", 2.4, 8.6, 1.05, 12.9, 13.55, "knurl", cap_hi="dial_cap")
+    m.cyl("y", 10.9, 7.4, 0.36, 12.9, 13.08, "button", cap_hi="movie_btn", segs=8)
+    _emount(m)
+    m.box([10.9, 11.3, 5.94], [11.6, 11.95, 6.0], "af_lamp", faces=("north",), over={"north": ("af_lamp", [0, 0, 16, 16])})
+    m.box([-0.72, 11.2, 7.6], [-0.4, 11.9, 8.45], "metal_silver", skip=("east",))
+    m.box([16.4, 11.2, 7.6], [16.72, 11.9, 8.45], "metal_silver", skip=("west",))
+    m.box([-0.43, 5.2, 6.7], [-0.4, 10.8, 9.6], "port_door", faces=("west",), over={"west": ("port_door", [0, 0, 16, 16])})
+    m.box([16.4, 5.6, 7.0], [16.43, 10.2, 9.6], "port_door", faces=("east",), over={"east": ("port_door", [0, 0, 16, 16])})
+    _lcd(m, 1.1, 4.7, 10.5, 10.2, 10.4)
+    m.rbox([11.0, 10.4, 10.4], [16.0, 12.5, 10.85], 0.2, "leather", axis="z", skip=("north",))
+    m.cyl("z", 13.6, 6.9, 1.2, 10.4, 10.7, "knurl", cap_hi="wheel_face")
+    m.box([12.4, 9.0, 10.4], [13.4, 10.0, 10.75], "rubber", skip=("north",))                 # 조이스틱
+    _buttons(m, 10.4, ((12.3, 4.9, 0.34), (14.9, 4.9, 0.34), (15.0, 9.4, 0.36), (11.8, 11.6, 0.3), (3.4, 11.4, 0.3)))
+    return m
+
+
+def build_body_vlog():
+    """브이로그 컴팩트 (ZV-E10 계열 115×63×45mm). EVF 없음, 큰 3캡슐 마이크, 녹화 버튼, 줌 레버."""
+    m = Model("camera_body_vlog_base")
+    m.rbox([0.4, 4.0, 6.0], [15.6, 12.4, 9.6], 0.35, "body_matte", axis="z", over={"down": ("body_bottom", [0, 0, 16, 16])})
+    m.rbox([12.3, 4.3, 3.7], [15.4, 11.5, 6.0], 0.45, "leather", axis="y")
+    m.box([12.4, 11.5, 3.9], [15.3, 11.9, 6.0], "body_matte", skip=("down",))
+    # 마이크 (윈드스크린 받침 + 망)
+    m.rbox([4.6, 12.4, 6.15], [9.8, 12.95, 7.6], 0.2, "body_matte", axis="y")
+    m.box([4.9, 12.95, 6.35], [9.5, 12.97, 7.4], "grille", faces=("up",), over={"up": ("grille", [0, 0, 16, 16])})
+    _shoe(m, 7.2, 12.4, 7.75, 9.35)
+    # 셔터 + 줌 레버, 큰 녹화 버튼, 전원
+    m.cyl("y", 13.9, 4.8, 0.95, 11.9, 12.05, "metal_dark", cap_hi="dial_cap", cap_lo="dial_cap")
+    m.box([12.8, 11.92, 3.75], [15.0, 12.05, 4.3], "metal_dark")
+    m.cyl("y", 13.9, 4.8, 0.55, 12.05, 12.3, "metal_silver", cap_hi="dial_cap")
+    m.cyl("y", 13.6, 7.6, 0.62, 12.4, 12.62, "button", cap_hi="movie_btn")
+    m.cyl("y", 11.6, 8.6, 0.38, 12.4, 12.55, "button", cap_hi="dial_cap", segs=8)
+    m.cyl("y", 10.7, 8.6, 0.38, 12.4, 12.55, "button", cap_hi="dial_cap", segs=8)
+    _emount(m, collar=3.6)
+    m.box([2.0, 11.3, 5.95], [2.6, 11.9, 6.0], "movie_btn", faces=("north",), over={"north": ("movie_btn", [0, 0, 16, 16])})  # 탈리 램프
+    m.box([0.08, 11.0, 7.0], [0.4, 11.7, 7.8], "metal_silver", skip=("east",))
+    m.box([15.6, 11.0, 7.0], [15.92, 11.7, 7.8], "metal_silver", skip=("west",))
+    # 옆으로 펼치는 LCD (닫힌 상태로 뒤를 봄) + 왼쪽 힌지
+    _lcd(m, 1.0, 4.45, 10.6, 10.55, 9.6, depth=0.55, hinge=False)
+    m.box([0.4, 4.6, 9.6], [0.75, 10.4, 10.15], "metal_dark", skip=("north",))
+    m.box([0.0, 5.6, 6.6], [0.4, 10.4, 9.2], "port_door", faces=("west",), over={"west": ("port_door", [0, 0, 16, 16])})
+    m.cyl("z", 13.5, 7.0, 1.05, 9.6, 9.85, "knurl", cap_hi="wheel_face")
+    _buttons(m, 9.6, ((12.3, 4.95, 0.32), (14.8, 4.95, 0.32), (14.8, 9.6, 0.34), (12.3, 9.6, 0.34)))
+    return m
+
+
+def build_body_film():
+    """레트로 필름 감성 바디 (FM2 / Zf 계열 144×103×49mm). 은색 윗판·아랫판, 가죽 몸통, 프리즘 혹, 다이얼."""
+    m = Model("camera_body_film_base")
+    m.box([-0.2, 4.0, 6.0], [16.2, 4.8, 10.0], "metal_silver")
+    m.box([0.0, 4.8, 6.05], [16.0, 11.2, 9.95], "leather", over={"north": ("leather", [0, 0, 16, 8]), "south": ("leather", [0, 0, 16, 8])})
+    m.box([-0.2, 11.2, 6.0], [16.2, 12.6, 10.0], "metal_silver")
+    m.rbox([13.4, 5.0, 5.3], [15.7, 10.9, 6.05], 0.3, "leather", axis="y")             # 작은 그립 혹
+    # 프리즘 혹
+    m.box([4.4, 12.6, 6.3], [10.0, 14.3, 9.8], "metal_silver", skip=("down",))
+    m.box([4.8, 14.3, 6.8], [9.6, 15.2, 9.5], "metal_silver", skip=("down",))
+    m.box([5.4, 13.0, 6.22], [9.0, 14.1, 6.3], "body_matte", faces=("north",))          # 앞 명판 (빈칸)
+    _shoe(m, 7.2, 15.2, 6.95, 9.3)
+    # 둥근 접안부
+    m.cyl("z", 7.2, 13.6, 0.95, 9.8, 10.6, "rubber", cap_hi="evf_glass")
+    # 셔터 다이얼 + 셔터 버튼(가운데), 노출 보정, ISO/되감기 다이얼
+    m.cyl("y", 12.6, 8.2, 1.45, 12.6, 13.55, "knurl", cap_hi="dial_cap")
+    m.cyl("y", 12.6, 8.2, 0.42, 13.55, 13.85, "metal_silver", cap_hi="dial_cap")
+    m.cyl("y", 15.0, 7.2, 0.8, 12.6, 13.25, "knurl", cap_hi="dial_cap")
+    m.cyl("y", 3.0, 8.0, 1.45, 12.6, 13.5, "knurl", cap_hi="dial_cap")
+    m.box([2.2, 13.5, 7.85], [3.8, 13.62, 8.15], "metal_silver")                          # 되감기 크랭크
+    m.box([10.5, 12.6, 9.0], [13.0, 12.8, 9.4], "metal_silver")                           # 와인딩 레버
+    m.cyl("y", 10.6, 9.2, 0.3, 12.6, 12.9, "metal_silver", cap_hi="dial_cap", segs=8)
+    _emount(m, ring="metal_silver", collar=3.95)
+    m.cyl("z", 2.0, 7.6, 0.45, 5.7, 6.05, "metal_silver", cap_lo="dial_cap", segs=8)       # 셀프타이머 레버
+    m.box([1.75, 7.0, 5.62], [2.25, 7.6, 5.75], "metal_silver")
+    m.box([-0.52, 10.4, 7.6], [-0.2, 11.1, 8.4], "metal_silver", skip=("east",))
+    m.box([16.2, 10.4, 7.6], [16.52, 11.1, 8.4], "metal_silver", skip=("west",))
+    m.box([-0.03, 5.4, 6.8], [0.0, 10.4, 9.2], "port_door", faces=("west",), over={"west": ("port_door", [0, 0, 16, 16])})
+    _lcd(m, 1.2, 4.9, 10.2, 10.4, 10.0, depth=0.5)
+    _buttons(m, 10.0, ((12.0, 5.2, 0.32), (14.6, 5.2, 0.32), (14.6, 9.8, 0.34), (12.0, 9.8, 0.34), (13.3, 7.5, 0.5)))
+    return m
+
+
+def build_body_cine():
+    """시네마 박스 (FX3 계열 130×78×84mm). 위쪽 방열 핀, 측면 통풍구, 일체형 탑 핸들(콜드슈), EVF 없음."""
+    m = Model("camera_body_cine_base")
+    m.rbox([-0.3, 4.0, 5.8], [16.3, 12.4, 10.9], 0.35, "body_matte", axis="z", over={"down": ("body_bottom", [0, 0, 16, 16])})
+    m.rbox([12.2, 4.2, 2.9], [16.1, 11.8, 5.8], 0.5, "leather", axis="y")
+    m.box([12.3, 11.8, 3.1], [16.0, 12.2, 5.8], "body_matte", skip=("down",))
+    # 방열 핀 (위 뒤쪽) + 옆 통풍구
+    for i in range(9):
+        x = 0.8 + i * 1.2
+        m.box([x, 12.4, 8.3], [x + 0.55, 12.95, 10.7], "body_matte", skip=("down",))
+    for side, x in (("west", -0.33), ("east", 16.3)):
+        xx = [x, x + 0.03] if side == "east" else [x, x + 0.03]
+        m.box([xx[0], 9.4, 8.4], [xx[1], 11.8, 10.6], "grille", faces=(side,), over={side: ("grille", [0, 0, 16, 16])})
+    # 1/4" 나사 구멍
+    for (x, z) in ((3.0, 6.6), (11.4, 6.6), (14.2, 8.8)):
+        m.cyl("y", x, z, 0.32, 12.4, 12.45, "metal_dark", cap_hi="dial_cap", segs=8)
+    # 탑 핸들 (기둥 2 + 손잡이 + 콜드슈 + XLR 2구)
+    for x0 in (1.0, 11.8):
+        m.box([x0, 12.4, 6.2], [x0 + 1.3, 14.6, 7.8], "body_matte")
+    m.rbox([0.5, 14.6, 5.9], [13.6, 15.6, 8.1], 0.3, "rubber", axis="x")
+    _shoe(m, 7.2, 15.6, 6.0, 8.0)
+    for x in (2.2, 4.4):
+        m.cyl("z", x, 15.1, 0.42, 5.7, 5.9, "metal_silver", cap_lo="dial_cap", segs=8)
+    # 셔터·녹화(빨강)·줌 레버
+    m.cyl("y", 13.9, 4.3, 0.9, 12.2, 12.35, "metal_dark", cap_hi="dial_cap", cap_lo="dial_cap")
+    m.cyl("y", 13.9, 4.3, 0.55, 12.35, 12.6, "metal_silver", cap_hi="dial_cap")
+    m.cyl("y", 14.6, 7.0, 0.62, 12.4, 12.62, "button", cap_hi="movie_btn")
+    m.cyl("y", 13.6, 9.6, 1.1, 12.4, 12.9, "knurl", cap_hi="dial_cap")
+    _emount(m, front=5.8)
+    m.box([1.6, 11.2, 5.75], [2.2, 11.8, 5.8], "movie_btn", faces=("north",), over={"north": ("movie_btn", [0, 0, 16, 16])})  # 탈리
+    m.box([-0.33, 5.0, 6.4], [-0.3, 9.0, 8.4], "port_door", faces=("west",), over={"west": ("port_door", [0, 0, 16, 16])})
+    _lcd(m, 1.0, 4.5, 10.6, 10.6, 10.9, depth=0.55)
+    m.cyl("z", 13.6, 7.2, 1.2, 10.9, 11.2, "knurl", cap_hi="wheel_face")
+    _buttons(m, 10.9, ((12.3, 4.9, 0.34), (14.9, 4.9, 0.34), (14.9, 9.6, 0.36), (12.3, 9.6, 0.36), (14.9, 11.6, 0.32)))
+    return m
+
+
+NEW_BODIES = {"ff": build_body_ff, "vlog": build_body_vlog, "film": build_body_film, "cine": build_body_cine}
+
+
+if __name__ == "__main__" and "--bodies" in sys.argv:
+    make_textures()
+    make_extra_textures()
+    make_monitor_textures()
+    base = json.load(open(os.path.join(MODEL_DIR, "camera_body.json")))
+    out = os.path.join(ROOT, "build/preview"); os.makedirs(out, exist_ok=True)
+    sheet = Image.new("RGB", (1024, 256 * len(NEW_BODIES)))
+    lens = build_lens_std()
+    for i, (key, fn) in enumerate(NEW_BODIES.items()):
+        m = fn()
+        m.save("rig/camera_body_%s_base" % key)
+        item = dict(base)
+        item["textures"] = {"particle": base["textures"]["particle"]}
+        with open(os.path.join(MODEL_DIR, "camera_body_%s.json" % key), "w") as f:
+            json.dump(item, f, indent=2)
+        rig = [(m, (0, 0, 0)), (lens, offset("lens", LA), SOCKETS["lens"], 0.9)]
+        for j, ang in enumerate(([20, 30, 0], [15, 150, 0], [20, -60, 0], [70, 30, 0])):
+            sheet.paste(render(rig if j != 1 else [(m, (0, 0, 0))], ang, size=256), (j * 256, i * 256))
+    sheet.save(os.path.join(out, "bodies.png"))
+
+
+
+# ==============================================================================================
+# 1.6.0: SD 카드 · 앨범 스프라이트, 노트북 블록, 인화 사진 모델, 사진 보조 텍스처
+def make_photo_assets():
+    # SD 카드 3종: 모서리 잘린 카드 + 금속 단자 + 색 라벨
+    for name, body, label, stripe in (("sd_card_16", (40, 44, 52), (60, 120, 210), (230, 232, 236)),
+                                      ("sd_card_64", (24, 24, 28), (200, 50, 50), (240, 240, 240)),
+                                      ("sd_card_256", (30, 28, 24), (214, 170, 60), (250, 236, 190))):
+        a = _sprite()
+        for y in range(2, 15):
+            for x in range(4, 13):
+                if y < 4 and x > 10 - (y - 2):
+                    continue
+                _px(a, x, y, body)
+        for x in (5, 6, 7, 8, 9):
+            for y in (2, 3):
+                if not (y < 4 and x > 10 - (y - 2)):
+                    _px(a, x, y, (205, 175, 80))
+        for y in range(6, 13):
+            for x in range(5, 12):
+                _px(a, x, y, label)
+        for x in range(5, 12):
+            _px(a, x, 9, stripe)
+        _px(a, 12, 7, (150, 150, 150)); _px(a, 12, 8, (150, 150, 150))
+        _outline(a, (12, 12, 14))
+        save_sprite(name, a)
+    # 앨범: 갈색 가죽 표지 + 꽂힌 사진 + 실 제본
+    a = _sprite()
+    for y in range(2, 14):
+        for x in range(3, 14):
+            _px(a, x, y, (112 - (x == 3) * 30, 72 - (x == 3) * 20, 46 - (x == 3) * 12))
+    for y in range(5, 10):
+        for x in range(6, 12):
+            _px(a, x, y, (240, 240, 236))
+    for y in range(6, 9):
+        for x in range(7, 11):
+            _px(a, x, y, (90 + (y - 6) * 30, 150 - (y - 6) * 20, 190 - (y - 6) * 50))
+    for y in range(3, 13, 2):
+        _px(a, 4, y, (220, 210, 190))
+    _outline(a, (40, 24, 16))
+    save_sprite("photo_album", a)
+
+    mdir = os.path.join(ASSETS, "textures/misc"); os.makedirs(mdir, exist_ok=True)
+    p = solid(32, 32, (238, 236, 230), noise=2.0, seed=601)
+    Image.fromarray(finish(p), "RGBA").save(os.path.join(mdir, "photo_back.png"))
+    l = solid(48, 32, (34, 37, 42), noise=1.0, seed=602)
+    for i, x in enumerate((18, 23, 28)):
+        l[15:18, x:x + 3, :3] = 120 + i * 30
+    Image.fromarray(finish(l), "RGBA").save(os.path.join(mdir, "photo_loading.png"))
+
+    # 인화 사진 아이템 모델 (builtin, 앞면 +Z)
+    with open(os.path.join(MODEL_DIR, "photo_print.json"), "w") as f:
+        json.dump({"parent": "builtin/entity", "gui_light": "front",
+                   "textures": {"particle": f"{NS}:item/photo_album"},
+                   "display": {
+                       "gui": {"rotation": [0, 0, 0], "translation": [0, 0, 0], "scale": [1, 1, 1]},
+                       "ground": {"rotation": [0, 0, 0], "translation": [0, 2, 0], "scale": [0.5, 0.5, 0.5]},
+                       "fixed": {"rotation": [0, 180, 0], "translation": [0, 0, 0], "scale": [1.5, 1.5, 1.5]},
+                       "head": {"rotation": [0, 180, 0], "translation": [0, 13, 7], "scale": [1, 1, 1]},
+                       "thirdperson_righthand": {"rotation": [0, 0, 0], "translation": [0, 3, 1], "scale": [0.55, 0.55, 0.55]},
+                       "thirdperson_lefthand": {"rotation": [0, 0, 0], "translation": [0, 3, 1], "scale": [0.55, 0.55, 0.55]},
+                       "firstperson_righthand": {"rotation": [0, -90, 25], "translation": [1.13, 3.2, 1.13], "scale": [0.68, 0.68, 0.68]},
+                       "firstperson_lefthand": {"rotation": [0, 90, -25], "translation": [1.13, 3.2, 1.13], "scale": [0.68, 0.68, 0.68]}}},
+                  f, indent=2)
+
+    # 노트북 블록 텍스처
+    save_block_tex("lt_shell", solid(16, 16, (150, 154, 160), noise=2.0, seed=610))
+    k = solid(16, 16, (150, 154, 160), noise=1.5, seed=611)
+    for ry in range(1, 8, 2):
+        for rx in range(1, 15, 2):
+            k[ry, rx, :3] = (34, 36, 40)
+    k[2:3, 4:12:1, :3] = (34, 36, 40) if False else k[2:3, 4:12, :3]
+    k[7, 4:12, :3] = (34, 36, 40)
+    k[10:15, 5:11, :3] = (128, 132, 138)                                # 트랙패드
+    save_block_tex("lt_keys", k)
+    sc = solid(32, 32, (14, 16, 20), noise=0.5, seed=612)
+    sc[0:3, :, :3] = (30, 34, 40)
+    rng = np.random.default_rng(9)
+    for r in range(3):
+        for c in range(4):
+            x0, y0 = 2 + c * 7, 5 + r * 8
+            col = rng.integers(60, 200, 3)
+            sc[y0:y0 + 5, x0:x0 + 6, :3] = col
+            sc[y0 + 3:y0 + 5, x0:x0 + 6, :3] = col * 0.6
+    sc[29:31, 2:30, :3] = (60, 66, 74)
+    save_block_tex("lt_screen", sc)
+    save_block_tex("lt_lid", solid(16, 16, (138, 142, 148), noise=1.5, seed=613))
+
+
+def build_laptop():
+    m = Model("photo_laptop")
+    m.box([1.0, 0.0, 2.0], [15.0, 1.2, 13.0], "lt_shell", over={"up": ("lt_keys", [0, 0, 16, 16])})
+    lid_rot = {"origin": [8, 1.2, 12.5], "axis": "x", "angle": 22.5}
+    m.box([1.0, 1.2, 12.0], [15.0, 10.6, 12.9], "lt_lid", rot=lid_rot, over={"north": ("lt_screen", [0, 0, 16, 16])})
+    m.box([1.4, 1.2, 12.9], [14.6, 1.6, 13.0], "lt_shell")
+    return m
+
+
+def save_photo_assets():
+    make_textures()
+    make_photo_assets()
+    m = build_laptop()
+    bdir = os.path.join(ASSETS, "models/block"); os.makedirs(bdir, exist_ok=True)
+    d = m.json(particle=f"{NS}:block/lt_shell")
+    d["display"] = {
+        "gui": {"rotation": [30, 225, 0], "translation": [0, 0, 0], "scale": [0.625] * 3},
+        "ground": {"rotation": [0, 0, 0], "translation": [0, 3, 0], "scale": [0.25] * 3},
+        "fixed": {"rotation": [0, 0, 0], "translation": [0, 0, 0], "scale": [0.5] * 3},
+        "thirdperson_righthand": {"rotation": [75, 45, 0], "translation": [0, 2.5, 0], "scale": [0.375] * 3},
+        "firstperson_righthand": {"rotation": [0, 45, 0], "translation": [0, 0, 0], "scale": [0.4] * 3},
+        "firstperson_lefthand": {"rotation": [0, 225, 0], "translation": [0, 0, 0], "scale": [0.4] * 3},
+    }
+    with open(os.path.join(bdir, "photo_laptop.json"), "w") as f:
+        json.dump(d, f, indent=1)
+    with open(os.path.join(MODEL_DIR, "photo_laptop.json"), "w") as f:
+        json.dump({"parent": f"{NS}:block/photo_laptop"}, f, indent=2)
+    bs = os.path.join(ASSETS, "blockstates"); os.makedirs(bs, exist_ok=True)
+    with open(os.path.join(bs, "photo_laptop.json"), "w") as f:
+        json.dump({"variants": {f"facing={k}": ({"model": f"{NS}:block/photo_laptop", "y": v} if v else
+                                              {"model": f"{NS}:block/photo_laptop"})
+                                for k, v in (("north", 0), ("east", 90), ("south", 180), ("west", 270))}}, f, indent=2)
+    out = os.path.join(ROOT, "build/preview"); os.makedirs(out, exist_ok=True)
+    render([(m, (0, 0, 0))], [25, 200, 0], size=256).save(os.path.join(out, "laptop.png"))
+
+
+if __name__ == "__main__" and "--photo" in sys.argv:
+    save_photo_assets()
 ```
 
 ## `tools/gen_sounds.py`
