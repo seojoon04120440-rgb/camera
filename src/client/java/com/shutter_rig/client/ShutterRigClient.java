@@ -80,6 +80,19 @@ public final class ShutterRigClient implements ClientModInitializer {
 		CameraAnimations.init();   // playerAnimator: 카메라 든 자세·조준·벌브·반동
 		HudRenderCallback.EVENT.register(ClientRigHud::render);
 		ClientTickEvents.END_CLIENT_TICK.register(ShutterRigClient::tick);
+		// 바닐라는 아이템 사용(우클릭 홀드 = 줌) 중 좌클릭 입력을 그냥 버림 → 그 전에 가로채서 셔터로
+		ClientTickEvents.START_CLIENT_TICK.register(client -> {
+			if (client.player == null || client.currentScreen != null || !client.player.isUsingItem()
+					|| !isHoldingCamera(client)) {
+				return;
+			}
+			if (client.options.attackKey.wasPressed()) {
+				while (client.options.attackKey.wasPressed()) {
+					// 한 틱에 여러 번 눌려도 셔터는 한 번 (쿨다운은 서버가 판정)
+				}
+				interceptAttack(client);
+			}
+		});
 		WorldRenderEvents.END.register(context -> {
 			MonitorFeed.capture(MinecraftClient.getInstance());
 			PhotoCapture.onWorldRenderEnd();
