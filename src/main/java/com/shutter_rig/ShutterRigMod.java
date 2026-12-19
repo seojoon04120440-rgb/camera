@@ -29,6 +29,7 @@ public class ShutterRigMod implements ModInitializer {
 	@Override
 	public void onInitialize() {
 		ModSounds.register();
+		ModBlocks.register();
 		ModItems.register();
 		Registry.register(Registries.PARTICLE_TYPE, id("focus_bracket"), FOCUS_BRACKET);
 		ModPackets.registerServerReceivers();

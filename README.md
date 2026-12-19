@@ -55,10 +55,43 @@ J 키로 **사진 모드**로 바꾸면 실제 스크린샷이 찍혀 저장됩�
 
 카메라를 처음 만들면 기본 렌즈가 끼워져 있습니다. 렌즈를 빼면 촬영할 수 없습니다.
 
-## 만들기 (Create 연동)
+## 만들기
 
-Create 가 설치돼 있으면 **기계식 조합기 + Create 가공 라인** 레시피가 쓰이고, 없으면 바닐라 작업대 레시피로 자동 전환됩니다
-(`fabric:load_conditions`, Create 는 `recommends` 라 없어도 실행됨).
+### 광학 작업대 (기본, Create 없어도 됨)
+작업대(3x3)에서 **광학 작업대**를 만든 뒤 우클릭하면 TaCZ 제작대처럼 카테고리 → 목록 → 3D 미리보기·재료·제작 화면이 열립니다.
+재료는 인벤토리에서 바로 빠지고, Shift+클릭이면 4개씩 만듭니다. 크리에이티브는 재료 없이 제작됩니다.
+
+```
+광학 작업대   C 구리 주괴 · A 자수정 조각 · I 철 주괴 · T 제작대 · R 레드스톤
+C A C
+I T I
+I R I
+```
+
+| 분류 | 결과 | 재료 |
+|---|---|---|
+| 부품 | 광학 유리 원판 ×2 | 유리 2, 석영 1 |
+| | 렌즈 엘리먼트 | 광학 유리 원판 1, 자수정 조각 1 |
+| | 조리개 날 ×4 | 철 주괴 1, 석탄 1 |
+| | 초점 헬리코이드 ×2 | 구리 주괴 2, 금 조각 3 |
+| | 셔터 유닛 | 철 주괴 2, 조리개 날 4, 레드스톤 2 |
+| | 이미지 센서 | 석영 2, 금 주괴 1, 레드스톤 1, 에메랄드 1, 청금석 1 (RGB 컬러 필터) |
+| 바디 | 카메라 바디 (기본 렌즈 포함) | 철 6, 구리 2, 셔터 유닛, 이미지 센서, 착색 유리, 다이아몬드, 석탄 2 |
+| 렌즈 | 18-50mm | 렌즈 엘리먼트 2, 헬리코이드 1, 조리개 날 2, 철 2, 석탄 1 |
+| | 10-18mm 초광각 | 렌즈 엘리먼트 3, 헬리코이드 1, 조리개 날 2, 철 3, 석탄 1 |
+| | 70-350mm 망원 | 렌즈 엘리먼트 4, 헬리코이드 2, 조리개 날 2, 철 4, 자수정 2, 석탄 2 |
+| | 30mm 매크로 | 렌즈 엘리먼트 2, 헬리코이드 1, 조리개 날 2, 석영 4, 철 1 |
+| 플래시 | 스피드라이트 | 발광석 가루 4, 레드스톤 4, 금 1, 구리 2, 철 2, 유리 1, 석탄 1 |
+| | 클립온 플래시 | 발광석 가루 2, 레드스톤 2, 구리 1, 철 1, 유리 1 |
+| 그립 | 슈팅 그립 | 철 3, 구리 2, 레드스톤 1, 가죽 2 |
+| | 리그 케이지 | 철 8, 석탄 2 |
+| 파인더 | 3배 LCD 루페 | 렌즈 엘리먼트 1, 철 3, 석탄 2, 가죽 1 |
+| | 대형 아이컵 | 가죽 3, 석탄 1 |
+
+레시피는 `src/main/java/com/shutter_rig/workbench/WorkbenchRecipes.java` 한 곳에 있습니다.
+
+### Create 가공 라인 (Create 가 있으면 추가로)
+Create 가 설치돼 있으면 아래 기계식 조합기·가공 레시피도 함께 쓸 수 있습니다 (`fabric:load_conditions`).
 
 | 재료 | 만드는 법 |
 |---|---|
@@ -105,6 +138,8 @@ GitHub 에 올리면 `.github/workflows/build.yml` 이 jar 를 빌드해 아티�
 
 ```
 src/main/java/com/shutter_rig/      공통 (서버에서도 로딩) — 클라이언트 클래스 참조 금지 (Loom split source sets 로 강제)
+  ModBlocks            광학 작업대 블록·아이템·화면 핸들러
+  workbench/           OpticsWorkbenchBlock, WorkbenchScreenHandler, WorkbenchRecipes
   ShutterRigMod        진입점, 파티클 등록
   ModSounds            사운드 훅 6종
   ModItems             아이템 + 부착물 밸런스 표 + 크리에이티브 탭
@@ -120,6 +155,7 @@ src/client/java/com/shutter_rig/client/
   ClientRigState       동기화 값, 줌, AF, 연출 타이머
   ClientRigHud         HUD
   RigAttachmentScreen  부착물 교체 화면
+  WorkbenchScreen      광학 작업대 제작 화면
   CameraBodyRenderer   바디 + 파츠 합성 렌더러 (BuiltinItemRenderer)
   PhotoCapture         사진 모드 스크린샷 현상·저장
   CaptureEffects       capture_fx 연출

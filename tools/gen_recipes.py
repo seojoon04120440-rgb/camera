@@ -3,7 +3,7 @@
 ShutterRig 레시피 생성기.
 
 Create 가 설치돼 있으면  → data/shutter_rig/recipes/create/**  (기계식 조합 + 가공 라인)
-Create 가 없으면         → data/shutter_rig/recipes/*.json     (바닐라 작업대 대체 레시피)
+광학 작업대 (항상)       → data/shutter_rig/recipes/optics_workbench.json, 작업대 화면 레시피는 WorkbenchRecipes.java
 둘 중 하나만 로딩되도록 fabric:load_conditions 로 나눕니다 (형식은 Create Fabric mc1.20.1 생성 레시피 기준).
 
 가공 라인
@@ -128,9 +128,14 @@ def main():
         elif f == "create":
             shutil.rmtree(p)
 
-    for name, (pattern, key) in VANILLA.items():
-        write(name, {"fabric:load_conditions": WITHOUT_CREATE, "type": "minecraft:crafting_shaped", "category": "equipment",
-                     "pattern": pattern, "key": {k: ing(v) for k, v in key.items()}, "result": {"item": sr(name), "count": 1}})
+    # 광학 작업대 (항상): 바디·부착물·부품은 작업대 화면에서 광물로 제작 (WorkbenchRecipes.java).
+    # 예전 작업대(3x3) 대체 레시피 VANILLA 는 1.3.0 부터 쓰지 않음.
+    write("optics_workbench", {"type": "minecraft:crafting_shaped", "category": "misc",
+                               "pattern": ["CAC", "ITI", "IRI"],
+                               "key": {"C": ing("minecraft:copper_ingot"), "A": ing("minecraft:amethyst_shard"),
+                                       "I": ing("minecraft:iron_ingot"), "T": ing("minecraft:crafting_table"),
+                                       "R": ing("minecraft:redstone")},
+                               "result": {"item": sr("optics_workbench"), "count": 1}})
 
     for name, (pattern, extra) in MECH.items():
         keys = {}

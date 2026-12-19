@@ -7,9 +7,10 @@ J = "src/main/java/com/shutter_rig/"; C = "src/client/java/com/shutter_rig/clien
 R = "src/main/resources/assets/shutter_rig/"
 order = ["gradle.properties", "build.gradle", "settings.gradle", "src/main/resources/fabric.mod.json", "src/client/resources/shutter_rig.client.mixins.json"]
 order += [J + f + ".java" for f in ["ShutterRigMod", "ModSounds", "ModItems", "AttachmentSlot", "RigState", "ModPackets", "CameraBodyItem",
-                                    "AttachmentItem", "ShutterCaptureHandler", "FrameMath"]]
+                                    "AttachmentItem", "ShutterCaptureHandler", "FrameMath", "ModBlocks", "workbench/OpticsWorkbenchBlock",
+                                    "workbench/WorkbenchScreenHandler", "workbench/WorkbenchRecipes"]]
 order += [C + f + ".java" for f in ["ShutterRigClient", "ClientRigHud", "RigAttachmentScreen", "ClientRigState", "CameraBodyRenderer",
-                                    "PhotoCapture", "CaptureEffects", "FocusBracketParticle", "anim/CameraAnimations",
+                                    "WorkbenchScreen", "PhotoCapture", "CaptureEffects", "FocusBracketParticle", "anim/CameraAnimations",
                                     "anim/CameraPoseAnimation", "anim/CameraPoses"]]
 order += [M + f + ".java" for f in ["GameRendererMixin", "MinecraftClientMixin", "MouseMixin"]]
 order += [R + "sounds.json", R + "models/item/camera_body.json"]

@@ -70,5 +70,17 @@
   "item.shutter_rig.incomplete_shutter_unit": "Incomplete Shutter Unit",
   "item.shutter_rig.shutter_unit": "Focal-Plane Shutter Unit",
   "item.shutter_rig.incomplete_image_sensor": "Incomplete Image Sensor",
-  "item.shutter_rig.image_sensor": "Image Sensor"
+  "item.shutter_rig.image_sensor": "Image Sensor",
+  "block.shutter_rig.optics_workbench": "Optics Workbench",
+  "container.shutter_rig.optics_workbench": "Optics Workbench",
+  "workbench.shutter_rig.category.body": "Body",
+  "workbench.shutter_rig.category.lens": "Lenses",
+  "workbench.shutter_rig.category.flash": "Flash",
+  "workbench.shutter_rig.category.grip": "Grips",
+  "workbench.shutter_rig.category.finder": "Finders",
+  "workbench.shutter_rig.category.parts": "Parts",
+  "workbench.shutter_rig.ready": "ready to craft",
+  "workbench.shutter_rig.missing": "missing materials",
+  "workbench.shutter_rig.materials": "Materials",
+  "workbench.shutter_rig.craft": "Craft"
 }

@@ -15,7 +15,7 @@ loader_version=0.15.11
 loom_version=1.5.4
 
 # Mod Properties
-mod_version=1.2.1
+mod_version=1.3.0
 maven_group=com.shutter_rig
 archives_base_name=shutter_rig
 
@@ -214,6 +214,7 @@ public class ShutterRigMod implements ModInitializer {
 	@Override
 	public void onInitialize() {
 		ModSounds.register();
+		ModBlocks.register();
 		ModItems.register();
 		Registry.register(Registries.PARTICLE_TYPE, id("focus_bracket"), FOCUS_BRACKET);
 		ModPackets.registerServerReceivers();
@@ -382,6 +383,7 @@ public final class ModItems {
 					.icon(ModItems::kitStack)
 					.displayName(Text.translatable("itemGroup.shutter_rig.main"))
 					.entries((context, entries) -> {
+						entries.add(new ItemStack(ModBlocks.OPTICS_WORKBENCH_ITEM));
 						entries.add(kitStack());
 						for (AttachmentItem item : ATTACHMENTS) {
 							entries.add(new ItemStack(item));
@@ -786,6 +788,7 @@ import net.minecraft.util.math.Vec3d;
  * C2S bulb_release      : (없음)
  * C2S equip_attachment  : slot(byte) inventorySlot(varint, -1 = 해제)
  * C2S toggle_mode       : (없음)
+ * C2S workbench_craft   : recipeId(string) times(byte)
  * S2C sync_state        : exposure(float) cooldownRemaining(varint) cooldownTotal(varint) bulbCharge(float, -1 = 아님)
  * S2C capture_fx        : CaptureFx (아래 참조)
  * </pre>
@@ -797,6 +800,7 @@ public final class ModPackets {
 	public static final Identifier BULB_RELEASE = ShutterRigMod.id("bulb_release");
 	public static final Identifier EQUIP_ATTACHMENT = ShutterRigMod.id("equip_attachment");
 	public static final Identifier TOGGLE_MODE = ShutterRigMod.id("toggle_mode");
+	public static final Identifier WORKBENCH_CRAFT = ShutterRigMod.id("workbench_craft");
 	public static final Identifier SYNC_STATE = ShutterRigMod.id("sync_state");
 	public static final Identifier CAPTURE_FX = ShutterRigMod.id("capture_fx");
 
@@ -823,6 +827,11 @@ public final class ModPackets {
 		});
 		ServerPlayNetworking.registerGlobalReceiver(TOGGLE_MODE, (server, player, handler, buf, sender) ->
 				server.execute(() -> ShutterCaptureHandler.toggleMode(player)));
+		ServerPlayNetworking.registerGlobalReceiver(WORKBENCH_CRAFT, (server, player, handler, buf, sender) -> {
+			String id = buf.readString(64);
+			int times = buf.readByte();
+			server.execute(() -> com.shutter_rig.workbench.WorkbenchRecipes.craft(player, id, times));
+		});
 	}
 
 	// ------------------------------------------------------------------------------------------
@@ -1831,6 +1840,374 @@ public final class FrameMath {
 }
 ```
 
+## `src/main/java/com/shutter_rig/ModBlocks.java`
+
+```java
+package com.shutter_rig;
+
+import net.minecraft.block.AbstractBlock;
+import net.minecraft.block.Block;
+import net.minecraft.block.MapColor;
+import net.minecraft.item.BlockItem;
+import net.minecraft.item.Item;
+import net.minecraft.registry.Registries;
+import net.minecraft.registry.Registry;
+import net.minecraft.resource.featuretoggle.FeatureFlags;
+import net.minecraft.screen.ScreenHandlerType;
+import net.minecraft.sound.BlockSoundGroup;
+
+import com.shutter_rig.workbench.OpticsWorkbenchBlock;
+import com.shutter_rig.workbench.WorkbenchScreenHandler;
+
+/** 블록 · 블록 아이템 · 화면 핸들러 등록. */
+public final class ModBlocks {
+	/** 광학 작업대: 카메라 바디·부착물·부품을 광물로 제작 (TaCZ 제작대 방식). */
+	public static final OpticsWorkbenchBlock OPTICS_WORKBENCH = Registry.register(Registries.BLOCK, ShutterRigMod.id("optics_workbench"),
+			new OpticsWorkbenchBlock(AbstractBlock.Settings.create().mapColor(MapColor.IRON_GRAY).strength(2.5f, 6.0f)
+					.sounds(BlockSoundGroup.METAL).nonOpaque()));
+	public static final Item OPTICS_WORKBENCH_ITEM = Registry.register(Registries.ITEM, ShutterRigMod.id("optics_workbench"),
+			new BlockItem(OPTICS_WORKBENCH, new Item.Settings()));
+
+	public static final ScreenHandlerType<WorkbenchScreenHandler> WORKBENCH_SCREEN = Registry.register(Registries.SCREEN_HANDLER,
+			ShutterRigMod.id("optics_workbench"), new ScreenHandlerType<>(WorkbenchScreenHandler::new, FeatureFlags.VANILLA_FEATURES));
+
+	private ModBlocks() {
+	}
+
+	public static void register() {
+	}
+}
+```
+
+## `src/main/java/com/shutter_rig/workbench/OpticsWorkbenchBlock.java`
+
+```java
+package com.shutter_rig.workbench;
+
+import net.minecraft.block.Block;
+import net.minecraft.block.BlockState;
+import net.minecraft.block.HorizontalFacingBlock;
+import net.minecraft.block.ShapeContext;
+import net.minecraft.entity.player.PlayerEntity;
+import net.minecraft.item.ItemPlacementContext;
+import net.minecraft.screen.NamedScreenHandlerFactory;
+import net.minecraft.screen.ScreenHandlerContext;
+import net.minecraft.screen.SimpleNamedScreenHandlerFactory;
+import net.minecraft.state.StateManager;
+import net.minecraft.text.Text;
+import net.minecraft.util.ActionResult;
+import net.minecraft.util.Hand;
+import net.minecraft.util.hit.BlockHitResult;
+import net.minecraft.util.math.BlockPos;
+import net.minecraft.util.math.Direction;
+import net.minecraft.util.shape.VoxelShape;
+import net.minecraft.util.shape.VoxelShapes;
+import net.minecraft.world.BlockView;
+import net.minecraft.world.World;
+
+/**
+ * 광학 작업대. 우클릭하면 제작 화면이 열리고, 재료는 플레이어 인벤토리에서 바로 씁니다 (블록 안에 보관 없음).
+ * 앞면(서랍)이 설치한 사람 쪽을 봅니다.
+ */
+public class OpticsWorkbenchBlock extends HorizontalFacingBlock {
+	private static final Text TITLE = Text.translatable("container.shutter_rig.optics_workbench");
+	private static final VoxelShape BASE = Block.createCuboidShape(0, 0, 0, 16, 12.6, 16);
+	private static final VoxelShape NORTH = VoxelShapes.union(BASE, Block.createCuboidShape(0, 12.6, 14.4, 16, 16, 15.6));
+	private static final VoxelShape SOUTH = VoxelShapes.union(BASE, Block.createCuboidShape(0, 12.6, 0.4, 16, 16, 1.6));
+	private static final VoxelShape EAST = VoxelShapes.union(BASE, Block.createCuboidShape(0.4, 12.6, 0, 1.6, 16, 16));
+	private static final VoxelShape WEST = VoxelShapes.union(BASE, Block.createCuboidShape(14.4, 12.6, 0, 15.6, 16, 16));
+
+	public OpticsWorkbenchBlock(Settings settings) {
+		super(settings);
+		this.setDefaultState(this.stateManager.getDefaultState().with(FACING, Direction.NORTH));
+	}
+
+	@Override
+	protected void appendProperties(StateManager.Builder<Block, BlockState> builder) {
+		builder.add(FACING);
+	}
+
+	@Override
+	public BlockState getPlacementState(ItemPlacementContext ctx) {
+		return this.getDefaultState().with(FACING, ctx.getHorizontalPlayerFacing().getOpposite());
+	}
+
+	@Override
+	public VoxelShape getOutlineShape(BlockState state, BlockView world, BlockPos pos, ShapeContext context) {
+		return switch (state.get(FACING)) {
+			case SOUTH -> SOUTH;
+			case EAST -> EAST;
+			case WEST -> WEST;
+			default -> NORTH;
+		};
+	}
+
+	@Override
+	public ActionResult onUse(BlockState state, World world, BlockPos pos, PlayerEntity player, Hand hand, BlockHitResult hit) {
+		if (!world.isClient) {
+			player.openHandledScreen(state.createScreenHandlerFactory(world, pos));
+		}
+		return ActionResult.success(world.isClient);
+	}
+
+	@Override
+	public NamedScreenHandlerFactory createScreenHandlerFactory(BlockState state, World world, BlockPos pos) {
+		return new SimpleNamedScreenHandlerFactory((syncId, inventory, player) ->
+				new WorkbenchScreenHandler(syncId, inventory, ScreenHandlerContext.create(world, pos)), TITLE);
+	}
+}
+```
+
+## `src/main/java/com/shutter_rig/workbench/WorkbenchScreenHandler.java`
+
+```java
+package com.shutter_rig.workbench;
+
+import net.minecraft.entity.player.PlayerEntity;
+import net.minecraft.entity.player.PlayerInventory;
+import net.minecraft.item.ItemStack;
+import net.minecraft.screen.ScreenHandler;
+import net.minecraft.screen.ScreenHandlerContext;
+
+import com.shutter_rig.ModBlocks;
+
+/** 칸 없는 화면 핸들러: 서버가 "작업대 앞에 있는지"를 확인하는 용도. 제작은 workbench_craft 패킷으로. */
+public class WorkbenchScreenHandler extends ScreenHandler {
+	private final ScreenHandlerContext context;
+
+	public WorkbenchScreenHandler(int syncId, PlayerInventory inventory) {
+		this(syncId, inventory, ScreenHandlerContext.EMPTY);
+	}
+
+	public WorkbenchScreenHandler(int syncId, PlayerInventory inventory, ScreenHandlerContext context) {
+		super(ModBlocks.WORKBENCH_SCREEN, syncId);
+		this.context = context;
+	}
+
+	@Override
+	public ItemStack quickMove(PlayerEntity player, int slot) {
+		return ItemStack.EMPTY;
+	}
+
+	@Override
+	public boolean canUse(PlayerEntity player) {
+		return canUse(this.context, player, ModBlocks.OPTICS_WORKBENCH);
+	}
+}
+```
+
+## `src/main/java/com/shutter_rig/workbench/WorkbenchRecipes.java`
+
+```java
+package com.shutter_rig.workbench;
+
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+
+import net.minecraft.entity.player.PlayerEntity;
+import net.minecraft.entity.player.PlayerInventory;
+import net.minecraft.item.Item;
+import net.minecraft.item.ItemStack;
+import net.minecraft.item.Items;
+import net.minecraft.server.network.ServerPlayerEntity;
+import net.minecraft.sound.SoundCategory;
+import net.minecraft.text.Text;
+
+import com.shutter_rig.ModItems;
+import com.shutter_rig.ModSounds;
+import com.shutter_rig.RigState;
+
+/**
+ * 광학 작업대 레시피 (서버·클라이언트 공용, 코드로 정의).
+ *
+ * <p>재료는 광물 위주: 철·구리·금 주괴, 석영, 자수정, 레드스톤, 청금석, 에메랄드, 발광석, 다이아몬드, 석탄.
+ * 부품(렌즈 엘리먼트·셔터 유닛·이미지 센서 등)을 먼저 만들고, 그것으로 바디·부착물을 만드는 2단계 구조입니다.
+ */
+public final class WorkbenchRecipes {
+	public enum Category {
+		BODY("body"), LENS("lens"), FLASH("flash"), GRIP("grip"), FINDER("finder"), PARTS("parts");
+
+		public final String key;
+
+		Category(String key) {
+			this.key = key;
+		}
+
+		public Text title() {
+			return Text.translatable("workbench.shutter_rig.category." + this.key);
+		}
+	}
+
+	public record Ingredient(Item item, int count) {
+	}
+
+	public record Recipe(String id, Category category, Item result, int count, List<Ingredient> ingredients) {
+		public ItemStack resultStack() {
+			ItemStack s = new ItemStack(this.result, this.count);
+			if (this.result == ModItems.CAMERA_BODY) {
+				RigState.ensureInitialized(s);   // 바디에는 기본 렌즈(18-50)가 끼워져 나옴
+			}
+			return s;
+		}
+	}
+
+	private static final Map<String, Recipe> BY_ID = new LinkedHashMap<>();
+	private static List<Recipe> all;
+
+	private WorkbenchRecipes() {
+	}
+
+	private static void add(Category cat, Item result, int count, Object... pairs) {
+		List<Ingredient> list = new ArrayList<>();
+		for (int i = 0; i < pairs.length; i += 2) {
+			list.add(new Ingredient((Item) pairs[i], (Integer) pairs[i + 1]));
+		}
+		String id = net.minecraft.registry.Registries.ITEM.getId(result).getPath();
+		BY_ID.put(id, new Recipe(id, cat, result, count, List.copyOf(list)));
+	}
+
+	private static synchronized void ensure() {
+		if (all != null) {
+			return;
+		}
+		// --- 부품 -----------------------------------------------------------------------------
+		add(Category.PARTS, ModItems.OPTICAL_GLASS_BLANK, 2, Items.GLASS, 2, Items.QUARTZ, 1);
+		add(Category.PARTS, ModItems.LENS_ELEMENT, 1, ModItems.OPTICAL_GLASS_BLANK, 1, Items.AMETHYST_SHARD, 1);
+		add(Category.PARTS, ModItems.APERTURE_BLADE, 4, Items.IRON_INGOT, 1, Items.COAL, 1);
+		add(Category.PARTS, ModItems.LENS_HELICOID, 2, Items.COPPER_INGOT, 2, Items.GOLD_NUGGET, 3);
+		add(Category.PARTS, ModItems.SHUTTER_UNIT, 1, Items.IRON_INGOT, 2, ModItems.APERTURE_BLADE, 4, Items.REDSTONE, 2);
+		add(Category.PARTS, ModItems.IMAGE_SENSOR, 1, Items.QUARTZ, 2, Items.GOLD_INGOT, 1, Items.REDSTONE, 1,
+				Items.EMERALD, 1, Items.LAPIS_LAZULI, 1);   // 빨강·초록·파랑 컬러 필터
+		// --- 바디 -----------------------------------------------------------------------------
+		add(Category.BODY, ModItems.CAMERA_BODY, 1, Items.IRON_INGOT, 6, Items.COPPER_INGOT, 2, ModItems.SHUTTER_UNIT, 1,
+				ModItems.IMAGE_SENSOR, 1, Items.TINTED_GLASS, 1, Items.DIAMOND, 1, Items.COAL, 2);
+		// --- 렌즈 -----------------------------------------------------------------------------
+		add(Category.LENS, ModItems.LENS_SIGMA_18_50, 1, ModItems.LENS_ELEMENT, 2, ModItems.LENS_HELICOID, 1,
+				ModItems.APERTURE_BLADE, 2, Items.IRON_INGOT, 2, Items.COAL, 1);
+		add(Category.LENS, ModItems.LENS_WIDE, 1, ModItems.LENS_ELEMENT, 3, ModItems.LENS_HELICOID, 1,
+				ModItems.APERTURE_BLADE, 2, Items.IRON_INGOT, 3, Items.COAL, 1);
+		add(Category.LENS, ModItems.LENS_TELEPHOTO, 1, ModItems.LENS_ELEMENT, 4, ModItems.LENS_HELICOID, 2,
+				ModItems.APERTURE_BLADE, 2, Items.IRON_INGOT, 4, Items.AMETHYST_SHARD, 2, Items.COAL, 2);
+		add(Category.LENS, ModItems.LENS_MACRO, 1, ModItems.LENS_ELEMENT, 2, ModItems.LENS_HELICOID, 1,
+				ModItems.APERTURE_BLADE, 2, Items.QUARTZ, 4, Items.IRON_INGOT, 1);
+		// --- 플래시 ---------------------------------------------------------------------------
+		add(Category.FLASH, ModItems.FLASH_SPEEDLITE, 1, Items.GLOWSTONE_DUST, 4, Items.REDSTONE, 4, Items.GOLD_INGOT, 1,
+				Items.COPPER_INGOT, 2, Items.IRON_INGOT, 2, Items.GLASS, 1, Items.COAL, 1);
+		add(Category.FLASH, ModItems.FLASH_MINI, 1, Items.GLOWSTONE_DUST, 2, Items.REDSTONE, 2, Items.COPPER_INGOT, 1,
+				Items.IRON_INGOT, 1, Items.GLASS, 1);
+		// --- 그립 -----------------------------------------------------------------------------
+		add(Category.GRIP, ModItems.GRIP_SHOOTING, 1, Items.IRON_INGOT, 3, Items.COPPER_INGOT, 2, Items.REDSTONE, 1,
+				Items.LEATHER, 2);
+		add(Category.GRIP, ModItems.GRIP_CAGE, 1, Items.IRON_INGOT, 8, Items.COAL, 2);
+		// --- 파인더 ---------------------------------------------------------------------------
+		add(Category.FINDER, ModItems.FINDER_LOUPE, 1, ModItems.LENS_ELEMENT, 1, Items.IRON_INGOT, 3, Items.COAL, 2,
+				Items.LEATHER, 1);
+		add(Category.FINDER, ModItems.FINDER_EYECUP, 1, Items.LEATHER, 3, Items.COAL, 1);
+		all = Collections.unmodifiableList(new ArrayList<>(BY_ID.values()));
+	}
+
+	public static List<Recipe> all() {
+		ensure();
+		return all;
+	}
+
+	public static List<Recipe> of(Category category) {
+		List<Recipe> out = new ArrayList<>();
+		for (Recipe r : all()) {
+			if (r.category() == category) {
+				out.add(r);
+			}
+		}
+		return out;
+	}
+
+	public static Recipe byId(String id) {
+		ensure();
+		return BY_ID.get(id);
+	}
+
+	// ------------------------------------------------------------------------------------------
+	// 인벤토리 계산 (메인 36칸 + 왼손)
+
+	public static int count(PlayerInventory inv, Item item) {
+		int n = 0;
+		for (int i = 0; i < PlayerInventory.MAIN_SIZE; i++) {
+			ItemStack s = inv.getStack(i);
+			if (s.isOf(item)) {
+				n += s.getCount();
+			}
+		}
+		ItemStack off = inv.getStack(PlayerInventory.OFF_HAND_SLOT);
+		return off.isOf(item) ? n + off.getCount() : n;
+	}
+
+	public static boolean canCraft(PlayerEntity player, Recipe r) {
+		if (player.getAbilities().creativeMode) {
+			return true;
+		}
+		for (Ingredient ing : r.ingredients()) {
+			if (count(player.getInventory(), ing.item()) < ing.count()) {
+				return false;
+			}
+		}
+		return true;
+	}
+
+	private static void consume(PlayerInventory inv, Item item, int amount) {
+		int left = amount;
+		for (int i = 0; i < PlayerInventory.MAIN_SIZE && left > 0; i++) {
+			left -= take(inv, i, item, left);
+		}
+		if (left > 0) {
+			take(inv, PlayerInventory.OFF_HAND_SLOT, item, left);
+		}
+	}
+
+	private static int take(PlayerInventory inv, int slot, Item item, int max) {
+		ItemStack s = inv.getStack(slot);
+		if (!s.isOf(item)) {
+			return 0;
+		}
+		int n = Math.min(max, s.getCount());
+		s.decrement(n);
+		return n;
+	}
+
+	/**
+	 * 서버: 작업대 화면이 열려 있고 재료가 충분하면 times 번 제작. 크리에이티브는 재료 없이 제작.
+	 * @return 실제로 만든 횟수
+	 */
+	public static int craft(ServerPlayerEntity player, String id, int times) {
+		Recipe r = byId(id);
+		if (r == null || !(player.currentScreenHandler instanceof WorkbenchScreenHandler h) || !h.canUse(player)) {
+			return 0;
+		}
+		int made = 0;
+		for (int t = 0; t < Math.max(1, Math.min(times, 16)); t++) {
+			if (!canCraft(player, r)) {
+				break;
+			}
+			if (!player.getAbilities().creativeMode) {
+				for (Ingredient ing : r.ingredients()) {
+					consume(player.getInventory(), ing.item(), ing.count());
+				}
+			}
+			player.getInventory().offerOrDrop(r.resultStack());
+			made++;
+		}
+		if (made > 0) {
+			player.getInventory().markDirty();
+			player.getWorld().playSound(null, player.getX(), player.getY(), player.getZ(), ModSounds.ATTACHMENT_SNAP,
+					SoundCategory.BLOCKS, 0.8f, 0.9f + player.getRandom().nextFloat() * 0.2f);
+		}
+		return made;
+	}
+}
+```
+
 ## `src/client/java/com/shutter_rig/client/ShutterRigClient.java`
 
 ```java
@@ -1872,6 +2249,8 @@ import com.shutter_rig.RigState;
 import com.shutter_rig.ShutterCaptureHandler;
 import com.shutter_rig.ShutterRigMod;
 import com.shutter_rig.client.anim.CameraAnimations;
+import com.shutter_rig.ModBlocks;
+import net.minecraft.client.gui.screen.ingame.HandledScreens;
 
 /**
  * 클라이언트 진입점: 키 입력, 패킷 수신, 모델 로딩, 렌더러/HUD/파티클 등록.
@@ -1910,6 +2289,7 @@ public final class ShutterRigClient implements ClientModInitializer {
 		BuiltinItemRendererRegistry.INSTANCE.register(ModItems.CAMERA_BODY, new CameraBodyRenderer());
 		ParticleFactoryRegistry.getInstance().register(ShutterRigMod.FOCUS_BRACKET, FocusBracketParticle.Factory::new);
 
+		HandledScreens.register(ModBlocks.WORKBENCH_SCREEN, WorkbenchScreen::new);
 		CameraAnimations.init();   // playerAnimator: 카메라 든 자세·조준·벌브·반동
 		HudRenderCallback.EVENT.register(ClientRigHud::render);
 		ClientTickEvents.END_CLIENT_TICK.register(ShutterRigClient::tick);
@@ -3384,6 +3764,377 @@ public class CameraBodyRenderer implements BuiltinItemRendererRegistry.DynamicIt
 
 	public static void clearCache() {
 		BOUNDS.clear();
+	}
+}
+```
+
+## `src/client/java/com/shutter_rig/client/WorkbenchScreen.java`
+
+```java
+package com.shutter_rig.client;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Locale;
+
+import org.joml.Matrix4f;
+
+import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
+import net.fabricmc.fabric.api.networking.v1.PacketByteBufs;
+import net.minecraft.client.font.TextRenderer;
+import net.minecraft.client.gui.DrawContext;
+import net.minecraft.client.gui.screen.Screen;
+import net.minecraft.client.gui.screen.ingame.HandledScreen;
+import net.minecraft.client.item.TooltipContext;
+import net.minecraft.client.render.DiffuseLighting;
+import net.minecraft.client.render.LightmapTextureManager;
+import net.minecraft.client.render.OverlayTexture;
+import net.minecraft.client.render.model.json.ModelTransformationMode;
+import net.minecraft.client.sound.PositionedSoundInstance;
+import net.minecraft.client.util.math.MatrixStack;
+import net.minecraft.entity.player.PlayerInventory;
+import net.minecraft.item.ItemStack;
+import net.minecraft.network.PacketByteBuf;
+import net.minecraft.text.Text;
+import net.minecraft.util.math.MathHelper;
+import net.minecraft.util.math.RotationAxis;
+
+import com.shutter_rig.ModItems;
+import com.shutter_rig.ModPackets;
+import com.shutter_rig.ModSounds;
+import com.shutter_rig.workbench.WorkbenchRecipes;
+import com.shutter_rig.workbench.WorkbenchScreenHandler;
+
+/**
+ * 광학 작업대 화면 (TaCZ 제작대 방식).
+ *
+ * <p>왼쪽 카테고리 탭 → 가운데 제작 목록 → 오른쪽 3D 미리보기(드래그로 회전)·성능·재료(가진 수/필요 수)·제작 버튼.
+ * Shift+클릭 = 4개 한꺼번에. 실제 제작은 서버가 재료를 다시 확인한 뒤 처리합니다.
+ */
+public class WorkbenchScreen extends HandledScreen<WorkbenchScreenHandler> {
+	private static final int BG = 0xF00E0F11;
+	private static final int PANE = 0xFF15171A;
+	private static final int LINE = 0xFF2A2D32;
+	private static final int TEXT = 0xFFE6E8EB;
+	private static final int DIM = 0xFF878D96;
+	private static final int FAINT = 0xFF4B5058;
+	private static final int ACCENT = 0xFFF2A93B;
+	private static final int GOOD = 0xFF8FCB7E;
+	private static final int BAD = 0xFFE0675C;
+	private static final int ROW = 20;
+
+	private WorkbenchRecipes.Category category = WorkbenchRecipes.Category.BODY;
+	private int selected;
+	private int scroll;
+	private float yaw = 200.0f;
+	private float pitch = 18.0f;
+	private boolean dragging;
+	private long lastInteract = System.currentTimeMillis();
+
+	private int listX, listY, listW, listH, detailX, detailW, previewH;
+	private int craftX, craftY, craftW = 74, craftH = 16;
+	private final List<int[]> tabRects = new ArrayList<>();
+	private final List<int[]> ingredientRects = new ArrayList<>();
+
+	public WorkbenchScreen(WorkbenchScreenHandler handler, PlayerInventory inventory, Text title) {
+		super(handler, inventory, title);
+	}
+
+	@Override
+	protected void init() {
+		this.backgroundWidth = Math.min(this.width - 16, 430);
+		this.backgroundHeight = Math.min(this.height - 16, 236);
+		super.init();
+		this.listX = this.x + 36;
+		this.listY = this.y + 26;
+		this.listW = 132;
+		this.listH = this.backgroundHeight - 26 - 8;
+		this.detailX = this.listX + this.listW + 8;
+		this.detailW = this.x + this.backgroundWidth - 8 - this.detailX;
+		this.previewH = Math.max(70, (this.backgroundHeight - 26) * 2 / 5);
+		this.craftX = this.x + this.backgroundWidth - 8 - this.craftW;
+		this.craftY = this.y + this.backgroundHeight - 8 - this.craftH;
+	}
+
+	private List<WorkbenchRecipes.Recipe> recipes() {
+		return WorkbenchRecipes.of(this.category);
+	}
+
+	private WorkbenchRecipes.Recipe current() {
+		List<WorkbenchRecipes.Recipe> list = recipes();
+		if (list.isEmpty()) {
+			return null;
+		}
+		this.selected = MathHelper.clamp(this.selected, 0, list.size() - 1);
+		return list.get(this.selected);
+	}
+
+	private static ItemStack icon(WorkbenchRecipes.Category c) {
+		return switch (c) {
+			case BODY -> ModItems.kitStack();
+			case LENS -> new ItemStack(ModItems.LENS_SIGMA_18_50);
+			case FLASH -> new ItemStack(ModItems.FLASH_SPEEDLITE);
+			case GRIP -> new ItemStack(ModItems.GRIP_SHOOTING);
+			case FINDER -> new ItemStack(ModItems.FINDER_LOUPE);
+			case PARTS -> new ItemStack(ModItems.LENS_ELEMENT);
+		};
+	}
+
+	// ------------------------------------------------------------------------------------------
+	// 그리기
+
+	@Override
+	public void render(DrawContext ctx, int mouseX, int mouseY, float delta) {
+		this.renderBackground(ctx);
+		super.render(ctx, mouseX, mouseY, delta);
+		drawHovered(ctx, mouseX, mouseY);
+	}
+
+	@Override
+	protected void drawForeground(DrawContext ctx, int mouseX, int mouseY) {
+		// 바닐라 제목·인벤토리 글씨는 쓰지 않음
+	}
+
+	@Override
+	protected void drawBackground(DrawContext ctx, float delta, int mouseX, int mouseY) {
+		TextRenderer tr = this.textRenderer;
+		int x0 = this.x, y0 = this.y, w = this.backgroundWidth, h = this.backgroundHeight;
+		ctx.fill(x0, y0, x0 + w, y0 + h, BG);
+		ClientRigHud.outline(ctx, x0, y0, w, h, LINE);
+		ClientRigHud.text(ctx, tr, "OPTICS WORKBENCH", x0 + 8, y0 + 6, TEXT);
+		ClientRigHud.small(ctx, tr, "/  " + this.title.getString(), x0 + 8 + tr.getWidth("OPTICS WORKBENCH") + 6, y0 + 7, DIM);
+		ClientRigHud.small(ctx, tr, this.category.title().getString().toUpperCase(Locale.ROOT),
+				x0 + w - 8 - (int) (tr.getWidth(this.category.title().getString().toUpperCase(Locale.ROOT)) * 0.75f), y0 + 7, ACCENT);
+		ctx.fill(x0 + 1, y0 + 18, x0 + w - 1, y0 + 19, LINE);
+
+		// 카테고리 탭
+		this.tabRects.clear();
+		int ty = y0 + 26;
+		for (WorkbenchRecipes.Category c : WorkbenchRecipes.Category.values()) {
+			boolean sel = c == this.category;
+			boolean hov = mouseX >= x0 + 7 && mouseX < x0 + 29 && mouseY >= ty && mouseY < ty + 22;
+			ctx.fill(x0 + 7, ty, x0 + 29, ty + 22, sel ? 0xFF221B10 : hov ? 0xFF1C1E22 : PANE);
+			ClientRigHud.outline(ctx, x0 + 7, ty, 22, 22, sel ? ACCENT : LINE);
+			if (sel) {
+				ctx.fill(x0 + 4, ty + 2, x0 + 6, ty + 20, ACCENT);
+			}
+			ctx.drawItem(icon(c), x0 + 10, ty + 3);
+			this.tabRects.add(new int[] {x0 + 7, ty, 22, 22, c.ordinal()});
+			ty += 26;
+		}
+		ctx.fill(this.listX - 4, y0 + 22, this.listX - 3, y0 + h - 6, LINE);
+		ctx.fill(this.detailX - 4, y0 + 22, this.detailX - 3, y0 + h - 6, LINE);
+
+		// 제작 목록
+		List<WorkbenchRecipes.Recipe> list = recipes();
+		int visible = Math.max(1, this.listH / ROW);
+		this.scroll = MathHelper.clamp(this.scroll, 0, Math.max(0, list.size() - visible));
+		int ry = this.listY;
+		for (int i = this.scroll; i < list.size() && i < this.scroll + visible; i++) {
+			WorkbenchRecipes.Recipe r = list.get(i);
+			boolean sel = i == this.selected;
+			boolean hov = mouseX >= this.listX && mouseX < this.listX + this.listW && mouseY >= ry && mouseY < ry + ROW - 1;
+			boolean ok = WorkbenchRecipes.canCraft(this.client.player, r);
+			if (sel || hov) {
+				ctx.fill(this.listX, ry, this.listX + this.listW, ry + ROW - 1, sel ? 0xFF1E1A12 : 0x14FFFFFF);
+			}
+			if (sel) {
+				ctx.fill(this.listX, ry, this.listX + 1, ry + ROW - 1, ACCENT);
+			}
+			ItemStack st = r.resultStack();
+			ctx.drawItem(st, this.listX + 3, ry + 1);
+			String name = tr.trimToWidth(st.getName().getString(), this.listW - 32);
+			ctx.drawText(tr, name, this.listX + 23, ry + 2, sel ? TEXT : 0xFFC4C8CE, false);
+			ClientRigHud.small(ctx, tr, ok ? Text.translatable("workbench.shutter_rig.ready").getString()
+					: Text.translatable("workbench.shutter_rig.missing").getString(), this.listX + 23, ry + 11, ok ? GOOD : FAINT);
+			if (r.count() > 1) {
+				String c = "×" + r.count();
+				ClientRigHud.small(ctx, tr, c, this.listX + this.listW - 4 - (int) (tr.getWidth(c) * 0.75f), ry + 11, DIM);
+			}
+			ry += ROW;
+		}
+		if (list.size() > visible) {
+			int barH = Math.max(8, this.listH * visible / list.size());
+			int barY = this.listY + (this.listH - barH) * this.scroll / Math.max(1, list.size() - visible);
+			ctx.fill(this.listX + this.listW + 1, barY, this.listX + this.listW + 2, barY + barH, DIM);
+		}
+
+		drawDetail(ctx, mouseX, mouseY);
+	}
+
+	private float viewYaw() {
+		long idle = System.currentTimeMillis() - this.lastInteract;
+		return this.dragging || idle < 1500 ? this.yaw : this.yaw + (idle - 1500) * 0.03f;
+	}
+
+	private void drawDetail(DrawContext ctx, int mouseX, int mouseY) {
+		WorkbenchRecipes.Recipe r = current();
+		if (r == null) {
+			return;
+		}
+		TextRenderer tr = this.textRenderer;
+		ItemStack result = r.resultStack();
+		int dx = this.detailX, dy = this.y + 24;
+
+		// 3D 미리보기
+		ctx.fill(dx, dy, dx + this.detailW, dy + this.previewH, PANE);
+		int cx = dx + this.detailW / 2, cy = dy + this.previewH / 2 + 2;
+		for (int i = -2; i <= 2; i++) {
+			ctx.fill(dx + 10, cy + this.previewH / 3 + i * 3, dx + this.detailW - 10, cy + this.previewH / 3 + i * 3 + 1,
+					i == 0 ? 0x1EFFFFFF : 0x0AFFFFFF);
+		}
+		float s = Math.min(this.detailW, this.previewH) * 0.95f;
+		MatrixStack ms = ctx.getMatrices();
+		ms.push();
+		ms.translate(cx, cy, 200.0f);
+		ms.multiplyPositionMatrix(new Matrix4f().scaling(1.0f, -1.0f, 1.0f));
+		ms.scale(s, s, s);
+		ms.multiply(RotationAxis.POSITIVE_X.rotationDegrees(this.pitch));
+		ms.multiply(RotationAxis.POSITIVE_Y.rotationDegrees(viewYaw()));
+		DiffuseLighting.enableGuiDepthLighting();
+		this.client.getItemRenderer().renderItem(result, ModelTransformationMode.FIXED, LightmapTextureManager.MAX_LIGHT_COORDINATE,
+				OverlayTexture.DEFAULT_UV, ms, ctx.getVertexConsumers(), this.client.world, 0);
+		ctx.draw();
+		ms.pop();
+		ClientRigHud.small(ctx, tr, Text.translatable("screen.shutter_rig.drag_hint").getString().split("·")[0].trim(), dx + 4,
+				dy + this.previewH - 9, FAINT);
+
+		// 이름 + 성능
+		int ty = dy + this.previewH + 5;
+		String name = result.getName().getString() + (r.count() > 1 ? "  ×" + r.count() : "");
+		ctx.drawText(tr, tr.trimToWidth(name, this.detailW), dx, ty, TEXT, false);
+		ty += 11;
+		List<Text> lines = result.getTooltip(this.client.player, TooltipContext.BASIC);
+		int shown = 0;
+		for (int i = 1; i < lines.size() && shown < 4; i++) {
+			String t = lines.get(i).getString();
+			if (t.isBlank()) {
+				continue;
+			}
+			ClientRigHud.small(ctx, tr, tr.trimToWidth(t, (int) (this.detailW / 0.75f)), dx, ty, DIM);
+			ty += 8;
+			shown++;
+		}
+
+		// 재료
+		ty = Math.max(ty + 3, this.craftY - 4 - ((r.ingredients().size() + 1) / 2) * 18 - 10);
+		ClientRigHud.small(ctx, tr, Text.translatable("workbench.shutter_rig.materials").getString().toUpperCase(Locale.ROOT), dx, ty, FAINT);
+		ty += 9;
+		this.ingredientRects.clear();
+		int colW = this.detailW / 2;
+		for (int i = 0; i < r.ingredients().size(); i++) {
+			WorkbenchRecipes.Ingredient ing = r.ingredients().get(i);
+			int ix = dx + (i % 2) * colW;
+			int iy = ty + (i / 2) * 18;
+			int have = WorkbenchRecipes.count(this.client.player.getInventory(), ing.item());
+			boolean enough = have >= ing.count() || this.client.player.getAbilities().creativeMode;
+			ItemStack st = new ItemStack(ing.item());
+			ctx.drawItem(st, ix, iy);
+			String n = tr.trimToWidth(st.getName().getString(), (int) ((colW - 52) / 0.75f));
+			ClientRigHud.small(ctx, tr, n, ix + 18, iy + 1, DIM);
+			ClientRigHud.small(ctx, tr, have + " / " + ing.count(), ix + 18, iy + 9, enough ? GOOD : BAD);
+			this.ingredientRects.add(new int[] {ix, iy, colW - 4, 16, i});
+		}
+
+		// 제작 버튼
+		boolean ok = WorkbenchRecipes.canCraft(this.client.player, r);
+		boolean hov = mouseX >= this.craftX && mouseX < this.craftX + this.craftW && mouseY >= this.craftY && mouseY < this.craftY + this.craftH;
+		if (ok) {
+			ctx.fill(this.craftX, this.craftY, this.craftX + this.craftW, this.craftY + this.craftH, hov ? 0xFFFFBE55 : ACCENT);
+		} else {
+			ClientRigHud.outline(ctx, this.craftX, this.craftY, this.craftW, this.craftH, LINE);
+		}
+		String label = Text.translatable("workbench.shutter_rig.craft").getString().toUpperCase(Locale.ROOT)
+				+ (Screen.hasShiftDown() ? "  ×4" : "");
+		ctx.drawText(tr, label, this.craftX + (this.craftW - tr.getWidth(label)) / 2, this.craftY + 4, ok ? 0xFF15110A : FAINT, false);
+	}
+
+	private void drawHovered(DrawContext ctx, int mouseX, int mouseY) {
+		WorkbenchRecipes.Recipe r = current();
+		if (r == null) {
+			return;
+		}
+		for (int[] rect : this.ingredientRects) {
+			if (mouseX >= rect[0] && mouseX < rect[0] + 16 && mouseY >= rect[1] && mouseY < rect[1] + 16) {
+				ItemStack st = new ItemStack(r.ingredients().get(rect[4]).item());
+				ctx.drawTooltip(this.textRenderer, List.of(st.getName()), mouseX, mouseY);
+			}
+		}
+	}
+
+	// ------------------------------------------------------------------------------------------
+	// 입력
+
+	@Override
+	public boolean mouseClicked(double mouseX, double mouseY, int button) {
+		this.lastInteract = System.currentTimeMillis();
+		for (int[] t : this.tabRects) {
+			if (mouseX >= t[0] && mouseX < t[0] + t[2] && mouseY >= t[1] && mouseY < t[1] + t[3]) {
+				WorkbenchRecipes.Category c = WorkbenchRecipes.Category.values()[t[4]];
+				if (c != this.category) {
+					this.category = c;
+					this.selected = 0;
+					this.scroll = 0;
+					click(1.5f);
+				}
+				return true;
+			}
+		}
+		int visible = Math.max(1, this.listH / ROW);
+		if (mouseX >= this.listX && mouseX < this.listX + this.listW && mouseY >= this.listY && mouseY < this.listY + visible * ROW) {
+			int idx = this.scroll + (int) ((mouseY - this.listY) / ROW);
+			if (idx < recipes().size() && idx != this.selected) {
+				this.selected = idx;
+				click(1.8f);
+			}
+			return true;
+		}
+		WorkbenchRecipes.Recipe r = current();
+		if (r != null && mouseX >= this.craftX && mouseX < this.craftX + this.craftW && mouseY >= this.craftY && mouseY < this.craftY + this.craftH) {
+			if (WorkbenchRecipes.canCraft(this.client.player, r)) {
+				PacketByteBuf buf = PacketByteBufs.create();
+				buf.writeString(r.id(), 64);
+				buf.writeByte(Screen.hasShiftDown() ? 4 : 1);
+				ClientPlayNetworking.send(ModPackets.WORKBENCH_CRAFT, buf);
+			}
+			return true;
+		}
+		if (mouseX >= this.detailX && mouseX < this.detailX + this.detailW && mouseY >= this.y + 24 && mouseY < this.y + 24 + this.previewH) {
+			this.yaw = viewYaw();
+			this.dragging = true;
+			return true;
+		}
+		return super.mouseClicked(mouseX, mouseY, button);
+	}
+
+	@Override
+	public boolean mouseDragged(double mouseX, double mouseY, int button, double deltaX, double deltaY) {
+		if (this.dragging) {
+			this.yaw += (float) deltaX * 1.2f;
+			this.pitch = MathHelper.clamp(this.pitch + (float) deltaY, -70.0f, 70.0f);
+			this.lastInteract = System.currentTimeMillis();
+			return true;
+		}
+		return super.mouseDragged(mouseX, mouseY, button, deltaX, deltaY);
+	}
+
+	@Override
+	public boolean mouseReleased(double mouseX, double mouseY, int button) {
+		this.dragging = false;
+		return super.mouseReleased(mouseX, mouseY, button);
+	}
+
+	@Override
+	public boolean mouseScrolled(double mouseX, double mouseY, double amount) {
+		if (mouseX >= this.listX && mouseX < this.listX + this.listW) {
+			this.scroll -= (int) Math.signum(amount);
+			return true;
+		}
+		return super.mouseScrolled(mouseX, mouseY, amount);
+	}
+
+	private void click(float pitch) {
+		this.client.getSoundManager().play(PositionedSoundInstance.master(ModSounds.SHUTTER_FOCUS_BEEP, pitch, 0.15f));
 	}
 }
 ```
@@ -5690,458 +6441,36 @@ public abstract class MouseMixin {
 }
 ```
 
-## `src/main/resources/data/shutter_rig/recipes/camera_body.json`
+## `src/main/resources/data/shutter_rig/recipes/optics_workbench.json`
 
 ```json
 {
-  "fabric:load_conditions": [
-    {
-      "condition": "fabric:not",
-      "value": {
-        "condition": "fabric:all_mods_loaded",
-        "values": [
-          "create"
-        ]
-      }
-    }
-  ],
   "type": "minecraft:crafting_shaped",
-  "category": "equipment",
+  "category": "misc",
   "pattern": [
-    "IBI",
-    "GOG",
-    "IDI"
-  ],
-  "key": {
-    "I": {
-      "item": "minecraft:iron_ingot"
-    },
-    "B": {
-      "item": "minecraft:stone_button"
-    },
-    "G": {
-      "item": "minecraft:tinted_glass"
-    },
-    "O": {
-      "item": "minecraft:observer"
-    },
-    "D": {
-      "item": "minecraft:diamond"
-    }
-  },
-  "result": {
-    "item": "shutter_rig:camera_body",
-    "count": 1
-  }
-}
-```
-
-## `src/main/resources/data/shutter_rig/recipes/finder_eyecup.json`
-
-```json
-{
-  "fabric:load_conditions": [
-    {
-      "condition": "fabric:not",
-      "value": {
-        "condition": "fabric:all_mods_loaded",
-        "values": [
-          "create"
-        ]
-      }
-    }
-  ],
-  "type": "minecraft:crafting_shaped",
-  "category": "equipment",
-  "pattern": [
-    " L ",
-    "LGL",
-    " L "
-  ],
-  "key": {
-    "L": {
-      "item": "minecraft:leather"
-    },
-    "G": {
-      "item": "minecraft:glass_pane"
-    }
-  },
-  "result": {
-    "item": "shutter_rig:finder_eyecup",
-    "count": 1
-  }
-}
-```
-
-## `src/main/resources/data/shutter_rig/recipes/finder_loupe.json`
-
-```json
-{
-  "fabric:load_conditions": [
-    {
-      "condition": "fabric:not",
-      "value": {
-        "condition": "fabric:all_mods_loaded",
-        "values": [
-          "create"
-        ]
-      }
-    }
-  ],
-  "type": "minecraft:crafting_shaped",
-  "category": "equipment",
-  "pattern": [
-    "CGC",
-    "C C",
-    "IGI"
-  ],
-  "key": {
-    "C": {
-      "item": "minecraft:black_dye"
-    },
-    "G": {
-      "item": "minecraft:glass_pane"
-    },
-    "I": {
-      "item": "minecraft:iron_ingot"
-    }
-  },
-  "result": {
-    "item": "shutter_rig:finder_loupe",
-    "count": 1
-  }
-}
-```
-
-## `src/main/resources/data/shutter_rig/recipes/flash_mini.json`
-
-```json
-{
-  "fabric:load_conditions": [
-    {
-      "condition": "fabric:not",
-      "value": {
-        "condition": "fabric:all_mods_loaded",
-        "values": [
-          "create"
-        ]
-      }
-    }
-  ],
-  "type": "minecraft:crafting_shaped",
-  "category": "equipment",
-  "pattern": [
-    "CGC",
-    "ITI"
-  ],
-  "key": {
-    "C": {
-      "item": "minecraft:black_dye"
-    },
-    "G": {
-      "item": "minecraft:glass_pane"
-    },
-    "T": {
-      "item": "minecraft:glowstone_dust"
-    },
-    "I": {
-      "item": "minecraft:iron_ingot"
-    }
-  },
-  "result": {
-    "item": "shutter_rig:flash_mini",
-    "count": 1
-  }
-}
-```
-
-## `src/main/resources/data/shutter_rig/recipes/flash_speedlite.json`
-
-```json
-{
-  "fabric:load_conditions": [
-    {
-      "condition": "fabric:not",
-      "value": {
-        "condition": "fabric:all_mods_loaded",
-        "values": [
-          "create"
-        ]
-      }
-    }
-  ],
-  "type": "minecraft:crafting_shaped",
-  "category": "equipment",
-  "pattern": [
-    "CGC",
-    "CTC",
+    "CAC",
+    "ITI",
     "IRI"
   ],
   "key": {
     "C": {
-      "item": "minecraft:black_dye"
+      "item": "minecraft:copper_ingot"
     },
-    "G": {
-      "item": "minecraft:glass_pane"
-    },
-    "T": {
-      "item": "minecraft:glowstone"
+    "A": {
+      "item": "minecraft:amethyst_shard"
     },
     "I": {
       "item": "minecraft:iron_ingot"
+    },
+    "T": {
+      "item": "minecraft:crafting_table"
     },
     "R": {
       "item": "minecraft:redstone"
     }
   },
   "result": {
-    "item": "shutter_rig:flash_speedlite",
-    "count": 1
-  }
-}
-```
-
-## `src/main/resources/data/shutter_rig/recipes/grip_cage.json`
-
-```json
-{
-  "fabric:load_conditions": [
-    {
-      "condition": "fabric:not",
-      "value": {
-        "condition": "fabric:all_mods_loaded",
-        "values": [
-          "create"
-        ]
-      }
-    }
-  ],
-  "type": "minecraft:crafting_shaped",
-  "category": "equipment",
-  "pattern": [
-    "III",
-    "ICI",
-    "III"
-  ],
-  "key": {
-    "I": {
-      "item": "minecraft:iron_ingot"
-    },
-    "C": {
-      "item": "minecraft:black_dye"
-    }
-  },
-  "result": {
-    "item": "shutter_rig:grip_cage",
-    "count": 1
-  }
-}
-```
-
-## `src/main/resources/data/shutter_rig/recipes/grip_shooting.json`
-
-```json
-{
-  "fabric:load_conditions": [
-    {
-      "condition": "fabric:not",
-      "value": {
-        "condition": "fabric:all_mods_loaded",
-        "values": [
-          "create"
-        ]
-      }
-    }
-  ],
-  "type": "minecraft:crafting_shaped",
-  "category": "equipment",
-  "pattern": [
-    " I ",
-    "CLC",
-    " L "
-  ],
-  "key": {
-    "I": {
-      "item": "minecraft:iron_ingot"
-    },
-    "C": {
-      "item": "minecraft:black_dye"
-    },
-    "L": {
-      "item": "minecraft:leather"
-    }
-  },
-  "result": {
-    "item": "shutter_rig:grip_shooting",
-    "count": 1
-  }
-}
-```
-
-## `src/main/resources/data/shutter_rig/recipes/lens_macro.json`
-
-```json
-{
-  "fabric:load_conditions": [
-    {
-      "condition": "fabric:not",
-      "value": {
-        "condition": "fabric:all_mods_loaded",
-        "values": [
-          "create"
-        ]
-      }
-    }
-  ],
-  "type": "minecraft:crafting_shaped",
-  "category": "equipment",
-  "pattern": [
-    "QGQ",
-    "QAQ",
-    "QIQ"
-  ],
-  "key": {
-    "Q": {
-      "item": "minecraft:quartz"
-    },
-    "G": {
-      "item": "minecraft:glass"
-    },
-    "A": {
-      "item": "minecraft:amethyst_shard"
-    },
-    "I": {
-      "item": "minecraft:iron_ingot"
-    }
-  },
-  "result": {
-    "item": "shutter_rig:lens_macro",
-    "count": 1
-  }
-}
-```
-
-## `src/main/resources/data/shutter_rig/recipes/lens_sigma_18_50.json`
-
-```json
-{
-  "fabric:load_conditions": [
-    {
-      "condition": "fabric:not",
-      "value": {
-        "condition": "fabric:all_mods_loaded",
-        "values": [
-          "create"
-        ]
-      }
-    }
-  ],
-  "type": "minecraft:crafting_shaped",
-  "category": "equipment",
-  "pattern": [
-    "CGC",
-    "CGC",
-    "III"
-  ],
-  "key": {
-    "C": {
-      "item": "minecraft:black_dye"
-    },
-    "G": {
-      "item": "minecraft:glass"
-    },
-    "I": {
-      "item": "minecraft:iron_ingot"
-    }
-  },
-  "result": {
-    "item": "shutter_rig:lens_sigma_18_50",
-    "count": 1
-  }
-}
-```
-
-## `src/main/resources/data/shutter_rig/recipes/lens_telephoto.json`
-
-```json
-{
-  "fabric:load_conditions": [
-    {
-      "condition": "fabric:not",
-      "value": {
-        "condition": "fabric:all_mods_loaded",
-        "values": [
-          "create"
-        ]
-      }
-    }
-  ],
-  "type": "minecraft:crafting_shaped",
-  "category": "equipment",
-  "pattern": [
-    "CGC",
-    "CSC",
-    "IGI"
-  ],
-  "key": {
-    "C": {
-      "item": "minecraft:black_dye"
-    },
-    "G": {
-      "item": "minecraft:glass"
-    },
-    "S": {
-      "item": "minecraft:spyglass"
-    },
-    "I": {
-      "item": "minecraft:iron_ingot"
-    }
-  },
-  "result": {
-    "item": "shutter_rig:lens_telephoto",
-    "count": 1
-  }
-}
-```
-
-## `src/main/resources/data/shutter_rig/recipes/lens_wide.json`
-
-```json
-{
-  "fabric:load_conditions": [
-    {
-      "condition": "fabric:not",
-      "value": {
-        "condition": "fabric:all_mods_loaded",
-        "values": [
-          "create"
-        ]
-      }
-    }
-  ],
-  "type": "minecraft:crafting_shaped",
-  "category": "equipment",
-  "pattern": [
-    "CGC",
-    "GAG",
-    "III"
-  ],
-  "key": {
-    "C": {
-      "item": "minecraft:black_dye"
-    },
-    "G": {
-      "item": "minecraft:glass"
-    },
-    "A": {
-      "item": "minecraft:amethyst_shard"
-    },
-    "I": {
-      "item": "minecraft:iron_ingot"
-    }
-  },
-  "result": {
-    "item": "shutter_rig:lens_wide",
+    "item": "shutter_rig:optics_workbench",
     "count": 1
   }
 }
@@ -7003,7 +7332,19 @@ public abstract class MouseMixin {
   "item.shutter_rig.incomplete_shutter_unit": "Incomplete Shutter Unit",
   "item.shutter_rig.shutter_unit": "Focal-Plane Shutter Unit",
   "item.shutter_rig.incomplete_image_sensor": "Incomplete Image Sensor",
-  "item.shutter_rig.image_sensor": "Image Sensor"
+  "item.shutter_rig.image_sensor": "Image Sensor",
+  "block.shutter_rig.optics_workbench": "Optics Workbench",
+  "container.shutter_rig.optics_workbench": "Optics Workbench",
+  "workbench.shutter_rig.category.body": "Body",
+  "workbench.shutter_rig.category.lens": "Lenses",
+  "workbench.shutter_rig.category.flash": "Flash",
+  "workbench.shutter_rig.category.grip": "Grips",
+  "workbench.shutter_rig.category.finder": "Finders",
+  "workbench.shutter_rig.category.parts": "Parts",
+  "workbench.shutter_rig.ready": "ready to craft",
+  "workbench.shutter_rig.missing": "missing materials",
+  "workbench.shutter_rig.materials": "Materials",
+  "workbench.shutter_rig.craft": "Craft"
 }
 ```
 
@@ -7082,7 +7423,19 @@ public abstract class MouseMixin {
   "item.shutter_rig.incomplete_shutter_unit": "미완성 셔터 유닛",
   "item.shutter_rig.shutter_unit": "포컬플레인 셔터 유닛",
   "item.shutter_rig.incomplete_image_sensor": "미완성 이미지 센서",
-  "item.shutter_rig.image_sensor": "이미지 센서"
+  "item.shutter_rig.image_sensor": "이미지 센서",
+  "block.shutter_rig.optics_workbench": "광학 작업대",
+  "container.shutter_rig.optics_workbench": "광학 작업대",
+  "workbench.shutter_rig.category.body": "바디",
+  "workbench.shutter_rig.category.lens": "렌즈",
+  "workbench.shutter_rig.category.flash": "플래시",
+  "workbench.shutter_rig.category.grip": "그립",
+  "workbench.shutter_rig.category.finder": "파인더",
+  "workbench.shutter_rig.category.parts": "부품",
+  "workbench.shutter_rig.ready": "제작 가능",
+  "workbench.shutter_rig.missing": "재료 부족",
+  "workbench.shutter_rig.materials": "재료",
+  "workbench.shutter_rig.craft": "제작"
 }
 ```
 
@@ -7442,7 +7795,7 @@ if __name__ == "__main__":
 ShutterRig 레시피 생성기.
 
 Create 가 설치돼 있으면  → data/shutter_rig/recipes/create/**  (기계식 조합 + 가공 라인)
-Create 가 없으면         → data/shutter_rig/recipes/*.json     (바닐라 작업대 대체 레시피)
+광학 작업대 (항상)       → data/shutter_rig/recipes/optics_workbench.json, 작업대 화면 레시피는 WorkbenchRecipes.java
 둘 중 하나만 로딩되도록 fabric:load_conditions 로 나눕니다 (형식은 Create Fabric mc1.20.1 생성 레시피 기준).
 
 가공 라인
@@ -7567,9 +7920,14 @@ def main():
         elif f == "create":
             shutil.rmtree(p)
 
-    for name, (pattern, key) in VANILLA.items():
-        write(name, {"fabric:load_conditions": WITHOUT_CREATE, "type": "minecraft:crafting_shaped", "category": "equipment",
-                     "pattern": pattern, "key": {k: ing(v) for k, v in key.items()}, "result": {"item": sr(name), "count": 1}})
+    # 광학 작업대 (항상): 바디·부착물·부품은 작업대 화면에서 광물로 제작 (WorkbenchRecipes.java).
+    # 예전 작업대(3x3) 대체 레시피 VANILLA 는 1.3.0 부터 쓰지 않음.
+    write("optics_workbench", {"type": "minecraft:crafting_shaped", "category": "misc",
+                               "pattern": ["CAC", "ITI", "IRI"],
+                               "key": {"C": ing("minecraft:copper_ingot"), "A": ing("minecraft:amethyst_shard"),
+                                       "I": ing("minecraft:iron_ingot"), "T": ing("minecraft:crafting_table"),
+                                       "R": ing("minecraft:redstone")},
+                               "result": {"item": sr("optics_workbench"), "count": 1}})
 
     for name, (pattern, extra) in MECH.items():
         keys = {}
@@ -8048,7 +8406,7 @@ class Model:
         self.textures = {}
 
     def t(self, key):
-        self.textures[key] = f"{NS}:item/rig/{key}"
+        self.textures[key] = f"{NS}:block/{key}" if key.startswith("wb_") else f"{NS}:item/rig/{key}"
         return "#" + key
 
     def box(self, frm, to, mat, faces=None, skip=(), uv_scale=1.0, rot=None, over=None, name=None):
@@ -8948,6 +9306,112 @@ def make_material_sprites():
 
 if __name__ == "__main__" and "--materials" in sys.argv:
     make_material_sprites()
+
+
+# ----------------------------------------------------------------------------------------------
+# 광학 작업대 블록 (앞 = north, 서랍이 설치한 사람 쪽)
+BLOCK_TEX_DIR = os.path.join(ASSETS, "textures/block")
+
+
+def save_block_tex(name, a):
+    img = Image.fromarray(finish(a), "RGBA")
+    TEXTURES[name] = img
+    os.makedirs(BLOCK_TEX_DIR, exist_ok=True)
+    img.save(os.path.join(BLOCK_TEX_DIR, name + ".png"))
+
+
+def make_workbench_textures():
+    a = solid(16, 16, (58, 62, 68), noise=2.5, seed=201)          # 강철 캐비닛 옆면
+    a[0, :, :3] += 16; a[-1, :, :3] -= 12; a[:, 0, :3] += 8; a[:, -1, :3] -= 8
+    save_block_tex("wb_side", a)
+    a = solid(16, 16, (58, 62, 68), noise=2.0, seed=202)          # 앞면: 서랍 3단 + 손잡이
+    for y0 in (1, 6, 11):
+        a[y0, 1:15, :3] = 30; a[y0 + 4, 1:15, :3] = 30; a[y0:y0 + 5, 1, :3] = 30; a[y0:y0 + 5, 14, :3] = 30
+        a[y0 + 1, 2:14, :3] += 12
+        a[y0 + 2, 6:10, :3] = (176, 180, 186)
+        a[y0 + 3, 6:10, :3] = (120, 124, 130)
+    a[1:4, 11:13, :3] = (232, 120, 32)                             # 주황 라벨
+    save_block_tex("wb_front", a)
+    a = solid(16, 16, (44, 47, 52), noise=2.0, seed=203)          # 상판
+    a[0, :, :3] += 20; a[:, 0, :3] += 12
+    save_block_tex("wb_top", a)
+    a = solid(16, 16, (46, 92, 70), noise=1.5, seed=204)          # 커팅 매트 (격자)
+    for i in range(0, 16, 4):
+        a[i, :, :3] = (88, 140, 112); a[:, i, :3] = (88, 140, 112)
+    a[8, :, :3] = (150, 196, 170); a[:, 8, :3] = (150, 196, 170)
+    save_block_tex("wb_mat", a)
+    a = solid(16, 16, (132, 98, 62), noise=3.0, seed=205)         # 타공판
+    for y in range(2, 16, 3):
+        for x in range(2, 16, 3):
+            a[y, x, :3] = (52, 36, 22)
+    save_block_tex("wb_pegboard", a)
+    a = solid(16, 16, (250, 236, 196))                             # 스탠드 불빛
+    yy, xx = np.mgrid[0:16, 0:16]
+    a[..., :3] -= (np.hypot(xx - 7.5, yy - 7.5)[..., None] * 3.0)
+    save_block_tex("wb_lamp", a)
+    save_block_tex("wb_red", solid(16, 16, (178, 38, 40), noise=4, seed=206))
+    save_block_tex("wb_yellow", solid(16, 16, (220, 176, 52), noise=4, seed=207))
+
+
+def build_workbench():
+    m = Model("optics_workbench")
+    S = "wb_side"
+    m.box([0.5, 0.0, 1.0], [15.5, 11.0, 15.5], S, over={"north": ("wb_front", [0, 0, 16, 16]),
+                                                      "down": ("wb_top", [0, 0, 16, 16])})
+    m.box([0.0, 11.0, 0.0], [16.0, 12.5, 16.0], "wb_top", over={"up": ("wb_top", [0, 0, 16, 16])})
+    m.box([1.0, 12.5, 1.0], [11.0, 12.6, 9.5], "wb_mat", faces=("up", "north", "east", "west", "south"),
+          over={"up": ("wb_mat", [0, 0, 16, 16])})
+    # 뒤 타공판 + 공구
+    m.box([0.5, 12.5, 14.5], [15.5, 16.0, 15.5], "wb_pegboard", over={"north": ("wb_pegboard", [0, 0, 16, 7])})
+    for x, tex, h in ((2.2, "wb_red", 2.2), (3.6, "wb_yellow", 1.8), (5.0, "wb_red", 2.6)):
+        m.box([x, 15.2 - h, 14.0], [x + 0.6, 15.2, 14.5], tex)                       # 드라이버 손잡이
+        m.box([x + 0.2, 13.2 - h + 0.6, 14.1], [x + 0.4, 15.2 - h, 14.3], "metal_silver")  # 날
+    m.cyl("z", 9.0, 14.3, 1.1, 14.0, 14.5, "metal_dark", cap_lo="lens_rear", segs=8)    # 걸어 둔 렌즈 캡
+    # 스탠드 조명 (오른쪽 뒤)
+    m.cyl("y", 13.6, 12.0, 1.2, 12.5, 12.95, "metal_dark", cap_hi="dial_cap")
+    m.box([13.3, 12.95, 11.7], [13.9, 15.6, 12.3], "metal_dark")
+    m.box([10.4, 15.1, 11.7], [13.9, 15.7, 12.3], "metal_dark")
+    m.box([9.2, 14.3, 10.8], [11.4, 15.4, 13.2], "lens_barrel", over={"down": ("wb_lamp", [0, 0, 16, 16])})
+    # 매트 위: 렌즈 하나 + 조리개 날 + 미니 정밀 드라이버
+    m.cyl("z", 4.4, 13.65, 1.05, 3.4, 5.6, "lens_rib_coarse", cap_lo="lens_front", cap_hi="lens_rear")
+    m.box([6.6, 12.6, 6.2], [9.2, 12.8, 6.7], "metal_silver")
+    m.box([7.2, 12.6, 3.2], [9.8, 12.85, 3.55], "wb_yellow")
+    m.box([9.8, 12.65, 3.3], [10.9, 12.8, 3.45], "metal_silver")
+    return m
+
+
+def save_workbench():
+    make_workbench_textures()
+    m = build_workbench()
+    bdir = os.path.join(ASSETS, "models/block")
+    os.makedirs(bdir, exist_ok=True)
+    d = m.json(particle=f"{NS}:block/wb_side")
+    d["display"] = {
+        "gui": {"rotation": [30, 225, 0], "translation": [0, 0, 0], "scale": [0.625] * 3},
+        "ground": {"rotation": [0, 0, 0], "translation": [0, 3, 0], "scale": [0.25] * 3},
+        "fixed": {"rotation": [0, 0, 0], "translation": [0, 0, 0], "scale": [0.5] * 3},
+        "thirdperson_righthand": {"rotation": [75, 45, 0], "translation": [0, 2.5, 0], "scale": [0.375] * 3},
+        "firstperson_righthand": {"rotation": [0, 45, 0], "translation": [0, 0, 0], "scale": [0.4] * 3},
+        "firstperson_lefthand": {"rotation": [0, 225, 0], "translation": [0, 0, 0], "scale": [0.4] * 3},
+    }
+    with open(os.path.join(bdir, "optics_workbench.json"), "w") as f:
+        json.dump(d, f, indent=1)
+    with open(os.path.join(MODEL_DIR, "optics_workbench.json"), "w") as f:
+        json.dump({"parent": f"{NS}:block/optics_workbench"}, f, indent=2)
+    bs = os.path.join(ASSETS, "blockstates"); os.makedirs(bs, exist_ok=True)
+    with open(os.path.join(bs, "optics_workbench.json"), "w") as f:
+        json.dump({"variants": {f"facing={k}": ({"model": f"{NS}:block/optics_workbench", "y": v} if v else
+                                              {"model": f"{NS}:block/optics_workbench"})
+                                for k, v in (("north", 0), ("east", 90), ("south", 180), ("west", 270))}}, f, indent=2)
+    return m
+
+
+if __name__ == "__main__" and "--workbench" in sys.argv:
+    make_textures()
+    wb = save_workbench()
+    out = os.path.join(ROOT, "build/preview"); os.makedirs(out, exist_ok=True)
+    render([(wb, (0, 0, 0))], [25, 200, 0], size=360).save(os.path.join(out, "workbench.png"))
+    render([(wb, (0, 0, 0))], [35, 135, 0], size=360).save(os.path.join(out, "workbench2.png"))
 ```
 
 ## `tools/gen_sounds.py`

@@ -115,6 +115,7 @@ public final class ModItems {
 					.icon(ModItems::kitStack)
 					.displayName(Text.translatable("itemGroup.shutter_rig.main"))
 					.entries((context, entries) -> {
+						entries.add(new ItemStack(ModBlocks.OPTICS_WORKBENCH_ITEM));
 						entries.add(kitStack());
 						for (AttachmentItem item : ATTACHMENTS) {
 							entries.add(new ItemStack(item));

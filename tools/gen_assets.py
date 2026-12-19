@@ -416,7 +416,7 @@ class Model:
         self.textures = {}
 
     def t(self, key):
-        self.textures[key] = f"{NS}:item/rig/{key}"
+        self.textures[key] = f"{NS}:block/{key}" if key.startswith("wb_") else f"{NS}:item/rig/{key}"
         return "#" + key
 
     def box(self, frm, to, mat, faces=None, skip=(), uv_scale=1.0, rot=None, over=None, name=None):
@@ -1316,3 +1316,109 @@ def make_material_sprites():
 
 if __name__ == "__main__" and "--materials" in sys.argv:
     make_material_sprites()
+
+
+# ----------------------------------------------------------------------------------------------
+# 광학 작업대 블록 (앞 = north, 서랍이 설치한 사람 쪽)
+BLOCK_TEX_DIR = os.path.join(ASSETS, "textures/block")
+
+
+def save_block_tex(name, a):
+    img = Image.fromarray(finish(a), "RGBA")
+    TEXTURES[name] = img
+    os.makedirs(BLOCK_TEX_DIR, exist_ok=True)
+    img.save(os.path.join(BLOCK_TEX_DIR, name + ".png"))
+
+
+def make_workbench_textures():
+    a = solid(16, 16, (58, 62, 68), noise=2.5, seed=201)          # 강철 캐비닛 옆면
+    a[0, :, :3] += 16; a[-1, :, :3] -= 12; a[:, 0, :3] += 8; a[:, -1, :3] -= 8
+    save_block_tex("wb_side", a)
+    a = solid(16, 16, (58, 62, 68), noise=2.0, seed=202)          # 앞면: 서랍 3단 + 손잡이
+    for y0 in (1, 6, 11):
+        a[y0, 1:15, :3] = 30; a[y0 + 4, 1:15, :3] = 30; a[y0:y0 + 5, 1, :3] = 30; a[y0:y0 + 5, 14, :3] = 30
+        a[y0 + 1, 2:14, :3] += 12
+        a[y0 + 2, 6:10, :3] = (176, 180, 186)
+        a[y0 + 3, 6:10, :3] = (120, 124, 130)
+    a[1:4, 11:13, :3] = (232, 120, 32)                             # 주황 라벨
+    save_block_tex("wb_front", a)
+    a = solid(16, 16, (44, 47, 52), noise=2.0, seed=203)          # 상판
+    a[0, :, :3] += 20; a[:, 0, :3] += 12
+    save_block_tex("wb_top", a)
+    a = solid(16, 16, (46, 92, 70), noise=1.5, seed=204)          # 커팅 매트 (격자)
+    for i in range(0, 16, 4):
+        a[i, :, :3] = (88, 140, 112); a[:, i, :3] = (88, 140, 112)
+    a[8, :, :3] = (150, 196, 170); a[:, 8, :3] = (150, 196, 170)
+    save_block_tex("wb_mat", a)
+    a = solid(16, 16, (132, 98, 62), noise=3.0, seed=205)         # 타공판
+    for y in range(2, 16, 3):
+        for x in range(2, 16, 3):
+            a[y, x, :3] = (52, 36, 22)
+    save_block_tex("wb_pegboard", a)
+    a = solid(16, 16, (250, 236, 196))                             # 스탠드 불빛
+    yy, xx = np.mgrid[0:16, 0:16]
+    a[..., :3] -= (np.hypot(xx - 7.5, yy - 7.5)[..., None] * 3.0)
+    save_block_tex("wb_lamp", a)
+    save_block_tex("wb_red", solid(16, 16, (178, 38, 40), noise=4, seed=206))
+    save_block_tex("wb_yellow", solid(16, 16, (220, 176, 52), noise=4, seed=207))
+
+
+def build_workbench():
+    m = Model("optics_workbench")
+    S = "wb_side"
+    m.box([0.5, 0.0, 1.0], [15.5, 11.0, 15.5], S, over={"north": ("wb_front", [0, 0, 16, 16]),
+                                                      "down": ("wb_top", [0, 0, 16, 16])})
+    m.box([0.0, 11.0, 0.0], [16.0, 12.5, 16.0], "wb_top", over={"up": ("wb_top", [0, 0, 16, 16])})
+    m.box([1.0, 12.5, 1.0], [11.0, 12.6, 9.5], "wb_mat", faces=("up", "north", "east", "west", "south"),
+          over={"up": ("wb_mat", [0, 0, 16, 16])})
+    # 뒤 타공판 + 공구
+    m.box([0.5, 12.5, 14.5], [15.5, 16.0, 15.5], "wb_pegboard", over={"north": ("wb_pegboard", [0, 0, 16, 7])})
+    for x, tex, h in ((2.2, "wb_red", 2.2), (3.6, "wb_yellow", 1.8), (5.0, "wb_red", 2.6)):
+        m.box([x, 15.2 - h, 14.0], [x + 0.6, 15.2, 14.5], tex)                       # 드라이버 손잡이
+        m.box([x + 0.2, 13.2 - h + 0.6, 14.1], [x + 0.4, 15.2 - h, 14.3], "metal_silver")  # 날
+    m.cyl("z", 9.0, 14.3, 1.1, 14.0, 14.5, "metal_dark", cap_lo="lens_rear", segs=8)    # 걸어 둔 렌즈 캡
+    # 스탠드 조명 (오른쪽 뒤)
+    m.cyl("y", 13.6, 12.0, 1.2, 12.5, 12.95, "metal_dark", cap_hi="dial_cap")
+    m.box([13.3, 12.95, 11.7], [13.9, 15.6, 12.3], "metal_dark")
+    m.box([10.4, 15.1, 11.7], [13.9, 15.7, 12.3], "metal_dark")
+    m.box([9.2, 14.3, 10.8], [11.4, 15.4, 13.2], "lens_barrel", over={"down": ("wb_lamp", [0, 0, 16, 16])})
+    # 매트 위: 렌즈 하나 + 조리개 날 + 미니 정밀 드라이버
+    m.cyl("z", 4.4, 13.65, 1.05, 3.4, 5.6, "lens_rib_coarse", cap_lo="lens_front", cap_hi="lens_rear")
+    m.box([6.6, 12.6, 6.2], [9.2, 12.8, 6.7], "metal_silver")
+    m.box([7.2, 12.6, 3.2], [9.8, 12.85, 3.55], "wb_yellow")
+    m.box([9.8, 12.65, 3.3], [10.9, 12.8, 3.45], "metal_silver")
+    return m
+
+
+def save_workbench():
+    make_workbench_textures()
+    m = build_workbench()
+    bdir = os.path.join(ASSETS, "models/block")
+    os.makedirs(bdir, exist_ok=True)
+    d = m.json(particle=f"{NS}:block/wb_side")
+    d["display"] = {
+        "gui": {"rotation": [30, 225, 0], "translation": [0, 0, 0], "scale": [0.625] * 3},
+        "ground": {"rotation": [0, 0, 0], "translation": [0, 3, 0], "scale": [0.25] * 3},
+        "fixed": {"rotation": [0, 0, 0], "translation": [0, 0, 0], "scale": [0.5] * 3},
+        "thirdperson_righthand": {"rotation": [75, 45, 0], "translation": [0, 2.5, 0], "scale": [0.375] * 3},
+        "firstperson_righthand": {"rotation": [0, 45, 0], "translation": [0, 0, 0], "scale": [0.4] * 3},
+        "firstperson_lefthand": {"rotation": [0, 225, 0], "translation": [0, 0, 0], "scale": [0.4] * 3},
+    }
+    with open(os.path.join(bdir, "optics_workbench.json"), "w") as f:
+        json.dump(d, f, indent=1)
+    with open(os.path.join(MODEL_DIR, "optics_workbench.json"), "w") as f:
+        json.dump({"parent": f"{NS}:block/optics_workbench"}, f, indent=2)
+    bs = os.path.join(ASSETS, "blockstates"); os.makedirs(bs, exist_ok=True)
+    with open(os.path.join(bs, "optics_workbench.json"), "w") as f:
+        json.dump({"variants": {f"facing={k}": ({"model": f"{NS}:block/optics_workbench", "y": v} if v else
+                                              {"model": f"{NS}:block/optics_workbench"})
+                                for k, v in (("north", 0), ("east", 90), ("south", 180), ("west", 270))}}, f, indent=2)
+    return m
+
+
+if __name__ == "__main__" and "--workbench" in sys.argv:
+    make_textures()
+    wb = save_workbench()
+    out = os.path.join(ROOT, "build/preview"); os.makedirs(out, exist_ok=True)
+    render([(wb, (0, 0, 0))], [25, 200, 0], size=360).save(os.path.join(out, "workbench.png"))
+    render([(wb, (0, 0, 0))], [35, 135, 0], size=360).save(os.path.join(out, "workbench2.png"))

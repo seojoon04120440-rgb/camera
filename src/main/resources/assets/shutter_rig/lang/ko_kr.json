@@ -70,5 +70,17 @@
   "item.shutter_rig.incomplete_shutter_unit": "미완성 셔터 유닛",
   "item.shutter_rig.shutter_unit": "포컬플레인 셔터 유닛",
   "item.shutter_rig.incomplete_image_sensor": "미완성 이미지 센서",
-  "item.shutter_rig.image_sensor": "이미지 센서"
+  "item.shutter_rig.image_sensor": "이미지 센서",
+  "block.shutter_rig.optics_workbench": "광학 작업대",
+  "container.shutter_rig.optics_workbench": "광학 작업대",
+  "workbench.shutter_rig.category.body": "바디",
+  "workbench.shutter_rig.category.lens": "렌즈",
+  "workbench.shutter_rig.category.flash": "플래시",
+  "workbench.shutter_rig.category.grip": "그립",
+  "workbench.shutter_rig.category.finder": "파인더",
+  "workbench.shutter_rig.category.parts": "부품",
+  "workbench.shutter_rig.ready": "제작 가능",
+  "workbench.shutter_rig.missing": "재료 부족",
+  "workbench.shutter_rig.materials": "재료",
+  "workbench.shutter_rig.craft": "제작"
 }

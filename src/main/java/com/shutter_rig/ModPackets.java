@@ -22,6 +22,7 @@ import net.minecraft.util.math.Vec3d;
  * C2S bulb_release      : (없음)
  * C2S equip_attachment  : slot(byte) inventorySlot(varint, -1 = 해제)
  * C2S toggle_mode       : (없음)
+ * C2S workbench_craft   : recipeId(string) times(byte)
  * S2C sync_state        : exposure(float) cooldownRemaining(varint) cooldownTotal(varint) bulbCharge(float, -1 = 아님)
  * S2C capture_fx        : CaptureFx (아래 참조)
  * </pre>
@@ -33,6 +34,7 @@ public final class ModPackets {
 	public static final Identifier BULB_RELEASE = ShutterRigMod.id("bulb_release");
 	public static final Identifier EQUIP_ATTACHMENT = ShutterRigMod.id("equip_attachment");
 	public static final Identifier TOGGLE_MODE = ShutterRigMod.id("toggle_mode");
+	public static final Identifier WORKBENCH_CRAFT = ShutterRigMod.id("workbench_craft");
 	public static final Identifier SYNC_STATE = ShutterRigMod.id("sync_state");
 	public static final Identifier CAPTURE_FX = ShutterRigMod.id("capture_fx");
 
@@ -59,6 +61,11 @@ public final class ModPackets {
 		});
 		ServerPlayNetworking.registerGlobalReceiver(TOGGLE_MODE, (server, player, handler, buf, sender) ->
 				server.execute(() -> ShutterCaptureHandler.toggleMode(player)));
+		ServerPlayNetworking.registerGlobalReceiver(WORKBENCH_CRAFT, (server, player, handler, buf, sender) -> {
+			String id = buf.readString(64);
+			int times = buf.readByte();
+			server.execute(() -> com.shutter_rig.workbench.WorkbenchRecipes.craft(player, id, times));
+		});
 	}
 
 	// ------------------------------------------------------------------------------------------
