@@ -111,7 +111,7 @@ public final class ShutterRigClient implements ClientModInitializer {
 			}
 			// 연사: 좌클릭을 누르고 있으면 쿨다운이 끝날 때마다 계속 촬영 (공격 모드, 연사 가능한 바디만)
 			ItemStack held = ClientRigState.heldCamera(client.player);
-			if (client.options.attackKey.isPressed() && !held.isEmpty() && RigState.body(held).burst
+			if (client.options.attackKey.isPressed() && !held.isEmpty() && !client.player.isSpectator() && RigState.body(held).burst
 					&& RigState.getMode(held) == RigState.Mode.ATTACK && ClientRigState.cooldownRemaining() <= 0
 					&& ClientRigState.bulbCharge < 0.0f && System.nanoTime() - ClientRigState.lastShotNanos > 120_000_000L) {
 				onShutterPressed(client);

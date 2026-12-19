@@ -60,10 +60,14 @@ final class MonitorRig {
 		float x0 = SX0 / 16f, x1 = SX1 / 16f, y0 = SY0 / 16f, y1 = SY1 / 16f;
 		// 화면 (불투명, 조명 무시). 프레임버퍼 텍스처는 v 가 아래에서 위로.
 		VertexConsumer screen = buffers.getBuffer(RenderLayer.getBeaconBeam(live ? MonitorFeed.LIVE : MonitorFeed.STANDBY, false));
-		float vTop = live ? 1f : 0f;
-		float vBot = live ? 0f : 1f;
+		// 피드는 5.5" 비율이라, 화면 비율이 다르면 위아래(또는 좌우)를 잘라 늘어나지 않게
+		float screenAspect = (SX1 - SX0) / (SY1 - SY0);
+		float cutV = Math.max(0f, (1f - MonitorFeed.SCREEN_ASPECT / screenAspect) * 0.5f);
+		float cutU = Math.max(0f, (1f - screenAspect / MonitorFeed.SCREEN_ASPECT) * 0.5f);
+		float vTop = live ? 1f - cutV : 0f;
+		float vBot = live ? cutV : 1f;
 		float z = (SZ + 0.04f) / 16f;
-		screenQuad(screen, pos, nrm, x0, y0, x1, y1, z, vTop, vBot, full);
+		screenQuadUv(screen, pos, nrm, x0, y0, x1, y1, z, live ? cutU : 0f, live ? 1f - cutU : 1f, vTop, vBot, full);
 		// OSD (반투명 글자·막대)
 		VertexConsumer osd = buffers.getBuffer(RenderLayer.getText(MonitorFeed.OSD));
 		float zo = (SZ + 0.08f) / 16f;
@@ -99,6 +103,14 @@ final class MonitorRig {
 		textVertex(osd, pos, x0, y1, zo, 0f, 0f, full);
 	}
 
+	private static void screenQuadUv(VertexConsumer vc, Matrix4f pos, Matrix3f nrm, float x0, float y0, float x1, float y1, float z,
+			float u0, float u1, float vTop, float vBot, int light) {
+		beamVertex(vc, pos, nrm, x0, y0, z, u0, vBot, light);
+		beamVertex(vc, pos, nrm, x1, y0, z, u1, vBot, light);
+		beamVertex(vc, pos, nrm, x1, y1, z, u1, vTop, light);
+		beamVertex(vc, pos, nrm, x0, y1, z, u0, vTop, light);
+	}
+
 	private static void screenQuad(VertexConsumer vc, Matrix4f pos, Matrix3f nrm, float x0, float y0, float x1, float y1, float z,
 			float vTop, float vBot, int light) {
 		// +Z(촬영자 쪽)을 보는 반시계 방향
@@ -124,6 +136,9 @@ final class MonitorRig {
 	static void drawCable(MinecraftClient mc, MatrixStack matrices, VertexConsumer vc, PartPlacement mon, int light, int overlay,
 			BodySpec body, AttachmentItem.Spec spec) {
 		float[] PLUG_TIP = Geo.of(spec).plugTip();
+		if (mon.placeX(PLUG_TIP[0]) < VIA[0][0] - 0.3f && VIA.length > 2) {
+			VIA = java.util.Arrays.copyOfRange(VIA, 1, VIA.length);   // 큰 모니터: 플러그가 이미 바깥이라 첫 경유점 생략
+		}
 		float[][] VIA = body.cableVia;
 		if (VIA == null || VIA.length == 0) {
 			return;

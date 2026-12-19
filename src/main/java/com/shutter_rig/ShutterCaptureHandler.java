@@ -140,6 +140,14 @@ public final class ShutterCaptureHandler {
 		}
 		ServerWorld world = (ServerWorld) player.getWorld();
 		RigState.Mode mode = RigState.getMode(camera);
+		if (mode == RigState.Mode.PHOTO) {
+			ItemStack card = RigState.get(camera, AttachmentSlot.CARD);
+			if (card.isEmpty() || SdCardItem.free(card) <= 0) {
+				player.sendMessage(Text.translatable(card.isEmpty() ? "message.shutter_rig.no_card" : "message.shutter_rig.card_full")
+						.formatted(Formatting.RED), true);
+				return;
+			}
+		}
 		float f = stats.clampFocal(focal);
 		boolean aiming = isAiming(player);
 		Vec3d eye = player.getEyePos();
@@ -155,12 +163,6 @@ public final class ShutterCaptureHandler {
 		fx.flags = (stats.hasFlash ? ModPackets.CaptureFx.FLAG_FLASH : 0);
 
 		if (mode == RigState.Mode.PHOTO) {
-			ItemStack card = RigState.get(camera, AttachmentSlot.CARD);
-			if (card.isEmpty() || SdCardItem.free(card) <= 0) {
-				player.sendMessage(Text.translatable(card.isEmpty() ? "message.shutter_rig.no_card" : "message.shutter_rig.card_full")
-						.formatted(Formatting.RED), true);
-				return;
-			}
 			com.shutter_rig.photo.PhotoStore.grantTicket(player);
 			fx.flags |= ModPackets.CaptureFx.FLAG_PHOTO;
 			startCooldown(rt, now, PHOTO_COOLDOWN);

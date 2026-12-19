@@ -50,7 +50,7 @@ public class CameraBodyRenderer implements BuiltinItemRendererRegistry.DynamicIt
 		MinecraftClient mc = MinecraftClient.getInstance();
 		BodySpec bodySpec = RigState.body(stack);
 		BakedModel body = model(mc, bodySpec.model);
-		checkReload(body);
+		checkReload(model(mc, ShutterRigClient.BODY_MODEL));
 		VertexConsumer vc = vertexConsumers.getBuffer(TexturedRenderLayers.getEntityCutout());
 
 		matrices.push();
@@ -140,7 +140,7 @@ public class CameraBodyRenderer implements BuiltinItemRendererRegistry.DynamicIt
 
 	public static Fit fit(MinecraftClient mc, ItemStack stack) {
 		BakedModel body = model(mc, RigState.body(stack).model);
-		checkReload(body);
+		checkReload(model(mc, ShutterRigClient.BODY_MODEL));
 		float[] b = bounds(body).clone();
 		for (AttachmentSlot slot : AttachmentSlot.VALUES) {
 			AttachmentItem att = RigState.attachment(stack, slot);

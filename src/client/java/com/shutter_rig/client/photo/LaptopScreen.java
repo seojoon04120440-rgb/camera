@@ -60,6 +60,7 @@ public class LaptopScreen extends HandledScreen<LaptopScreenHandler> {
 	@Override
 	protected void init() {
 		super.init();
+		this.y = Math.max(0, this.y);   // 작은 화면에서 위가 잘리지 않게
 		int rx = this.x + 192;
 		this.addDrawableChild(ButtonWidget.builder(Text.translatable("screen.shutter_rig.laptop.move_all"), b -> send(LaptopActions.MOVE_ALL, 0, 0))
 				.dimensions(rx, this.y + 104, 58, 16).build());
@@ -164,6 +165,10 @@ public class LaptopScreen extends HandledScreen<LaptopScreenHandler> {
 			tx += w + 3;
 		}
 		List<UUID> ids = photos();
+		if (this.selected >= ids.size()) {
+			this.selected = -1;
+			this.zoom = false;
+		}
 		ItemStack holder = this.source == 0 ? this.handler.card() : this.handler.album();
 		int cap = holder.getItem() instanceof SdCardItem sd ? sd.getCapacity() : holder.getItem() instanceof AlbumItem ? AlbumItem.CAPACITY : 0;
 		int pages = Math.max(1, (ids.size() + PER_PAGE - 1) / PER_PAGE);

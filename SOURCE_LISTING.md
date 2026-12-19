@@ -15,7 +15,7 @@ loader_version=0.15.11
 loom_version=1.5.4
 
 # Mod Properties
-mod_version=1.7.0
+mod_version=1.7.1
 maven_group=com.shutter_rig
 archives_base_name=shutter_rig
 
@@ -773,6 +773,9 @@ public final class RigState {
 		root.putBoolean(INIT, true);
 		if (!root.contains(AttachmentSlot.LENS.key, NbtElement.COMPOUND_TYPE)) {
 			root.put(AttachmentSlot.LENS.key, new ItemStack(ModItems.LENS_SIGMA_18_50).writeNbt(new NbtCompound()));
+		}
+		if (!root.contains(AttachmentSlot.CARD.key, NbtElement.COMPOUND_TYPE)) {
+			root.put(AttachmentSlot.CARD.key, new ItemStack(ModItems.SD_CARD_16).writeNbt(new NbtCompound()));   // 새 카메라는 16GB 카드 포함
 		}
 	}
 
@@ -1770,6 +1773,14 @@ public final class ShutterCaptureHandler {
 		}
 		ServerWorld world = (ServerWorld) player.getWorld();
 		RigState.Mode mode = RigState.getMode(camera);
+		if (mode == RigState.Mode.PHOTO) {
+			ItemStack card = RigState.get(camera, AttachmentSlot.CARD);
+			if (card.isEmpty() || SdCardItem.free(card) <= 0) {
+				player.sendMessage(Text.translatable(card.isEmpty() ? "message.shutter_rig.no_card" : "message.shutter_rig.card_full")
+						.formatted(Formatting.RED), true);
+				return;
+			}
+		}
 		float f = stats.clampFocal(focal);
 		boolean aiming = isAiming(player);
 		Vec3d eye = player.getEyePos();
@@ -1785,12 +1796,6 @@ public final class ShutterCaptureHandler {
 		fx.flags = (stats.hasFlash ? ModPackets.CaptureFx.FLAG_FLASH : 0);
 
 		if (mode == RigState.Mode.PHOTO) {
-			ItemStack card = RigState.get(camera, AttachmentSlot.CARD);
-			if (card.isEmpty() || SdCardItem.free(card) <= 0) {
-				player.sendMessage(Text.translatable(card.isEmpty() ? "message.shutter_rig.no_card" : "message.shutter_rig.card_full")
-						.formatted(Formatting.RED), true);
-				return;
-			}
 			com.shutter_rig.photo.PhotoStore.grantTicket(player);
 			fx.flags |= ModPackets.CaptureFx.FLAG_PHOTO;
 			startCooldown(rt, now, PHOTO_COOLDOWN);
@@ -2890,7 +2895,7 @@ public final class ShutterRigClient implements ClientModInitializer {
 			}
 			// 연사: 좌클릭을 누르고 있으면 쿨다운이 끝날 때마다 계속 촬영 (공격 모드, 연사 가능한 바디만)
 			ItemStack held = ClientRigState.heldCamera(client.player);
-			if (client.options.attackKey.isPressed() && !held.isEmpty() && RigState.body(held).burst
+			if (client.options.attackKey.isPressed() && !held.isEmpty() && !client.player.isSpectator() && RigState.body(held).burst
 					&& RigState.getMode(held) == RigState.Mode.ATTACK && ClientRigState.cooldownRemaining() <= 0
 					&& ClientRigState.bulbCharge < 0.0f && System.nanoTime() - ClientRigState.lastShotNanos > 120_000_000L) {
 				onShutterPressed(client);
@@ -3919,7 +3924,7 @@ public class RigAttachmentScreen extends Screen {
 	private static float[] values(RigState.Stats s) {
 		return new float[] {
 				s.rangeAt(s.focalMax),
-				(float) FrameMath.horizontalFovDeg(s.focalMin),
+				(float) FrameMath.horizontalFovDeg(s.frameFocal(s.focalMin)),
 				s.centerMult,
 				s.cooldownTicks / 20.0f,
 				s.bulbRadius,
@@ -4329,7 +4334,7 @@ public class CameraBodyRenderer implements BuiltinItemRendererRegistry.DynamicIt
 		MinecraftClient mc = MinecraftClient.getInstance();
 		BodySpec bodySpec = RigState.body(stack);
 		BakedModel body = model(mc, bodySpec.model);
-		checkReload(body);
+		checkReload(model(mc, ShutterRigClient.BODY_MODEL));
 		VertexConsumer vc = vertexConsumers.getBuffer(TexturedRenderLayers.getEntityCutout());
 
 		matrices.push();
@@ -4419,7 +4424,7 @@ public class CameraBodyRenderer implements BuiltinItemRendererRegistry.DynamicIt
 
 	public static Fit fit(MinecraftClient mc, ItemStack stack) {
 		BakedModel body = model(mc, RigState.body(stack).model);
-		checkReload(body);
+		checkReload(model(mc, ShutterRigClient.BODY_MODEL));
 		float[] b = bounds(body).clone();
 		for (AttachmentSlot slot : AttachmentSlot.VALUES) {
 			AttachmentItem att = RigState.attachment(stack, slot);
@@ -5242,8 +5247,8 @@ public final class PhotoCapture {
 				for (int i = 0; i < n; i++) {
 					br[i] = Math.max(0f, rr[i] - 165f); bg[i] = Math.max(0f, gg[i] - 165f); bbb[i] = Math.max(0f, bb[i] - 165f);
 				}
-				int rad = Math.max(3, cw / 36);
-				br = blur(blur(br, cw, ch, rad), cw, ch, rad); bg = blur(blur(bg, cw, ch, rad), cw, ch, rad); bbb = blur(blur(bbb, cw, ch, rad), cw, ch, rad);
+				int gr = Math.max(3, cw / 36);
+				br = blur(blur(br, cw, ch, gr), cw, ch, gr); bg = blur(blur(bg, cw, ch, gr), cw, ch, gr); bbb = blur(blur(bbb, cw, ch, gr), cw, ch, gr);
 				float k2 = req.bloom();
 				for (int i = 0; i < n; i++) {
 					rr[i] = rr[i] * (1 - 0.06f * k2) + 10f * k2 + br[i] * 1.1f * k2;
@@ -5258,8 +5263,8 @@ public final class PhotoCapture {
 					float lum = 0.299f * rr[i] + 0.587f * gg[i] + 0.114f * bb[i];
 					streak[i] = Math.max(0f, lum - 195f);
 				}
-				int rad = Math.max(4, cw / 6);
-				streak = hblur(hblur(streak, cw, ch, rad), cw, ch, rad);
+				int sr = Math.max(4, cw / 6);
+				streak = hblur(hblur(streak, cw, ch, sr), cw, ch, sr);
 				float k3 = req.anamorphic() * 2.2f;
 				for (int i = 0; i < n; i++) {
 					rr[i] += streak[i] * 0.25f * k3; gg[i] += streak[i] * 0.55f * k3; bb[i] += streak[i] * 1.0f * k3;
@@ -8470,13 +8475,13 @@ public abstract class MouseMixin {
   "socket.shutter_rig.cage_cold_shoe": "Cage Cold Shoe",
   "tooltip.shutter_rig.top_plate": "Top plate: accepts a field monitor",
   "tooltip.shutter_rig.live_view": "HDMI live view on the screen",
-  "tooltip.shutter_rig.monitor_req": "Needs a top-plate cage · covers the hot shoe (no flash)",
+  "tooltip.shutter_rig.monitor_req": "Needs a top plate (cage or cinema handle) · covers the hot shoe (no flash/mic)",
   "message.shutter_rig.need_top_plate": "The monitor only mounts on a cage with a top plate",
-  "message.shutter_rig.flash_removed": "The monitor covers the hot shoe, flash removed",
-  "message.shutter_rig.monitor_removed_flash": "Monitor removed to make room for the flash",
+  "message.shutter_rig.flash_removed": "The monitor covers the hot shoe, hot-shoe part removed",
+  "message.shutter_rig.monitor_removed_flash": "Monitor removed to make room on the hot shoe",
   "message.shutter_rig.monitor_removed_grip": "No top plate, monitor removed",
-  "screen.shutter_rig.need_top_plate": "Mount the full cage first",
-  "screen.shutter_rig.monitor_flash_note": "Mounting removes the flash",
+  "screen.shutter_rig.need_top_plate": "Needs the full cage (or the cinema body)",
+  "screen.shutter_rig.monitor_flash_note": "Mounting removes the hot-shoe part",
   "item.shutter_rig.camera_body_ff": "Full-Frame Body",
   "item.shutter_rig.camera_body_vlog": "Vlog Compact Body",
   "item.shutter_rig.camera_body_film": "Retro Film Body",
@@ -8681,13 +8686,13 @@ public abstract class MouseMixin {
   "socket.shutter_rig.cage_cold_shoe": "케이지 콜드슈",
   "tooltip.shutter_rig.top_plate": "탑 플레이트: 외장 모니터 장착 가능",
   "tooltip.shutter_rig.live_view": "HDMI 라이브 뷰: 화면에 촬영 장면 표시",
-  "tooltip.shutter_rig.monitor_req": "탑 플레이트 케이지 필요 · 핫슈 위 공간을 차지 (플래시와 동시 장착 불가)",
+  "tooltip.shutter_rig.monitor_req": "탑 플레이트(케이지·시네마 핸들) 필요 · 핫슈 위 공간을 차지 (플래시·마이크와 동시 장착 불가)",
   "message.shutter_rig.need_top_plate": "모니터는 탑 플레이트가 있는 케이지에만 올릴 수 있습니다",
-  "message.shutter_rig.flash_removed": "모니터가 핫슈 위를 덮어서 플래시를 뺐습니다",
-  "message.shutter_rig.monitor_removed_flash": "플래시를 달기 위해 모니터를 내렸습니다",
+  "message.shutter_rig.flash_removed": "모니터가 핫슈 위를 덮어서 핫슈 부품(플래시·마이크)을 뺐습니다",
+  "message.shutter_rig.monitor_removed_flash": "핫슈 부품을 달기 위해 모니터를 내렸습니다",
   "message.shutter_rig.monitor_removed_grip": "탑 플레이트가 없어 모니터를 내렸습니다",
-  "screen.shutter_rig.need_top_plate": "풀 케이지를 먼저 장착하세요",
-  "screen.shutter_rig.monitor_flash_note": "장착하면 플래시가 빠집니다",
+  "screen.shutter_rig.need_top_plate": "풀 케이지(또는 시네마 바디)가 필요합니다",
+  "screen.shutter_rig.monitor_flash_note": "장착하면 핫슈 부품이 빠집니다",
   "item.shutter_rig.camera_body_ff": "풀프레임 바디",
   "item.shutter_rig.camera_body_vlog": "브이로그 컴팩트 바디",
   "item.shutter_rig.camera_body_film": "레트로 필름 바디",

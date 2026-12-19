@@ -107,6 +107,9 @@ public final class BodySpec {
 		if (slot == AttachmentSlot.CARD) {
 			return this.cardSocket;
 		}
+		if (slot == AttachmentSlot.VIEWFINDER && !this.hasEvf) {
+			return new float[] {(this.lcd[0] + this.lcd[2]) * 0.5f, (this.lcd[1] + this.lcd[3]) * 0.5f, this.lcd[4]};
+		}
 		float[] d = slot == AttachmentSlot.VIEWFINDER ? this.evfDelta : this.deltas.getOrDefault(
 				slot == AttachmentSlot.FILTER ? AttachmentSlot.LENS : slot, ZERO);
 		return new float[] {slot.socketX + d[0], slot.socketY + d[1], slot.socketZ + d[2]};

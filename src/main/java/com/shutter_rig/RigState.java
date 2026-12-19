@@ -69,6 +69,9 @@ public final class RigState {
 		if (!root.contains(AttachmentSlot.LENS.key, NbtElement.COMPOUND_TYPE)) {
 			root.put(AttachmentSlot.LENS.key, new ItemStack(ModItems.LENS_SIGMA_18_50).writeNbt(new NbtCompound()));
 		}
+		if (!root.contains(AttachmentSlot.CARD.key, NbtElement.COMPOUND_TYPE)) {
+			root.put(AttachmentSlot.CARD.key, new ItemStack(ModItems.SD_CARD_16).writeNbt(new NbtCompound()));   // 새 카메라는 16GB 카드 포함
+		}
 	}
 
 	public static ItemStack get(ItemStack camera, AttachmentSlot slot) {

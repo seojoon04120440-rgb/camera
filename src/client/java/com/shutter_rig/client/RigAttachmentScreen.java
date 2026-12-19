@@ -412,7 +412,7 @@ public class RigAttachmentScreen extends Screen {
 	private static float[] values(RigState.Stats s) {
 		return new float[] {
 				s.rangeAt(s.focalMax),
-				(float) FrameMath.horizontalFovDeg(s.focalMin),
+				(float) FrameMath.horizontalFovDeg(s.frameFocal(s.focalMin)),
 				s.centerMult,
 				s.cooldownTicks / 20.0f,
 				s.bulbRadius,
