@@ -26,7 +26,7 @@ public final class ModItems {
 
 	/** 풀프레임: 같은 렌즈도 화각이 넓어지고 한 방이 셈, 대신 느림. EVF 가 가운데 혹 위. */
 	public static final CameraBodyItem CAMERA_BODY_FF = body("camera_body_ff", new BodySpec("camera_body_ff", "camera_body_ff_base")
-			.sensor(1.53f).damage(1.3f).cooldown(1.2f)
+			.sensor(1.53f).damage(1.3f).cooldown(1.2f).shutterSound(1)
 			.move(AttachmentSlot.FLASH, 0.0f, 2.4f, 0.55f).evf(4.95f, 2.19f, 0.15f).lcdMount(0.0f, 0.0f, 0.4f)
 			.lcd(1.25f, 4.85f, 10.35f, 10.05f, 11.14f).card(16.4f, 7.9f, 8.3f));
 
@@ -38,13 +38,13 @@ public final class ModItems {
 
 	/** 레트로 필름 감성: 단발(연사 없음), 한 방이 가장 셈, 사진에 필름 색감. */
 	public static final CameraBodyItem CAMERA_BODY_FILM = body("camera_body_film", new BodySpec("camera_body_film", "camera_body_film_base")
-			.sensor(1.53f).damage(1.6f).cooldown(1.45f).singleShot().film(1.0f)
+			.sensor(1.53f).damage(1.6f).cooldown(1.45f).singleShot().film(1.0f).shutterSound(2)
 			.move(AttachmentSlot.FLASH, 0.0f, 2.6f, 0.125f).evf(4.95f, 2.04f, -0.65f).lcdMount(0.0f, 0.0f, -0.1f)
 			.lcd(1.35f, 5.05f, 10.05f, 10.25f, 10.64f).card(16.2f, 7.6f, 8.0f));
 
 	/** 시네마 박스: EVF 없음, 탑 핸들 콜드슈에 모니터를 바로 올림, 벌브·광역 특화. */
 	public static final CameraBodyItem CAMERA_BODY_CINE = body("camera_body_cine", new BodySpec("camera_body_cine", "camera_body_cine_base")
-			.sensor(1.53f).noEvf().topHandle().damage(0.85f).cooldown(0.9f).peripheral(1.3f).bulb(1.6f, 0.4f, 3.0f)
+			.sensor(1.53f).noEvf().topHandle().shutterSound(1).damage(0.85f).cooldown(0.9f).peripheral(1.3f).bulb(1.6f, 0.4f, 3.0f)
 			.move(AttachmentSlot.FLASH, 0.0f, 3.0f, -1.0f).move(AttachmentSlot.MONITOR, 0.0f, 1.5f, 1.3f)
 			.lcdMount(0.0f, 0.0f, 0.85f).lcd(1.25f, 4.75f, 10.35f, 10.35f, 11.59f).card(16.3f, 7.0f, 8.4f)
 			.cable(new float[][] {{-2.6f, 20.2f, 7.2f}, {-3.0f, 17.4f, 7.6f}, {-2.6f, 14.4f, 8.0f}, {-1.6f, 11.2f, 8.2f}, {-1.4f, 7.0f, 7.4f}}));

@@ -202,5 +202,7 @@
   "stat.shutter_rig.anamorphic": "Photo widescreen + flare",
   "stat.shutter_rig.bloom": "Photo glow",
   "stat.shutter_rig.mono": "Photo",
-  "tooltip.shutter_rig.not_flash": "Hot-shoe accessory (not a flash)"
+  "tooltip.shutter_rig.not_flash": "Hot-shoe accessory (not a flash)",
+  "subtitles.shutter_rig.shutter_click_heavy": "Heavy shutter clacks",
+  "subtitles.shutter_rig.shutter_click_film": "Film shutter and wind lever"
 }

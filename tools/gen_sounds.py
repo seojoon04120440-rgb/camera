@@ -24,11 +24,13 @@ def tt(sec):
     return np.arange(int(SR * sec)) / SR
 
 
-def bandpass(x, lo, hi, soft=0.15):
-    X = np.fft.rfft(x)
-    f = np.fft.rfftfreq(len(x), 1 / SR)
-    g = np.clip((f - lo * (1 - soft)) / (lo * soft + 1e-9), 0, 1) * np.clip((hi * (1 + soft) - f) / (hi * soft + 1e-9), 0, 1)
-    return np.fft.irfft(X * g, len(x))
+def bandpass(x, lo, hi, order=4):
+    """인과(causal) 버터워스 대역 통과. (예전 FFT 방식은 짧은 소리 끝이 앞으로 말려 와서 딸깍 잡음이 생겼음)"""
+    from scipy.signal import butter, sosfilt
+    hi = min(hi, SR * 0.45)
+    lo = max(lo, 20.0)
+    sos = butter(order, [lo, hi], btype="bandpass", fs=SR, output="sos")
+    return sosfilt(sos, x)
 
 
 def place(buf, sig, at):
@@ -104,7 +106,74 @@ def finish(x, peak=0.89, fade_ms=5):
     return x
 
 
+def resonate(rng, strength=1.0, mid=(1200, 4500), mid_decay=(0.0015, 0.004), hi=(5000, 9000), hi_decay=(0.0005, 0.0015),
+             body=(300, 700), body_decay=(0.004, 0.008), body_gain=0.35, tick=0.6, dur=0.05):
+    """짧게 잦아드는 공진기 묶음을 노이즈 충격으로 때림: 음정이 들리지 않는 둔탁·바삭한 "착"."""
+    from scipy.signal import lfilter
+    n = int(SR * dur)
+    t = np.arange(n) / SR
+    exc = rng.normal(0, 1, n) * np.exp(-t / 0.0004)
+    exc[0] += 3.0
+    out = np.zeros(n)
+    for (lo, hi_f), (dlo, dhi), cnt, gain in ((mid, mid_decay, 12, 1.0), (hi, hi_decay, 7, 0.6), (body, body_decay, 3, body_gain)):
+        for f in np.exp(rng.uniform(np.log(lo), np.log(hi_f), cnt)):
+            r = np.exp(-1.0 / (rng.uniform(dlo, dhi) * SR))
+            w = 2 * np.pi * f / SR
+            y = lfilter([1 - r], [1, -2 * r * np.cos(w), r * r], exc)
+            out += y * gain * rng.uniform(0.6, 1.0)
+    out = out / (np.max(np.abs(out)) + 1e-9)
+    direct = bandpass(exc, 2000, 12000)
+    out = out + direct / (np.max(np.abs(direct)) + 1e-9) * tick
+    out = bandpass(out, 150, 11000)
+    return out / (np.max(np.abs(out)) + 1e-9) * strength
+
+
+def swish(rng, dur, amp, lo=1500, hi=6000):
+    t = tt(dur)
+    x = bandpass(rng.normal(0, 1, len(t)), lo, hi) * np.sin(np.pi * t / dur) ** 2
+    return x / (np.max(np.abs(x)) + 1e-9) * amp
+
+
 # ------------------------------------------------------------------------------------------------
+def shutter_mirrorless(seed):
+    """미러리스 기계식 셔터 "찰칵": 선막+후막(거의 한 번에 들리는 "찰") → 막 재장전 "칵"."""
+    rng = np.random.default_rng(seed)
+    j = rng.uniform(0.93, 1.07)
+    b = np.zeros(int(SR * 0.14))
+    place(b, resonate(rng, 0.65), 0.002)
+    place(b, resonate(rng, 1.0), 0.002 + 0.009 * j)
+    place(b, swish(rng, 0.035 * j, 0.06), 0.02)
+    place(b, resonate(rng, 0.8, mid=(1500, 5200), body_gain=0.25), 0.064 * j)
+    return finish(room(b, rng, 0.08))
+
+
+def shutter_heavy(seed):
+    """풀프레임·시네마: 더 크고 무거운 셔터 "철컥" (막이 크고 바디 울림이 낮음)."""
+    rng = np.random.default_rng(seed)
+    j = rng.uniform(0.94, 1.06)
+    b = np.zeros(int(SR * 0.17))
+    place(b, resonate(rng, 0.8, mid=(900, 3600), body=(220, 520), body_gain=0.55), 0.002)
+    place(b, resonate(rng, 1.0, mid=(900, 3600), body=(220, 520), body_gain=0.55), 0.002 + 0.011 * j)
+    place(b, swish(rng, 0.05 * j, 0.07, 1000, 5000), 0.025)
+    place(b, resonate(rng, 0.85, mid=(1100, 4200), body=(260, 600), body_gain=0.45), 0.085 * j)
+    return finish(room(b, rng, 0.1))
+
+
+def shutter_film(seed):
+    """레트로 필름: 기계식 "찰-칵" 뒤에 필름 감는 레버 "드르륵-착"."""
+    rng = np.random.default_rng(seed)
+    b = np.zeros(int(SR * 0.7))
+    place(b, resonate(rng, 1.0, mid=(1400, 4800), mid_decay=(0.002, 0.005), body_gain=0.3), 0.002)
+    place(b, resonate(rng, 0.7, mid=(1600, 5200), body_gain=0.2), 0.05)
+    at = 0.24
+    while at < 0.56:                                                     # 레버 래칫
+        place(b, resonate(rng, rng.uniform(0.18, 0.28), mid=(2500, 7000), hi=(6000, 10000), body_gain=0.1, tick=0.8, dur=0.02), at)
+        at += rng.uniform(0.016, 0.024)
+    place(b, swish(rng, 0.32, 0.05, 800, 4000), 0.24)
+    place(b, resonate(rng, 0.6, mid=(1300, 4200), body_gain=0.3), 0.585)  # 레버 복귀
+    return finish(room(b, rng, 0.1))
+
+
 def shutter_click(seed):
     rng = np.random.default_rng(seed)
     b = np.zeros(int(SR * 0.17))
@@ -167,15 +236,14 @@ def bulb_burst(seed=41):
     rng = np.random.default_rng(seed)
     d = 1.15
     b = np.zeros(int(SR * d))
-    place(b, impact(rng, 0.8, micro=2), 0.0)                             # 셔터 열림
+    place(b, resonate(rng, 0.8), 0.0)                                    # 셔터 열림
     crack = transient(rng, 0.03, 600, 18000, 0.0035, 1.3)                # 플래시 방전 "탁"
     place(b, crack, 0.018)
-    place(b, modes(rng, 18, 4500, 10500, 0.008, 0.04, 0.12, amp=0.35), 0.018)   # 섬광관 울림
+    place(b, modes(rng, 18, 4500, 10500, 0.003, 0.012, 0.06, amp=0.2), 0.018)   # 섬광관 울림 (짧게)
     th = tt(0.06)
     place(b, np.sin(2 * np.pi * 115 * th) * np.exp(-th / 0.018) * 0.45, 0.018)   # 짧은 충격 (전투감)
-    place(b, impact(rng, 1.0, micro=3), 0.3)                             # 셔터 닫힘
-    place(b, motor_buzz(rng, 0.05, 300, 0.2), 0.32)
-    place(b, impact(rng, 0.5, micro=2), 0.375)
+    place(b, resonate(rng, 1.0), 0.3)                                    # 셔터 닫힘
+    place(b, resonate(rng, 0.6, mid=(1500, 5200), body_gain=0.25), 0.36)
     t = tt(0.62)                                                         # 재충전 고음
     f = 3000 * (9000 / 3000) ** (t / 0.62)
     w = np.sin(2 * np.pi * np.cumsum(f) / SR) * np.clip(t / 0.05, 0, 1) * np.clip((0.62 - t) / 0.08, 0, 1) * 0.12
@@ -190,13 +258,15 @@ def attachment_snap(seed):
     t = tt(d)
     scrape = np.interp(t, np.linspace(0, d, 7), rng.uniform(0.3, 1.0, 7)) * np.clip(t / (d * 0.6), 0, 1)
     place(b, bandpass(rng.normal(0, 1, len(t)), 1800, 9000) * scrape * 0.28, 0.0)   # 마운트 비트는 금속 마찰
-    place(b, impact(rng, 1.0, metal=(3500, 13000), body=(900, 1700), metal_decay=(0.004, 0.03), micro=2), d)  # 잠금 "찰칵"
-    place(b, impact(rng, 0.35, metal=(4000, 12000), micro=1), d + rng.uniform(0.012, 0.02))                  # 핀 자리잡음
+    place(b, resonate(rng, 1.0, mid=(1800, 6000), mid_decay=(0.002, 0.006), body=(500, 1000), body_gain=0.25), d)  # 잠금 "찰칵"
+    place(b, resonate(rng, 0.35, mid=(2500, 7000), body_gain=0.1, dur=0.03), d + rng.uniform(0.012, 0.02))          # 핀 자리잡음
     return finish(room(b, rng), 0.8)
 
 
 SOUNDS = {
-    "shutter_click": [lambda: shutter_click(101), lambda: shutter_click(202), lambda: shutter_click(303)],
+    "shutter_click": [lambda: shutter_mirrorless(101), lambda: shutter_mirrorless(202), lambda: shutter_mirrorless(303)],
+    "shutter_click_heavy": [lambda: shutter_heavy(111), lambda: shutter_heavy(212), lambda: shutter_heavy(313)],
+    "shutter_click_film": [lambda: shutter_film(121), lambda: shutter_film(222)],
     "shutter_focus_beep": [focus_beep],
     "lens_zoom": [lens_zoom],
     "flash_capacitor_whine": [capacitor_whine],
@@ -235,7 +305,7 @@ def main():
     # 연사 데모: 브이로그 바디 쿨다운(0.2초) 간격으로 셔터 5번
     burst = np.zeros(int(SR * 1.1))
     for k in range(5):
-        place(burst, SOUNDS["shutter_click"][k % 3](), 0.2 * k)
+        place(burst, SOUNDS["shutter_click"][k % 3](), 0.2 * k)   # 브이로그 바디
     demo.append(burst * 0.9)
     os.makedirs(os.path.join(ROOT, "build/preview"), exist_ok=True)
     write_ogg(np.concatenate(demo), os.path.join(ROOT, "build/preview/sound_demo.ogg"))

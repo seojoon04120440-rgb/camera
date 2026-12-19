@@ -16,6 +16,36 @@
       }
     ]
   },
+  "shutter_click_heavy": {
+    "subtitle": "subtitles.shutter_rig.shutter_click_heavy",
+    "sounds": [
+      {
+        "name": "shutter_rig:shutter_click_heavy",
+        "stream": false
+      },
+      {
+        "name": "shutter_rig:shutter_click_heavy_2",
+        "stream": false
+      },
+      {
+        "name": "shutter_rig:shutter_click_heavy_3",
+        "stream": false
+      }
+    ]
+  },
+  "shutter_click_film": {
+    "subtitle": "subtitles.shutter_rig.shutter_click_film",
+    "sounds": [
+      {
+        "name": "shutter_rig:shutter_click_film",
+        "stream": false
+      },
+      {
+        "name": "shutter_rig:shutter_click_film_2",
+        "stream": false
+      }
+    ]
+  },
   "shutter_focus_beep": {
     "subtitle": "subtitles.shutter_rig.shutter_focus_beep",
     "sounds": [

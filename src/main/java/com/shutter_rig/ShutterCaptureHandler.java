@@ -154,7 +154,7 @@ public final class ShutterCaptureHandler {
 		RigState.incrementShutter(camera);
 
 		// 촬영자 본인은 클라이언트에서 즉시 재생하므로 제외하고 주변에 셔터음
-		world.playSound(player, eye.x, eye.y, eye.z, ModSounds.SHUTTER_CLICK, SoundCategory.PLAYERS, 0.9f,
+		world.playSound(player, eye.x, eye.y, eye.z, ModSounds.shutterFor(RigState.body(camera)), SoundCategory.PLAYERS, 0.9f,
 				0.95f + world.random.nextFloat() * 0.1f);
 
 		ModPackets.CaptureFx fx = new ModPackets.CaptureFx();

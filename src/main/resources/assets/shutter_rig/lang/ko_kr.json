@@ -202,5 +202,7 @@
   "stat.shutter_rig.anamorphic": "사진 와이드·플레어",
   "stat.shutter_rig.bloom": "사진 빛 번짐",
   "stat.shutter_rig.mono": "사진",
-  "tooltip.shutter_rig.not_flash": "핫슈 부품 (플래시 아님)"
+  "tooltip.shutter_rig.not_flash": "핫슈 부품 (플래시 아님)",
+  "subtitles.shutter_rig.shutter_click_heavy": "큰 셔터 철컥",
+  "subtitles.shutter_rig.shutter_click_film": "필름 셔터와 레버"
 }

@@ -36,6 +36,8 @@ public final class BodySpec {
 	public boolean builtinTopPlate = false;
 	/** 사진 색감: 0 = 디지털, 1 = 필름 (따뜻한 색, 들뜬 검정, 입자). */
 	public float filmLook = 0.0f;
+	/** 셔터 소리: 0 = 미러리스 "찰칵", 1 = 큰 셔터 "철컥", 2 = 필름(레버 감기 포함). */
+	public int shutterSound = 0;
 	/** 뒷면 LCD 유리 (바디 좌표 px): x0, y0, x1, y1, 앞면 z. */
 	public float[] lcd = {1.25f, 4.85f, 10.35f, 10.05f, 10.74f};
 	/** SD 카드 덮개 (바디 좌표, 구성 화면 노드). */
@@ -64,6 +66,7 @@ public final class BodySpec {
 	public BodySpec cage() { this.cageFit = true; return this; }
 	public BodySpec topHandle() { this.builtinTopPlate = true; return this; }
 	public BodySpec film(float amount) { this.filmLook = amount; return this; }
+	public BodySpec shutterSound(int kind) { this.shutterSound = kind; return this; }
 	public BodySpec lcd(float x0, float y0, float x1, float y1, float z) { this.lcd = new float[] {x0, y0, x1, y1, z}; return this; }
 	public BodySpec card(float x, float y, float z) { this.cardSocket = new float[] {x, y, z}; return this; }
 	public BodySpec cable(float[][] via) { this.cableVia = via; return this; }

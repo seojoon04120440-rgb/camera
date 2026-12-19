@@ -267,7 +267,7 @@ public final class ShutterRigClient implements ClientModInitializer {
 			return;
 		}
 		float focal = ClientRigState.focal(stats);
-		client.getSoundManager().play(PositionedSoundInstance.master(ModSounds.SHUTTER_CLICK, 1.0f, 0.9f));
+		client.getSoundManager().play(PositionedSoundInstance.master(ModSounds.shutterFor(RigState.body(cam)), 1.0f, 0.9f));
 		ClientRigState.lastShotNanos = System.nanoTime();
 		ClientRigState.flash(stats.hasFlash ? 0.85f : 0.42f, 80);
 		ClientRigState.cooldownEnd = ClientRigState.ticks + stats.cooldownTicks;   // 예측 (서버 sync 로 보정)
@@ -293,7 +293,7 @@ public final class ShutterRigClient implements ClientModInitializer {
 			return;
 		}
 		float focal = ClientRigState.focal(stats);
-		client.getSoundManager().play(PositionedSoundInstance.master(ModSounds.SHUTTER_CLICK, 1.0f, 0.9f));
+		client.getSoundManager().play(PositionedSoundInstance.master(ModSounds.shutterFor(RigState.body(cam)), 1.0f, 0.9f));
 		ClientRigState.lastShotNanos = System.nanoTime();
 		ClientRigState.cooldownEnd = ClientRigState.ticks + ShutterCaptureHandler.PHOTO_COOLDOWN;
 		ClientRigState.cooldownTotal = ShutterCaptureHandler.PHOTO_COOLDOWN;
