@@ -1,0 +1,29 @@
+{
+  "fabric:load_conditions": [
+    {
+      "condition": "fabric:all_mods_loaded",
+      "values": [
+        "create"
+      ]
+    }
+  ],
+  "type": "create:mechanical_crafting",
+  "acceptMirrored": false,
+  "key": {
+    "G": {
+      "item": "minecraft:glass_pane"
+    },
+    "R": {
+      "item": "minecraft:leather"
+    }
+  },
+  "pattern": [
+    "RRR",
+    "R R",
+    "RGR"
+  ],
+  "result": {
+    "count": 1,
+    "item": "shutter_rig:finder_eyecup"
+  }
+}

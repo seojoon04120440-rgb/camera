@@ -44,6 +44,45 @@ J 키로 **사진 모드**로 바꾸면 실제 스크린샷이 찍혀 저장됩�
 
 카메라를 처음 만들면 기본 렌즈가 끼워져 있습니다. 렌즈를 빼면 촬영할 수 없습니다.
 
+## 만들기 (Create 연동)
+
+Create 가 설치돼 있으면 **기계식 조합기 + Create 가공 라인** 레시피가 쓰이고, 없으면 바닐라 작업대 레시피로 자동 전환됩니다
+(`fabric:load_conditions`, Create 는 `recommends` 라 없어도 실행됨).
+
+| 재료 | 만드는 법 |
+|---|---|
+| 광학 유리 원판 ×2 | 혼합기 (**가열**): 유리 2 + 석영 |
+| 렌즈 엘리먼트 | 광학 유리 원판 → **사포 연마** |
+| 조리개 날 ×4 | 철판 → **기계톱** |
+| 초점 헬리코이드 ×2 | 황동 주괴 → **기계톱** |
+| 포컬플레인 셔터 유닛 | **조립 라인** 황동판: [조리개 날 → 레드스톤 → 프레스] ×3 |
+| 이미지 센서 | **조립 라인** 연마된 장밋빛 석영: [금판 → 자수정 조각(컬러 필터) → 프레스] ×2 |
+
+기계식 조합기 (N 철판, B 황동판, L 렌즈 엘리먼트, H 헬리코이드, A 조리개 날, P 정밀 기계장치, E 진공관)
+
+```
+카메라 바디        표준 렌즈   망원 렌즈   초광각    매크로    스피드라이트  클립온
+  . . D . .        N L N       N L N       L L L     Q L Q     G G G         G E G
+  N N E N N        H A H       H L H       N L N     Q A Q     N E N         N T N
+  G S I P N        N P N       N S N       H A H     H P H     N T N         . B .
+  N N C N N        N L N       H A H       N P N     Q L Q     N R N
+                   . B .       N P N       . B .     . B .     . B .
+                               N L N
+                               . B .
+D 돌 버튼 · G 착색 유리 · S 셔터 유닛 · I 이미지 센서 · C 황동 케이스
+망원 S 망원경 · 매크로 Q 석영 · 플래시 G 유리판, T 발광석(클립온은 발광석 가루), R 레드스톤
+
+슈팅 그립     리그 케이지       LCD 루페          대형 아이컵
+. B .         N N N N N         N N N N N         R R R
+N C N         N . . . N         N . . . N         R . R
+L E L         N . . . N         N N L N N         R G R
+L N L         A A A A A         . H L H .
+. L .                           . . R . .
+C 톱니바퀴 · L 가죽 · A 안산암 합금 · R 가죽 · G 유리판
+```
+
+레시피 JSON 은 `tools/gen_recipes.py` 로 다시 만들 수 있습니다.
+
 ## 빌드
 
 ```
@@ -80,6 +119,7 @@ src/client/java/com/shutter_rig/mixin/client/
   MouseMixin           휠 = 줌 링, 줌 배율만큼 감도 감소
 tools/gen_assets.py    3D 모델(JSON)·텍스처·파티클·아이콘 생성 (--preview 로 미리보기 렌더)
 tools/gen_sounds.py    사운드 합성 (numpy + ffmpeg)
+tools/gen_recipes.py   레시피 (Create 기계식 조합·가공 라인 + 바닐라 대체)
 ```
 
 ### 3D 모델 / 소켓 분리

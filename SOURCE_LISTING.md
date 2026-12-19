@@ -1,5 +1,5 @@
 # ShutterRig 전체 소스 (요청한 출력 순서)
-형상 JSON(`models/item/rig/*.json`, 바디 127개 + 파츠 518개 큐브)은 수천 줄이라 여기에 펼치지 않고, 그것을 그대로 만들어 내는 `tools/gen_assets.py` 를 마지막에 실었습니다. 실제 파일은 zip 안에 모두 들어 있습니다.
+형상 JSON(`models/item/rig/*.json`)은 수천 줄이라 펼치지 않고, 그것을 만드는 `tools/gen_assets.py` 를 실었습니다. 재료 아이템 모델은 모두 `lens_element.json` 과 같은 형식(item/generated)입니다.
 
 ## `gradle.properties`
 
@@ -15,7 +15,7 @@ loader_version=0.15.11
 loom_version=1.5.4
 
 # Mod Properties
-mod_version=1.0.0
+mod_version=1.1.0
 maven_group=com.shutter_rig
 archives_base_name=shutter_rig
 
@@ -142,6 +142,9 @@ rootProject.name = 'shutter_rig'
     "minecraft": "~${minecraft_version}",
     "java": ">=17",
     "fabric-api": "*"
+  },
+  "recommends": {
+    "create": "*"
   }
 }
 ```
@@ -332,6 +335,25 @@ public final class ModItems {
 			GRIP_SHOOTING, GRIP_CAGE,
 			FINDER_LOUPE, FINDER_EYECUP);
 
+	// --- Create 가공 재료 (레시피는 Create 가 있을 때만 로딩, data/shutter_rig/recipes/create/) -------
+	/** 광학 유리 원판: 유리 2 + 석영, 가열 혼합. */
+	public static final Item OPTICAL_GLASS_BLANK = material("optical_glass_blank");
+	/** 렌즈 엘리먼트: 광학 유리 원판을 사포 연마. */
+	public static final Item LENS_ELEMENT = material("lens_element");
+	/** 조리개 날: 철판을 기계톱으로 절단. */
+	public static final Item APERTURE_BLADE = material("aperture_blade");
+	/** 줌·초점 헬리코이드: 황동 주괴를 기계톱으로 나사 가공. */
+	public static final Item LENS_HELICOID = material("lens_helicoid");
+	/** 포컬플레인 셔터 유닛 (조립 라인 중간 단계 / 완성). */
+	public static final Item INCOMPLETE_SHUTTER_UNIT = material("incomplete_shutter_unit");
+	public static final Item SHUTTER_UNIT = material("shutter_unit");
+	/** 이미지 센서 (조립 라인 중간 단계 / 완성). */
+	public static final Item INCOMPLETE_IMAGE_SENSOR = material("incomplete_image_sensor");
+	public static final Item IMAGE_SENSOR = material("image_sensor");
+
+	public static final List<Item> MATERIALS = List.of(
+			OPTICAL_GLASS_BLANK, LENS_ELEMENT, APERTURE_BLADE, LENS_HELICOID, SHUTTER_UNIT, IMAGE_SENSOR);
+
 	public static final ItemGroup GROUP = Registry.register(Registries.ITEM_GROUP, ShutterRigMod.id("main"),
 			FabricItemGroup.builder()
 					.icon(ModItems::kitStack)
@@ -339,6 +361,9 @@ public final class ModItems {
 					.entries((context, entries) -> {
 						entries.add(kitStack());
 						for (AttachmentItem item : ATTACHMENTS) {
+							entries.add(new ItemStack(item));
+						}
+						for (Item item : MATERIALS) {
 							entries.add(new ItemStack(item));
 						}
 					})
@@ -356,6 +381,10 @@ public final class ModItems {
 
 	private static AttachmentItem attachment(String name, AttachmentSlot slot, Rarity rarity, AttachmentItem.Spec spec) {
 		return register(name, new AttachmentItem(new Item.Settings().maxCount(1).rarity(rarity), slot, spec, name));
+	}
+
+	private static Item material(String name) {
+		return register(name, new Item(new Item.Settings()));
 	}
 
 	private static <T extends Item> T register(String name, T item) {
@@ -5217,6 +5246,17 @@ public abstract class MouseMixin {
 }
 ```
 
+## `src/main/resources/assets/shutter_rig/models/item/lens_element.json`
+
+```json
+{
+  "parent": "minecraft:item/generated",
+  "textures": {
+    "layer0": "shutter_rig:item/lens_element"
+  }
+}
+```
+
 ## `src/main/resources/assets/shutter_rig/particles/focus_bracket.json`
 
 ```json
@@ -5231,6 +5271,17 @@ public abstract class MouseMixin {
 
 ```json
 {
+  "fabric:load_conditions": [
+    {
+      "condition": "fabric:not",
+      "value": {
+        "condition": "fabric:all_mods_loaded",
+        "values": [
+          "create"
+        ]
+      }
+    }
+  ],
   "type": "minecraft:crafting_shaped",
   "category": "equipment",
   "pattern": [
@@ -5266,6 +5317,17 @@ public abstract class MouseMixin {
 
 ```json
 {
+  "fabric:load_conditions": [
+    {
+      "condition": "fabric:not",
+      "value": {
+        "condition": "fabric:all_mods_loaded",
+        "values": [
+          "create"
+        ]
+      }
+    }
+  ],
   "type": "minecraft:crafting_shaped",
   "category": "equipment",
   "pattern": [
@@ -5292,6 +5354,17 @@ public abstract class MouseMixin {
 
 ```json
 {
+  "fabric:load_conditions": [
+    {
+      "condition": "fabric:not",
+      "value": {
+        "condition": "fabric:all_mods_loaded",
+        "values": [
+          "create"
+        ]
+      }
+    }
+  ],
   "type": "minecraft:crafting_shaped",
   "category": "equipment",
   "pattern": [
@@ -5321,6 +5394,17 @@ public abstract class MouseMixin {
 
 ```json
 {
+  "fabric:load_conditions": [
+    {
+      "condition": "fabric:not",
+      "value": {
+        "condition": "fabric:all_mods_loaded",
+        "values": [
+          "create"
+        ]
+      }
+    }
+  ],
   "type": "minecraft:crafting_shaped",
   "category": "equipment",
   "pattern": [
@@ -5352,6 +5436,17 @@ public abstract class MouseMixin {
 
 ```json
 {
+  "fabric:load_conditions": [
+    {
+      "condition": "fabric:not",
+      "value": {
+        "condition": "fabric:all_mods_loaded",
+        "values": [
+          "create"
+        ]
+      }
+    }
+  ],
   "type": "minecraft:crafting_shaped",
   "category": "equipment",
   "pattern": [
@@ -5387,6 +5482,17 @@ public abstract class MouseMixin {
 
 ```json
 {
+  "fabric:load_conditions": [
+    {
+      "condition": "fabric:not",
+      "value": {
+        "condition": "fabric:all_mods_loaded",
+        "values": [
+          "create"
+        ]
+      }
+    }
+  ],
   "type": "minecraft:crafting_shaped",
   "category": "equipment",
   "pattern": [
@@ -5413,6 +5519,17 @@ public abstract class MouseMixin {
 
 ```json
 {
+  "fabric:load_conditions": [
+    {
+      "condition": "fabric:not",
+      "value": {
+        "condition": "fabric:all_mods_loaded",
+        "values": [
+          "create"
+        ]
+      }
+    }
+  ],
   "type": "minecraft:crafting_shaped",
   "category": "equipment",
   "pattern": [
@@ -5442,6 +5559,17 @@ public abstract class MouseMixin {
 
 ```json
 {
+  "fabric:load_conditions": [
+    {
+      "condition": "fabric:not",
+      "value": {
+        "condition": "fabric:all_mods_loaded",
+        "values": [
+          "create"
+        ]
+      }
+    }
+  ],
   "type": "minecraft:crafting_shaped",
   "category": "equipment",
   "pattern": [
@@ -5474,6 +5602,17 @@ public abstract class MouseMixin {
 
 ```json
 {
+  "fabric:load_conditions": [
+    {
+      "condition": "fabric:not",
+      "value": {
+        "condition": "fabric:all_mods_loaded",
+        "values": [
+          "create"
+        ]
+      }
+    }
+  ],
   "type": "minecraft:crafting_shaped",
   "category": "equipment",
   "pattern": [
@@ -5503,6 +5642,17 @@ public abstract class MouseMixin {
 
 ```json
 {
+  "fabric:load_conditions": [
+    {
+      "condition": "fabric:not",
+      "value": {
+        "condition": "fabric:all_mods_loaded",
+        "values": [
+          "create"
+        ]
+      }
+    }
+  ],
   "type": "minecraft:crafting_shaped",
   "category": "equipment",
   "pattern": [
@@ -5535,6 +5685,17 @@ public abstract class MouseMixin {
 
 ```json
 {
+  "fabric:load_conditions": [
+    {
+      "condition": "fabric:not",
+      "value": {
+        "condition": "fabric:all_mods_loaded",
+        "values": [
+          "create"
+        ]
+      }
+    }
+  ],
   "type": "minecraft:crafting_shaped",
   "category": "equipment",
   "pattern": [
@@ -5559,6 +5720,787 @@ public abstract class MouseMixin {
   "result": {
     "item": "shutter_rig:lens_wide",
     "count": 1
+  }
+}
+```
+
+## `src/main/resources/data/shutter_rig/recipes/create/cutting/aperture_blade.json`
+
+```json
+{
+  "fabric:load_conditions": [
+    {
+      "condition": "fabric:all_mods_loaded",
+      "values": [
+        "create"
+      ]
+    }
+  ],
+  "type": "create:cutting",
+  "ingredients": [
+    {
+      "tag": "c:iron_plates"
+    }
+  ],
+  "processingTime": 100,
+  "results": [
+    {
+      "count": 4,
+      "item": "shutter_rig:aperture_blade"
+    }
+  ]
+}
+```
+
+## `src/main/resources/data/shutter_rig/recipes/create/cutting/lens_helicoid.json`
+
+```json
+{
+  "fabric:load_conditions": [
+    {
+      "condition": "fabric:all_mods_loaded",
+      "values": [
+        "create"
+      ]
+    }
+  ],
+  "type": "create:cutting",
+  "ingredients": [
+    {
+      "tag": "c:brass_ingots"
+    }
+  ],
+  "processingTime": 150,
+  "results": [
+    {
+      "count": 2,
+      "item": "shutter_rig:lens_helicoid"
+    }
+  ]
+}
+```
+
+## `src/main/resources/data/shutter_rig/recipes/create/mechanical_crafting/camera_body.json`
+
+```json
+{
+  "fabric:load_conditions": [
+    {
+      "condition": "fabric:all_mods_loaded",
+      "values": [
+        "create"
+      ]
+    }
+  ],
+  "type": "create:mechanical_crafting",
+  "acceptMirrored": false,
+  "key": {
+    "C": {
+      "item": "create:brass_casing"
+    },
+    "D": {
+      "item": "minecraft:stone_button"
+    },
+    "E": {
+      "item": "create:electron_tube"
+    },
+    "G": {
+      "item": "minecraft:tinted_glass"
+    },
+    "I": {
+      "item": "shutter_rig:image_sensor"
+    },
+    "N": {
+      "item": "create:iron_sheet"
+    },
+    "P": {
+      "item": "create:precision_mechanism"
+    },
+    "S": {
+      "item": "shutter_rig:shutter_unit"
+    }
+  },
+  "pattern": [
+    "  D  ",
+    "NNENN",
+    "GSIPN",
+    "NNCNN"
+  ],
+  "result": {
+    "count": 1,
+    "item": "shutter_rig:camera_body"
+  }
+}
+```
+
+## `src/main/resources/data/shutter_rig/recipes/create/mechanical_crafting/finder_eyecup.json`
+
+```json
+{
+  "fabric:load_conditions": [
+    {
+      "condition": "fabric:all_mods_loaded",
+      "values": [
+        "create"
+      ]
+    }
+  ],
+  "type": "create:mechanical_crafting",
+  "acceptMirrored": false,
+  "key": {
+    "G": {
+      "item": "minecraft:glass_pane"
+    },
+    "R": {
+      "item": "minecraft:leather"
+    }
+  },
+  "pattern": [
+    "RRR",
+    "R R",
+    "RGR"
+  ],
+  "result": {
+    "count": 1,
+    "item": "shutter_rig:finder_eyecup"
+  }
+}
+```
+
+## `src/main/resources/data/shutter_rig/recipes/create/mechanical_crafting/finder_loupe.json`
+
+```json
+{
+  "fabric:load_conditions": [
+    {
+      "condition": "fabric:all_mods_loaded",
+      "values": [
+        "create"
+      ]
+    }
+  ],
+  "type": "create:mechanical_crafting",
+  "acceptMirrored": false,
+  "key": {
+    "H": {
+      "item": "shutter_rig:lens_helicoid"
+    },
+    "L": {
+      "item": "shutter_rig:lens_element"
+    },
+    "N": {
+      "item": "create:iron_sheet"
+    },
+    "R": {
+      "item": "minecraft:leather"
+    }
+  },
+  "pattern": [
+    "NNNNN",
+    "N   N",
+    "NNLNN",
+    " HLH ",
+    "  R  "
+  ],
+  "result": {
+    "count": 1,
+    "item": "shutter_rig:finder_loupe"
+  }
+}
+```
+
+## `src/main/resources/data/shutter_rig/recipes/create/mechanical_crafting/flash_mini.json`
+
+```json
+{
+  "fabric:load_conditions": [
+    {
+      "condition": "fabric:all_mods_loaded",
+      "values": [
+        "create"
+      ]
+    }
+  ],
+  "type": "create:mechanical_crafting",
+  "acceptMirrored": false,
+  "key": {
+    "B": {
+      "item": "create:brass_sheet"
+    },
+    "E": {
+      "item": "create:electron_tube"
+    },
+    "G": {
+      "item": "minecraft:glass_pane"
+    },
+    "N": {
+      "item": "create:iron_sheet"
+    },
+    "T": {
+      "item": "minecraft:glowstone_dust"
+    }
+  },
+  "pattern": [
+    "GEG",
+    "NTN",
+    " B "
+  ],
+  "result": {
+    "count": 1,
+    "item": "shutter_rig:flash_mini"
+  }
+}
+```
+
+## `src/main/resources/data/shutter_rig/recipes/create/mechanical_crafting/flash_speedlite.json`
+
+```json
+{
+  "fabric:load_conditions": [
+    {
+      "condition": "fabric:all_mods_loaded",
+      "values": [
+        "create"
+      ]
+    }
+  ],
+  "type": "create:mechanical_crafting",
+  "acceptMirrored": false,
+  "key": {
+    "B": {
+      "item": "create:brass_sheet"
+    },
+    "E": {
+      "item": "create:electron_tube"
+    },
+    "G": {
+      "item": "minecraft:glass_pane"
+    },
+    "N": {
+      "item": "create:iron_sheet"
+    },
+    "R": {
+      "item": "minecraft:redstone"
+    },
+    "T": {
+      "item": "minecraft:glowstone"
+    }
+  },
+  "pattern": [
+    "GGG",
+    "NEN",
+    "NTN",
+    "NRN",
+    " B "
+  ],
+  "result": {
+    "count": 1,
+    "item": "shutter_rig:flash_speedlite"
+  }
+}
+```
+
+## `src/main/resources/data/shutter_rig/recipes/create/mechanical_crafting/grip_cage.json`
+
+```json
+{
+  "fabric:load_conditions": [
+    {
+      "condition": "fabric:all_mods_loaded",
+      "values": [
+        "create"
+      ]
+    }
+  ],
+  "type": "create:mechanical_crafting",
+  "acceptMirrored": false,
+  "key": {
+    "A": {
+      "item": "create:andesite_alloy"
+    },
+    "N": {
+      "item": "create:iron_sheet"
+    }
+  },
+  "pattern": [
+    "NNNNN",
+    "N   N",
+    "N   N",
+    "AAAAA"
+  ],
+  "result": {
+    "count": 1,
+    "item": "shutter_rig:grip_cage"
+  }
+}
+```
+
+## `src/main/resources/data/shutter_rig/recipes/create/mechanical_crafting/grip_shooting.json`
+
+```json
+{
+  "fabric:load_conditions": [
+    {
+      "condition": "fabric:all_mods_loaded",
+      "values": [
+        "create"
+      ]
+    }
+  ],
+  "type": "create:mechanical_crafting",
+  "acceptMirrored": false,
+  "key": {
+    "B": {
+      "item": "create:brass_sheet"
+    },
+    "C": {
+      "item": "create:cogwheel"
+    },
+    "E": {
+      "item": "create:electron_tube"
+    },
+    "L": {
+      "item": "minecraft:leather"
+    },
+    "N": {
+      "item": "create:iron_sheet"
+    }
+  },
+  "pattern": [
+    " B ",
+    "NCN",
+    "LEL",
+    "LNL",
+    " L "
+  ],
+  "result": {
+    "count": 1,
+    "item": "shutter_rig:grip_shooting"
+  }
+}
+```
+
+## `src/main/resources/data/shutter_rig/recipes/create/mechanical_crafting/lens_macro.json`
+
+```json
+{
+  "fabric:load_conditions": [
+    {
+      "condition": "fabric:all_mods_loaded",
+      "values": [
+        "create"
+      ]
+    }
+  ],
+  "type": "create:mechanical_crafting",
+  "acceptMirrored": false,
+  "key": {
+    "A": {
+      "item": "shutter_rig:aperture_blade"
+    },
+    "B": {
+      "item": "create:brass_sheet"
+    },
+    "H": {
+      "item": "shutter_rig:lens_helicoid"
+    },
+    "L": {
+      "item": "shutter_rig:lens_element"
+    },
+    "P": {
+      "item": "create:precision_mechanism"
+    },
+    "Q": {
+      "item": "minecraft:quartz"
+    }
+  },
+  "pattern": [
+    "QLQ",
+    "QAQ",
+    "HPH",
+    "QLQ",
+    " B "
+  ],
+  "result": {
+    "count": 1,
+    "item": "shutter_rig:lens_macro"
+  }
+}
+```
+
+## `src/main/resources/data/shutter_rig/recipes/create/mechanical_crafting/lens_sigma_18_50.json`
+
+```json
+{
+  "fabric:load_conditions": [
+    {
+      "condition": "fabric:all_mods_loaded",
+      "values": [
+        "create"
+      ]
+    }
+  ],
+  "type": "create:mechanical_crafting",
+  "acceptMirrored": false,
+  "key": {
+    "A": {
+      "item": "shutter_rig:aperture_blade"
+    },
+    "B": {
+      "item": "create:brass_sheet"
+    },
+    "H": {
+      "item": "shutter_rig:lens_helicoid"
+    },
+    "L": {
+      "item": "shutter_rig:lens_element"
+    },
+    "N": {
+      "item": "create:iron_sheet"
+    },
+    "P": {
+      "item": "create:precision_mechanism"
+    }
+  },
+  "pattern": [
+    "NLN",
+    "HAH",
+    "NPN",
+    "NLN",
+    " B "
+  ],
+  "result": {
+    "count": 1,
+    "item": "shutter_rig:lens_sigma_18_50"
+  }
+}
+```
+
+## `src/main/resources/data/shutter_rig/recipes/create/mechanical_crafting/lens_telephoto.json`
+
+```json
+{
+  "fabric:load_conditions": [
+    {
+      "condition": "fabric:all_mods_loaded",
+      "values": [
+        "create"
+      ]
+    }
+  ],
+  "type": "create:mechanical_crafting",
+  "acceptMirrored": false,
+  "key": {
+    "A": {
+      "item": "shutter_rig:aperture_blade"
+    },
+    "B": {
+      "item": "create:brass_sheet"
+    },
+    "H": {
+      "item": "shutter_rig:lens_helicoid"
+    },
+    "L": {
+      "item": "shutter_rig:lens_element"
+    },
+    "N": {
+      "item": "create:iron_sheet"
+    },
+    "P": {
+      "item": "create:precision_mechanism"
+    },
+    "S": {
+      "item": "minecraft:spyglass"
+    }
+  },
+  "pattern": [
+    "NLN",
+    "HLH",
+    "NSN",
+    "HAH",
+    "NPN",
+    "NLN",
+    " B "
+  ],
+  "result": {
+    "count": 1,
+    "item": "shutter_rig:lens_telephoto"
+  }
+}
+```
+
+## `src/main/resources/data/shutter_rig/recipes/create/mechanical_crafting/lens_wide.json`
+
+```json
+{
+  "fabric:load_conditions": [
+    {
+      "condition": "fabric:all_mods_loaded",
+      "values": [
+        "create"
+      ]
+    }
+  ],
+  "type": "create:mechanical_crafting",
+  "acceptMirrored": false,
+  "key": {
+    "A": {
+      "item": "shutter_rig:aperture_blade"
+    },
+    "B": {
+      "item": "create:brass_sheet"
+    },
+    "H": {
+      "item": "shutter_rig:lens_helicoid"
+    },
+    "L": {
+      "item": "shutter_rig:lens_element"
+    },
+    "N": {
+      "item": "create:iron_sheet"
+    },
+    "P": {
+      "item": "create:precision_mechanism"
+    }
+  },
+  "pattern": [
+    "LLL",
+    "NLN",
+    "HAH",
+    "NPN",
+    " B "
+  ],
+  "result": {
+    "count": 1,
+    "item": "shutter_rig:lens_wide"
+  }
+}
+```
+
+## `src/main/resources/data/shutter_rig/recipes/create/mixing/optical_glass_blank.json`
+
+```json
+{
+  "fabric:load_conditions": [
+    {
+      "condition": "fabric:all_mods_loaded",
+      "values": [
+        "create"
+      ]
+    }
+  ],
+  "type": "create:mixing",
+  "heatRequirement": "heated",
+  "ingredients": [
+    {
+      "item": "minecraft:glass"
+    },
+    {
+      "item": "minecraft:glass"
+    },
+    {
+      "item": "minecraft:quartz"
+    }
+  ],
+  "results": [
+    {
+      "count": 2,
+      "item": "shutter_rig:optical_glass_blank"
+    }
+  ]
+}
+```
+
+## `src/main/resources/data/shutter_rig/recipes/create/sandpaper_polishing/lens_element.json`
+
+```json
+{
+  "fabric:load_conditions": [
+    {
+      "condition": "fabric:all_mods_loaded",
+      "values": [
+        "create"
+      ]
+    }
+  ],
+  "type": "create:sandpaper_polishing",
+  "ingredients": [
+    {
+      "item": "shutter_rig:optical_glass_blank"
+    }
+  ],
+  "results": [
+    {
+      "item": "shutter_rig:lens_element"
+    }
+  ]
+}
+```
+
+## `src/main/resources/data/shutter_rig/recipes/create/sequenced_assembly/image_sensor.json`
+
+```json
+{
+  "fabric:load_conditions": [
+    {
+      "condition": "fabric:all_mods_loaded",
+      "values": [
+        "create"
+      ]
+    }
+  ],
+  "type": "create:sequenced_assembly",
+  "ingredient": {
+    "item": "create:polished_rose_quartz"
+  },
+  "loops": 2,
+  "results": [
+    {
+      "chance": 100.0,
+      "item": "shutter_rig:image_sensor"
+    },
+    {
+      "chance": 8.0,
+      "item": "create:polished_rose_quartz"
+    },
+    {
+      "chance": 4.0,
+      "item": "minecraft:amethyst_shard"
+    }
+  ],
+  "sequence": [
+    {
+      "type": "create:deploying",
+      "ingredients": [
+        {
+          "item": "shutter_rig:incomplete_image_sensor"
+        },
+        {
+          "tag": "c:gold_plates"
+        }
+      ],
+      "results": [
+        {
+          "item": "shutter_rig:incomplete_image_sensor"
+        }
+      ]
+    },
+    {
+      "type": "create:deploying",
+      "ingredients": [
+        {
+          "item": "shutter_rig:incomplete_image_sensor"
+        },
+        {
+          "item": "minecraft:amethyst_shard"
+        }
+      ],
+      "results": [
+        {
+          "item": "shutter_rig:incomplete_image_sensor"
+        }
+      ]
+    },
+    {
+      "type": "create:pressing",
+      "ingredients": [
+        {
+          "item": "shutter_rig:incomplete_image_sensor"
+        }
+      ],
+      "results": [
+        {
+          "item": "shutter_rig:incomplete_image_sensor"
+        }
+      ]
+    }
+  ],
+  "transitionalItem": {
+    "item": "shutter_rig:incomplete_image_sensor"
+  }
+}
+```
+
+## `src/main/resources/data/shutter_rig/recipes/create/sequenced_assembly/shutter_unit.json`
+
+```json
+{
+  "fabric:load_conditions": [
+    {
+      "condition": "fabric:all_mods_loaded",
+      "values": [
+        "create"
+      ]
+    }
+  ],
+  "type": "create:sequenced_assembly",
+  "ingredient": {
+    "tag": "c:brass_plates"
+  },
+  "loops": 3,
+  "results": [
+    {
+      "chance": 100.0,
+      "item": "shutter_rig:shutter_unit"
+    },
+    {
+      "chance": 6.0,
+      "item": "create:brass_sheet"
+    },
+    {
+      "chance": 4.0,
+      "item": "shutter_rig:aperture_blade"
+    }
+  ],
+  "sequence": [
+    {
+      "type": "create:deploying",
+      "ingredients": [
+        {
+          "item": "shutter_rig:incomplete_shutter_unit"
+        },
+        {
+          "item": "shutter_rig:aperture_blade"
+        }
+      ],
+      "results": [
+        {
+          "item": "shutter_rig:incomplete_shutter_unit"
+        }
+      ]
+    },
+    {
+      "type": "create:deploying",
+      "ingredients": [
+        {
+          "item": "shutter_rig:incomplete_shutter_unit"
+        },
+        {
+          "item": "minecraft:redstone"
+        }
+      ],
+      "results": [
+        {
+          "item": "shutter_rig:incomplete_shutter_unit"
+        }
+      ]
+    },
+    {
+      "type": "create:pressing",
+      "ingredients": [
+        {
+          "item": "shutter_rig:incomplete_shutter_unit"
+        }
+      ],
+      "results": [
+        {
+          "item": "shutter_rig:incomplete_shutter_unit"
+        }
+      ]
+    }
+  ],
+  "transitionalItem": {
+    "item": "shutter_rig:incomplete_shutter_unit"
   }
 }
 ```
@@ -5630,7 +6572,15 @@ public abstract class MouseMixin {
   "subtitles.shutter_rig.lens_zoom": "Lens zooms",
   "subtitles.shutter_rig.flash_capacitor_whine": "Flash charges",
   "subtitles.shutter_rig.bulb_exposure_burst": "Bulb exposure bursts",
-  "subtitles.shutter_rig.attachment_snap": "Attachment snaps on"
+  "subtitles.shutter_rig.attachment_snap": "Attachment snaps on",
+  "item.shutter_rig.optical_glass_blank": "Optical Glass Blank",
+  "item.shutter_rig.lens_element": "Lens Element",
+  "item.shutter_rig.aperture_blade": "Aperture Blade",
+  "item.shutter_rig.lens_helicoid": "Focus Helicoid",
+  "item.shutter_rig.incomplete_shutter_unit": "Incomplete Shutter Unit",
+  "item.shutter_rig.shutter_unit": "Focal-Plane Shutter Unit",
+  "item.shutter_rig.incomplete_image_sensor": "Incomplete Image Sensor",
+  "item.shutter_rig.image_sensor": "Image Sensor"
 }
 ```
 
@@ -5701,8 +6651,209 @@ public abstract class MouseMixin {
   "subtitles.shutter_rig.lens_zoom": "렌즈 줌 구동",
   "subtitles.shutter_rig.flash_capacitor_whine": "플래시 충전",
   "subtitles.shutter_rig.bulb_exposure_burst": "벌브 노출 폭발",
-  "subtitles.shutter_rig.attachment_snap": "부착물 체결"
+  "subtitles.shutter_rig.attachment_snap": "부착물 체결",
+  "item.shutter_rig.optical_glass_blank": "광학 유리 원판",
+  "item.shutter_rig.lens_element": "렌즈 엘리먼트",
+  "item.shutter_rig.aperture_blade": "조리개 날",
+  "item.shutter_rig.lens_helicoid": "초점 헬리코이드",
+  "item.shutter_rig.incomplete_shutter_unit": "미완성 셔터 유닛",
+  "item.shutter_rig.shutter_unit": "포컬플레인 셔터 유닛",
+  "item.shutter_rig.incomplete_image_sensor": "미완성 이미지 센서",
+  "item.shutter_rig.image_sensor": "이미지 센서"
 }
+```
+
+## `tools/gen_recipes.py`
+
+```python
+#!/usr/bin/env python3
+"""
+ShutterRig 레시피 생성기.
+
+Create 가 설치돼 있으면  → data/shutter_rig/recipes/create/**  (기계식 조합 + 가공 라인)
+Create 가 없으면         → data/shutter_rig/recipes/*.json     (바닐라 작업대 대체 레시피)
+둘 중 하나만 로딩되도록 fabric:load_conditions 로 나눕니다 (형식은 Create Fabric mc1.20.1 생성 레시피 기준).
+
+가공 라인
+  유리 2 + 석영 ──혼합(가열)──▶ 광학 유리 원판 ×2 ──사포 연마──▶ 렌즈 엘리먼트
+  철판 ──기계톱──▶ 조리개 날 ×4          황동 주괴 ──기계톱──▶ 헬리코이드 ×2
+  황동판 ──조립 라인 [조리개 날 → 레드스톤 → 프레스] ×3──▶ 셔터 유닛
+  연마된 장밋빛 석영 ──조립 라인 [금판 → 자수정 조각(컬러 필터) → 프레스] ×2──▶ 이미지 센서
+  ──기계식 조합기──▶ 카메라 바디 / 렌즈 / 플래시 / 그립 / 파인더
+"""
+import json, os, shutil
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+R = os.path.join(ROOT, "src/main/resources/data/shutter_rig/recipes")
+NS = "shutter_rig"
+
+WITH_CREATE = [{"condition": "fabric:all_mods_loaded", "values": ["create"]}]
+WITHOUT_CREATE = [{"condition": "fabric:not", "value": {"condition": "fabric:all_mods_loaded", "values": ["create"]}}]
+
+
+def write(path, data):
+    full = os.path.join(R, path + ".json")
+    os.makedirs(os.path.dirname(full), exist_ok=True)
+    with open(full, "w") as f:
+        json.dump(data, f, indent=2)
+
+
+def ing(s):
+    return {"tag": s[1:]} if s.startswith("#") else {"item": s}
+
+
+def sr(n):
+    return f"{NS}:{n}"
+
+
+# --- 바닐라 대체 (Create 없을 때) --------------------------------------------------------------
+VANILLA = {
+    "camera_body": (["IBI", "GOG", "IDI"], {"I": "minecraft:iron_ingot", "B": "minecraft:stone_button", "G": "minecraft:tinted_glass",
+                                             "O": "minecraft:observer", "D": "minecraft:diamond"}),
+    "lens_sigma_18_50": (["CGC", "CGC", "III"], {"C": "minecraft:black_dye", "G": "minecraft:glass", "I": "minecraft:iron_ingot"}),
+    "lens_telephoto": (["CGC", "CSC", "IGI"], {"C": "minecraft:black_dye", "G": "minecraft:glass", "S": "minecraft:spyglass", "I": "minecraft:iron_ingot"}),
+    "lens_wide": (["CGC", "GAG", "III"], {"C": "minecraft:black_dye", "G": "minecraft:glass", "A": "minecraft:amethyst_shard", "I": "minecraft:iron_ingot"}),
+    "lens_macro": (["QGQ", "QAQ", "QIQ"], {"Q": "minecraft:quartz", "G": "minecraft:glass", "A": "minecraft:amethyst_shard", "I": "minecraft:iron_ingot"}),
+    "flash_speedlite": (["CGC", "CTC", "IRI"], {"C": "minecraft:black_dye", "G": "minecraft:glass_pane", "T": "minecraft:glowstone",
+                                               "I": "minecraft:iron_ingot", "R": "minecraft:redstone"}),
+    "flash_mini": (["CGC", "ITI"], {"C": "minecraft:black_dye", "G": "minecraft:glass_pane", "T": "minecraft:glowstone_dust", "I": "minecraft:iron_ingot"}),
+    "grip_shooting": ([" I ", "CLC", " L "], {"I": "minecraft:iron_ingot", "C": "minecraft:black_dye", "L": "minecraft:leather"}),
+    "grip_cage": (["III", "ICI", "III"], {"I": "minecraft:iron_ingot", "C": "minecraft:black_dye"}),
+    "finder_loupe": (["CGC", "C C", "IGI"], {"C": "minecraft:black_dye", "G": "minecraft:glass_pane", "I": "minecraft:iron_ingot"}),
+    "finder_eyecup": ([" L ", "LGL", " L "], {"L": "minecraft:leather", "G": "minecraft:glass_pane"}),
+}
+
+# --- 기계식 조합기 (Create) ----------------------------------------------------------------------
+# 공통 키: N 철판, B 황동판, L 렌즈 엘리먼트, H 헬리코이드, A 조리개 날, P 정밀 기계장치, E 진공관
+K = {"N": "create:iron_sheet", "B": "create:brass_sheet", "L": sr("lens_element"), "H": sr("lens_helicoid"),
+     "A": sr("aperture_blade"), "P": "create:precision_mechanism", "E": "create:electron_tube"}
+MECH = {
+    # 셔터 버튼 / 상판(진공관 = 프로세서) / EVF·LCD 유리, 셔터, 센서, AF 기계장치 / 삼각대 소켓(황동 케이스)
+    "camera_body": (["  D  ",
+                     "NNENN",
+                     "GSIPN",
+                     "NNCNN"], {"D": "minecraft:stone_button", "G": "minecraft:tinted_glass", "S": sr("shutter_unit"),
+                                "I": sr("image_sensor"), "C": "create:brass_casing"}),
+    # 앞 렌즈 / 헬리코이드·조리개 / AF 모터 / 뒤 렌즈 / 황동 마운트
+    "lens_sigma_18_50": (["NLN",
+                          "HAH",
+                          "NPN",
+                          "NLN",
+                          " B "], {}),
+    "lens_telephoto": (["NLN",
+                        "HLH",
+                        "NSN",
+                        "HAH",
+                        "NPN",
+                        "NLN",
+                        " B "], {"S": "minecraft:spyglass"}),
+    "lens_wide": (["LLL",
+                   "NLN",
+                   "HAH",
+                   "NPN",
+                   " B "], {}),
+    "lens_macro": (["QLQ",
+                    "QAQ",
+                    "HPH",
+                    "QLQ",
+                    " B "], {"Q": "minecraft:quartz"}),
+    # 프레넬 창 / 진공관(섬광관) / 발광석(충전) / 레드스톤 / 황동 핫슈 발
+    "flash_speedlite": (["GGG",
+                         "NEN",
+                         "NTN",
+                         "NRN",
+                         " B "], {"G": "minecraft:glass_pane", "T": "minecraft:glowstone", "R": "minecraft:redstone"}),
+    "flash_mini": (["GEG",
+                    "NTN",
+                    " B "], {"G": "minecraft:glass_pane", "T": "minecraft:glowstone_dust"}),
+    # 황동 상판 / 틸트 헤드(톱니) / 무선 리모컨(진공관) / 손잡이
+    "grip_shooting": ([" B ",
+                       "NCN",
+                       "LEL",
+                       "LNL",
+                       " L "], {"C": "create:cogwheel", "L": "minecraft:leather"}),
+    "grip_cage": (["NNNNN",
+                   "N   N",
+                   "N   N",
+                   "AAAAA"], {"A": "create:andesite_alloy"}),
+    "finder_loupe": (["NNNNN",
+                      "N   N",
+                      "NNLNN",
+                      " HLH ",
+                      "  R  "], {"R": "minecraft:leather"}),
+    "finder_eyecup": (["RRR",
+                       "R R",
+                       "RGR"], {"R": "minecraft:leather", "G": "minecraft:glass_pane"}),
+}
+
+
+def main():
+    # 이전에 만든 바닐라 레시피 / create 폴더를 지우고 다시 생성
+    for f in os.listdir(R):
+        p = os.path.join(R, f)
+        if f.endswith(".json"):
+            os.remove(p)
+        elif f == "create":
+            shutil.rmtree(p)
+
+    for name, (pattern, key) in VANILLA.items():
+        write(name, {"fabric:load_conditions": WITHOUT_CREATE, "type": "minecraft:crafting_shaped", "category": "equipment",
+                     "pattern": pattern, "key": {k: ing(v) for k, v in key.items()}, "result": {"item": sr(name), "count": 1}})
+
+    for name, (pattern, extra) in MECH.items():
+        keys = {}
+        for row in pattern:
+            for ch in row:
+                if ch != " ":
+                    keys[ch] = extra.get(ch, K.get(ch))
+        assert all(keys.values()), (name, keys)
+        assert len({len(r) for r in pattern}) == 1, name
+        write("create/mechanical_crafting/" + name, {
+            "fabric:load_conditions": WITH_CREATE, "type": "create:mechanical_crafting", "acceptMirrored": False,
+            "key": {k: ing(v) for k, v in sorted(keys.items())}, "pattern": pattern, "result": {"count": 1, "item": sr(name)}})
+
+    write("create/mixing/optical_glass_blank", {
+        "fabric:load_conditions": WITH_CREATE, "type": "create:mixing", "heatRequirement": "heated",
+        "ingredients": [ing("minecraft:glass"), ing("minecraft:glass"), ing("minecraft:quartz")],
+        "results": [{"count": 2, "item": sr("optical_glass_blank")}]})
+    write("create/sandpaper_polishing/lens_element", {
+        "fabric:load_conditions": WITH_CREATE, "type": "create:sandpaper_polishing",
+        "ingredients": [ing(sr("optical_glass_blank"))], "results": [{"item": sr("lens_element")}]})
+    write("create/cutting/aperture_blade", {
+        "fabric:load_conditions": WITH_CREATE, "type": "create:cutting", "ingredients": [ing("#c:iron_plates")],
+        "processingTime": 100, "results": [{"count": 4, "item": sr("aperture_blade")}]})
+    write("create/cutting/lens_helicoid", {
+        "fabric:load_conditions": WITH_CREATE, "type": "create:cutting", "ingredients": [ing("#c:brass_ingots")],
+        "processingTime": 150, "results": [{"count": 2, "item": sr("lens_helicoid")}]})
+
+    def deploy(tr, item):
+        return {"type": "create:deploying", "ingredients": [ing(tr), ing(item)], "results": [ing(tr)]}
+
+    def press(tr):
+        return {"type": "create:pressing", "ingredients": [ing(tr)], "results": [ing(tr)]}
+
+    tr = sr("incomplete_shutter_unit")
+    write("create/sequenced_assembly/shutter_unit", {
+        "fabric:load_conditions": WITH_CREATE, "type": "create:sequenced_assembly", "ingredient": ing("#c:brass_plates"),
+        "loops": 3,
+        "results": [{"chance": 100.0, "item": sr("shutter_unit")}, {"chance": 6.0, "item": "create:brass_sheet"},
+                    {"chance": 4.0, "item": sr("aperture_blade")}],
+        "sequence": [deploy(tr, sr("aperture_blade")), deploy(tr, "minecraft:redstone"), press(tr)],
+        "transitionalItem": ing(tr)})
+    tr = sr("incomplete_image_sensor")
+    write("create/sequenced_assembly/image_sensor", {
+        "fabric:load_conditions": WITH_CREATE, "type": "create:sequenced_assembly", "ingredient": ing("create:polished_rose_quartz"),
+        "loops": 2,
+        "results": [{"chance": 100.0, "item": sr("image_sensor")}, {"chance": 8.0, "item": "create:polished_rose_quartz"},
+                    {"chance": 4.0, "item": "minecraft:amethyst_shard"}],
+        "sequence": [deploy(tr, "#c:gold_plates"), deploy(tr, "minecraft:amethyst_shard"), press(tr)],
+        "transitionalItem": ing(tr)})
+    n = sum(len(fs) for _, _, fs in os.walk(R))
+    print("recipes:", n)
+
+
+if __name__ == "__main__":
+    main()
 ```
 
 ## `tools/gen_assets.py`
@@ -6859,6 +8010,168 @@ def main():
 
 if __name__ == "__main__":
     main()
+
+
+# ----------------------------------------------------------------------------------------------
+# Create 가공 재료 스프라이트 (16x16, 평면 아이템)
+MAT_DIR = os.path.join(ASSETS, "textures/item")
+
+
+def _sprite():
+    return np.zeros((16, 16, 4), np.float32)
+
+
+def _px(a, x, y, rgb, alpha=255):
+    if 0 <= x < 16 and 0 <= y < 16:
+        a[y, x, :3] = rgb
+        a[y, x, 3] = alpha
+
+
+def _disc(a, cx, cy, r, fn):
+    for y in range(16):
+        for x in range(16):
+            d = math.hypot(x + 0.5 - cx, y + 0.5 - cy)
+            if d <= r:
+                c = fn(x, y, d / r)
+                if c is not None:
+                    _px(a, x, y, c[:3], c[3] if len(c) > 3 else 255)
+
+
+def _outline(a, rgb):
+    """1px 어두운 외곽선 (바닐라 아이템 느낌)."""
+    m = a[..., 3] > 0
+    out = a.copy()
+    for y in range(16):
+        for x in range(16):
+            if m[y, x]:
+                continue
+            for dx, dy in ((1, 0), (-1, 0), (0, 1), (0, -1)):
+                xx, yy = x + dx, y + dy
+                if 0 <= xx < 16 and 0 <= yy < 16 and m[yy, xx]:
+                    out[y, x, :3] = rgb
+                    out[y, x, 3] = 255
+                    break
+    return out
+
+
+def save_sprite(name, a):
+    os.makedirs(MAT_DIR, exist_ok=True)
+    Image.fromarray(finish(a), "RGBA").save(os.path.join(MAT_DIR, name + ".png"))
+    with open(os.path.join(MODEL_DIR, name + ".json"), "w") as f:
+        json.dump({"parent": "minecraft:item/generated", "textures": {"layer0": f"{NS}:item/{name}"}}, f, indent=2)
+
+
+def make_material_sprites():
+    # 광학 유리 원판: 두꺼운 반투명 청록 원판, 연마 전이라 서리 낀 표면
+    a = _sprite()
+    rng = rnd(101)
+    _disc(a, 8, 8.5, 6.6, lambda x, y, r: (
+        [150 + rng.integers(-10, 10), 205 + rng.integers(-10, 8), 205 + rng.integers(-8, 10), 235] if r < 0.8
+        else [110, 165, 170, 245]))
+    for x in range(3, 13):            # 두께(아래 옆면)
+        _px(a, x, 15, (80, 125, 130))
+    a = _outline(a, (40, 66, 72))
+    save_sprite("optical_glass_blank", a)
+
+    # 렌즈 엘리먼트: 양볼록 렌즈, 코팅 반사(보라/초록) + 하이라이트
+    a = _sprite()
+
+    def lens(x, y, r):
+        base = np.array([196, 226, 236]) * (1 - 0.25 * r)
+        if 0.55 < r < 0.72 and x < 8:
+            base = np.array([170, 120, 220])
+        if 0.55 < r < 0.72 and x >= 8 and y >= 8:
+            base = np.array([110, 210, 150])
+        if r > 0.86:
+            base = np.array([150, 170, 182])
+        return list(base) + [235]
+    _disc(a, 8, 8, 6.9, lens)
+    for (x, y) in ((5, 4), (6, 4), (4, 5), (4, 6), (5, 5)):
+        _px(a, x, y, (250, 252, 255))
+    a = _outline(a, (52, 64, 76))
+    save_sprite("lens_element", a)
+
+    # 조리개 날: 둥근 띠 모양 금속 날(초승달) + 양 끝 피벗 핀 / 구동 핀
+    a = _sprite()
+    for y in range(16):
+        for x in range(16):
+            d1 = math.hypot(x + 0.5 - 8.0, y + 0.5 - 15.0)
+            d2 = math.hypot(x + 0.5 - 8.0, y + 0.5 - 19.0)
+            if d1 < 12.0 and d2 > 11.2 and y < 14:
+                edge = d1 > 11.0
+                shade = 74 + int(26 * (x / 15))
+                _px(a, x, y, (170, 174, 182) if edge else (shade, shade + 3, shade + 9))
+    for (x, y, c) in ((2, 9, (196, 156, 72)), (13, 9, (20, 20, 22)), (8, 4, (120, 124, 132))):
+        if a[y, x, 3] > 0:
+            _px(a, x, y, c)
+    a = _outline(a, (24, 25, 28))
+    save_sprite("aperture_blade", a)
+
+    # 헬리코이드: 비스듬히 본 황동 통 (위 입구 타원 + 대각 나사산)
+    a = _sprite()
+    for y in range(4, 14):
+        for x in range(3, 13):
+            ex = (x + 0.5 - 8) / 5.0
+            if abs(ex) > 1:
+                continue
+            thread = (x + 2 * y) % 4
+            c = (222, 180, 92) if thread == 0 else (182, 138, 62) if thread in (1, 3) else (138, 98, 42)
+            if x in (3, 12):
+                c = (120, 86, 36)
+            _px(a, x, y, c)
+    for y in range(1, 8):
+        for x in range(3, 13):
+            e = ((x + 0.5 - 8) / 5.0) ** 2 + ((y + 0.5 - 4.2) / 2.6) ** 2
+            if e <= 1.0:
+                inner = ((x + 0.5 - 8) / 3.4) ** 2 + ((y + 0.5 - 4.4) / 1.5) ** 2
+                _px(a, x, y, (34, 26, 16) if inner <= 1.0 else (236, 204, 128))
+    a = _outline(a, (64, 44, 18))
+    save_sprite("lens_helicoid", a)
+
+    # 셔터 유닛: 황동 프레임 + 검은 막(슬랫) + 작은 톱니
+    def shutter(done):
+        a = _sprite()
+        for y in range(2, 14):
+            for x in range(2, 14):
+                if x in (2, 13) or y in (2, 13):
+                    _px(a, x, y, (206, 162, 76) if (x + y) % 2 else (176, 134, 60))
+                else:
+                    slat = (y - 3) // 2
+                    if done or slat < 2:
+                        _px(a, x, y, (30, 30, 33) if y % 2 else (52, 53, 58))
+                    else:
+                        _px(a, x, y, (120, 92, 46))
+        for (x, y) in ((12, 1), (13, 1), (14, 1), (14, 2), (14, 3), (12, 3), (13, 3)):
+            _px(a, x, y, (150, 154, 160))
+        _px(a, 13, 2, (60, 62, 66))
+        return _outline(a, (60, 42, 16))
+    save_sprite("shutter_unit", shutter(True))
+    save_sprite("incomplete_shutter_unit", shutter(False))
+
+    # 이미지 센서: 세라믹 패키지 + 무지갯빛 다이 + 금 핀
+    def sensor(done):
+        a = _sprite()
+        body = (48, 46, 52) if done else (214, 150, 170)
+        for y in range(3, 13):
+            for x in range(2, 14):
+                _px(a, x, y, body)
+        for y in range(5, 11):
+            for x in range(4, 12):
+                if done:
+                    t = (x - 4) / 7 + (y - 5) / 5
+                    _px(a, x, y, (int(90 + 70 * math.sin(t * 2.2) ** 2), int(60 + 120 * math.sin(t * 1.7 + 1.2) ** 2),
+                                  int(140 + 90 * math.sin(t * 1.3 + 0.4) ** 2)))
+                elif (x + y) % 3 == 0:
+                    _px(a, x, y, (200, 170, 90))
+        for x in range(3, 13, 2):
+            _px(a, x, 2, (214, 176, 80)); _px(a, x, 13, (214, 176, 80))
+        return _outline(a, (26, 24, 28) if done else (110, 60, 80))
+    save_sprite("image_sensor", sensor(True))
+    save_sprite("incomplete_image_sensor", sensor(False))
+
+
+if __name__ == "__main__" and "--materials" in sys.argv:
+    make_material_sprites()
 ```
 
 ## `tools/gen_sounds.py`

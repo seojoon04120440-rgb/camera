@@ -1,0 +1,37 @@
+{
+  "fabric:load_conditions": [
+    {
+      "condition": "fabric:all_mods_loaded",
+      "values": [
+        "create"
+      ]
+    }
+  ],
+  "type": "create:mechanical_crafting",
+  "acceptMirrored": false,
+  "key": {
+    "H": {
+      "item": "shutter_rig:lens_helicoid"
+    },
+    "L": {
+      "item": "shutter_rig:lens_element"
+    },
+    "N": {
+      "item": "create:iron_sheet"
+    },
+    "R": {
+      "item": "minecraft:leather"
+    }
+  },
+  "pattern": [
+    "NNNNN",
+    "N   N",
+    "NNLNN",
+    " HLH ",
+    "  R  "
+  ],
+  "result": {
+    "count": 1,
+    "item": "shutter_rig:finder_loupe"
+  }
+}

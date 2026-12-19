@@ -1,0 +1,48 @@
+{
+  "fabric:load_conditions": [
+    {
+      "condition": "fabric:all_mods_loaded",
+      "values": [
+        "create"
+      ]
+    }
+  ],
+  "type": "create:mechanical_crafting",
+  "acceptMirrored": false,
+  "key": {
+    "C": {
+      "item": "create:brass_casing"
+    },
+    "D": {
+      "item": "minecraft:stone_button"
+    },
+    "E": {
+      "item": "create:electron_tube"
+    },
+    "G": {
+      "item": "minecraft:tinted_glass"
+    },
+    "I": {
+      "item": "shutter_rig:image_sensor"
+    },
+    "N": {
+      "item": "create:iron_sheet"
+    },
+    "P": {
+      "item": "create:precision_mechanism"
+    },
+    "S": {
+      "item": "shutter_rig:shutter_unit"
+    }
+  },
+  "pattern": [
+    "  D  ",
+    "NNENN",
+    "GSIPN",
+    "NNCNN"
+  ],
+  "result": {
+    "count": 1,
+    "item": "shutter_rig:camera_body"
+  }
+}

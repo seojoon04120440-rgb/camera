@@ -62,5 +62,13 @@
   "subtitles.shutter_rig.lens_zoom": "렌즈 줌 구동",
   "subtitles.shutter_rig.flash_capacitor_whine": "플래시 충전",
   "subtitles.shutter_rig.bulb_exposure_burst": "벌브 노출 폭발",
-  "subtitles.shutter_rig.attachment_snap": "부착물 체결"
+  "subtitles.shutter_rig.attachment_snap": "부착물 체결",
+  "item.shutter_rig.optical_glass_blank": "광학 유리 원판",
+  "item.shutter_rig.lens_element": "렌즈 엘리먼트",
+  "item.shutter_rig.aperture_blade": "조리개 날",
+  "item.shutter_rig.lens_helicoid": "초점 헬리코이드",
+  "item.shutter_rig.incomplete_shutter_unit": "미완성 셔터 유닛",
+  "item.shutter_rig.shutter_unit": "포컬플레인 셔터 유닛",
+  "item.shutter_rig.incomplete_image_sensor": "미완성 이미지 센서",
+  "item.shutter_rig.image_sensor": "이미지 센서"
 }

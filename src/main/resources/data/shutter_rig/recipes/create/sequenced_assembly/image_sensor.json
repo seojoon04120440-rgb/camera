@@ -1,0 +1,79 @@
+{
+  "fabric:load_conditions": [
+    {
+      "condition": "fabric:all_mods_loaded",
+      "values": [
+        "create"
+      ]
+    }
+  ],
+  "type": "create:sequenced_assembly",
+  "ingredient": {
+    "item": "create:polished_rose_quartz"
+  },
+  "loops": 2,
+  "results": [
+    {
+      "chance": 100.0,
+      "item": "shutter_rig:image_sensor"
+    },
+    {
+      "chance": 8.0,
+      "item": "create:polished_rose_quartz"
+    },
+    {
+      "chance": 4.0,
+      "item": "minecraft:amethyst_shard"
+    }
+  ],
+  "sequence": [
+    {
+      "type": "create:deploying",
+      "ingredients": [
+        {
+          "item": "shutter_rig:incomplete_image_sensor"
+        },
+        {
+          "tag": "c:gold_plates"
+        }
+      ],
+      "results": [
+        {
+          "item": "shutter_rig:incomplete_image_sensor"
+        }
+      ]
+    },
+    {
+      "type": "create:deploying",
+      "ingredients": [
+        {
+          "item": "shutter_rig:incomplete_image_sensor"
+        },
+        {
+          "item": "minecraft:amethyst_shard"
+        }
+      ],
+      "results": [
+        {
+          "item": "shutter_rig:incomplete_image_sensor"
+        }
+      ]
+    },
+    {
+      "type": "create:pressing",
+      "ingredients": [
+        {
+          "item": "shutter_rig:incomplete_image_sensor"
+        }
+      ],
+      "results": [
+        {
+          "item": "shutter_rig:incomplete_image_sensor"
+        }
+      ]
+    }
+  ],
+  "transitionalItem": {
+    "item": "shutter_rig:incomplete_image_sensor"
+  }
+}

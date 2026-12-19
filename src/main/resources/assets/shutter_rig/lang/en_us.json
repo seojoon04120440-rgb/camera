@@ -62,5 +62,13 @@
   "subtitles.shutter_rig.lens_zoom": "Lens zooms",
   "subtitles.shutter_rig.flash_capacitor_whine": "Flash charges",
   "subtitles.shutter_rig.bulb_exposure_burst": "Bulb exposure bursts",
-  "subtitles.shutter_rig.attachment_snap": "Attachment snaps on"
+  "subtitles.shutter_rig.attachment_snap": "Attachment snaps on",
+  "item.shutter_rig.optical_glass_blank": "Optical Glass Blank",
+  "item.shutter_rig.lens_element": "Lens Element",
+  "item.shutter_rig.aperture_blade": "Aperture Blade",
+  "item.shutter_rig.lens_helicoid": "Focus Helicoid",
+  "item.shutter_rig.incomplete_shutter_unit": "Incomplete Shutter Unit",
+  "item.shutter_rig.shutter_unit": "Focal-Plane Shutter Unit",
+  "item.shutter_rig.incomplete_image_sensor": "Incomplete Image Sensor",
+  "item.shutter_rig.image_sensor": "Image Sensor"
 }

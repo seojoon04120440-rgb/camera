@@ -80,6 +80,25 @@ public final class ModItems {
 			GRIP_SHOOTING, GRIP_CAGE,
 			FINDER_LOUPE, FINDER_EYECUP);
 
+	// --- Create 가공 재료 (레시피는 Create 가 있을 때만 로딩, data/shutter_rig/recipes/create/) -------
+	/** 광학 유리 원판: 유리 2 + 석영, 가열 혼합. */
+	public static final Item OPTICAL_GLASS_BLANK = material("optical_glass_blank");
+	/** 렌즈 엘리먼트: 광학 유리 원판을 사포 연마. */
+	public static final Item LENS_ELEMENT = material("lens_element");
+	/** 조리개 날: 철판을 기계톱으로 절단. */
+	public static final Item APERTURE_BLADE = material("aperture_blade");
+	/** 줌·초점 헬리코이드: 황동 주괴를 기계톱으로 나사 가공. */
+	public static final Item LENS_HELICOID = material("lens_helicoid");
+	/** 포컬플레인 셔터 유닛 (조립 라인 중간 단계 / 완성). */
+	public static final Item INCOMPLETE_SHUTTER_UNIT = material("incomplete_shutter_unit");
+	public static final Item SHUTTER_UNIT = material("shutter_unit");
+	/** 이미지 센서 (조립 라인 중간 단계 / 완성). */
+	public static final Item INCOMPLETE_IMAGE_SENSOR = material("incomplete_image_sensor");
+	public static final Item IMAGE_SENSOR = material("image_sensor");
+
+	public static final List<Item> MATERIALS = List.of(
+			OPTICAL_GLASS_BLANK, LENS_ELEMENT, APERTURE_BLADE, LENS_HELICOID, SHUTTER_UNIT, IMAGE_SENSOR);
+
 	public static final ItemGroup GROUP = Registry.register(Registries.ITEM_GROUP, ShutterRigMod.id("main"),
 			FabricItemGroup.builder()
 					.icon(ModItems::kitStack)
@@ -87,6 +106,9 @@ public final class ModItems {
 					.entries((context, entries) -> {
 						entries.add(kitStack());
 						for (AttachmentItem item : ATTACHMENTS) {
+							entries.add(new ItemStack(item));
+						}
+						for (Item item : MATERIALS) {
 							entries.add(new ItemStack(item));
 						}
 					})
@@ -104,6 +126,10 @@ public final class ModItems {
 
 	private static AttachmentItem attachment(String name, AttachmentSlot slot, Rarity rarity, AttachmentItem.Spec spec) {
 		return register(name, new AttachmentItem(new Item.Settings().maxCount(1).rarity(rarity), slot, spec, name));
+	}
+
+	private static Item material(String name) {
+		return register(name, new Item(new Item.Settings()));
 	}
 
 	private static <T extends Item> T register(String name, T item) {

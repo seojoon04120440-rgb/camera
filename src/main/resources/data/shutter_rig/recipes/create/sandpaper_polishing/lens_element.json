@@ -1,0 +1,21 @@
+{
+  "fabric:load_conditions": [
+    {
+      "condition": "fabric:all_mods_loaded",
+      "values": [
+        "create"
+      ]
+    }
+  ],
+  "type": "create:sandpaper_polishing",
+  "ingredients": [
+    {
+      "item": "shutter_rig:optical_glass_blank"
+    }
+  ],
+  "results": [
+    {
+      "item": "shutter_rig:lens_element"
+    }
+  ]
+}

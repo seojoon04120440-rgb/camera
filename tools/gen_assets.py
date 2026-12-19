@@ -1149,3 +1149,165 @@ def main():
 
 if __name__ == "__main__":
     main()
+
+
+# ----------------------------------------------------------------------------------------------
+# Create 가공 재료 스프라이트 (16x16, 평면 아이템)
+MAT_DIR = os.path.join(ASSETS, "textures/item")
+
+
+def _sprite():
+    return np.zeros((16, 16, 4), np.float32)
+
+
+def _px(a, x, y, rgb, alpha=255):
+    if 0 <= x < 16 and 0 <= y < 16:
+        a[y, x, :3] = rgb
+        a[y, x, 3] = alpha
+
+
+def _disc(a, cx, cy, r, fn):
+    for y in range(16):
+        for x in range(16):
+            d = math.hypot(x + 0.5 - cx, y + 0.5 - cy)
+            if d <= r:
+                c = fn(x, y, d / r)
+                if c is not None:
+                    _px(a, x, y, c[:3], c[3] if len(c) > 3 else 255)
+
+
+def _outline(a, rgb):
+    """1px 어두운 외곽선 (바닐라 아이템 느낌)."""
+    m = a[..., 3] > 0
+    out = a.copy()
+    for y in range(16):
+        for x in range(16):
+            if m[y, x]:
+                continue
+            for dx, dy in ((1, 0), (-1, 0), (0, 1), (0, -1)):
+                xx, yy = x + dx, y + dy
+                if 0 <= xx < 16 and 0 <= yy < 16 and m[yy, xx]:
+                    out[y, x, :3] = rgb
+                    out[y, x, 3] = 255
+                    break
+    return out
+
+
+def save_sprite(name, a):
+    os.makedirs(MAT_DIR, exist_ok=True)
+    Image.fromarray(finish(a), "RGBA").save(os.path.join(MAT_DIR, name + ".png"))
+    with open(os.path.join(MODEL_DIR, name + ".json"), "w") as f:
+        json.dump({"parent": "minecraft:item/generated", "textures": {"layer0": f"{NS}:item/{name}"}}, f, indent=2)
+
+
+def make_material_sprites():
+    # 광학 유리 원판: 두꺼운 반투명 청록 원판, 연마 전이라 서리 낀 표면
+    a = _sprite()
+    rng = rnd(101)
+    _disc(a, 8, 8.5, 6.6, lambda x, y, r: (
+        [150 + rng.integers(-10, 10), 205 + rng.integers(-10, 8), 205 + rng.integers(-8, 10), 235] if r < 0.8
+        else [110, 165, 170, 245]))
+    for x in range(3, 13):            # 두께(아래 옆면)
+        _px(a, x, 15, (80, 125, 130))
+    a = _outline(a, (40, 66, 72))
+    save_sprite("optical_glass_blank", a)
+
+    # 렌즈 엘리먼트: 양볼록 렌즈, 코팅 반사(보라/초록) + 하이라이트
+    a = _sprite()
+
+    def lens(x, y, r):
+        base = np.array([196, 226, 236]) * (1 - 0.25 * r)
+        if 0.55 < r < 0.72 and x < 8:
+            base = np.array([170, 120, 220])
+        if 0.55 < r < 0.72 and x >= 8 and y >= 8:
+            base = np.array([110, 210, 150])
+        if r > 0.86:
+            base = np.array([150, 170, 182])
+        return list(base) + [235]
+    _disc(a, 8, 8, 6.9, lens)
+    for (x, y) in ((5, 4), (6, 4), (4, 5), (4, 6), (5, 5)):
+        _px(a, x, y, (250, 252, 255))
+    a = _outline(a, (52, 64, 76))
+    save_sprite("lens_element", a)
+
+    # 조리개 날: 둥근 띠 모양 금속 날(초승달) + 양 끝 피벗 핀 / 구동 핀
+    a = _sprite()
+    for y in range(16):
+        for x in range(16):
+            d1 = math.hypot(x + 0.5 - 8.0, y + 0.5 - 15.0)
+            d2 = math.hypot(x + 0.5 - 8.0, y + 0.5 - 19.0)
+            if d1 < 12.0 and d2 > 11.2 and y < 14:
+                edge = d1 > 11.0
+                shade = 74 + int(26 * (x / 15))
+                _px(a, x, y, (170, 174, 182) if edge else (shade, shade + 3, shade + 9))
+    for (x, y, c) in ((2, 9, (196, 156, 72)), (13, 9, (20, 20, 22)), (8, 4, (120, 124, 132))):
+        if a[y, x, 3] > 0:
+            _px(a, x, y, c)
+    a = _outline(a, (24, 25, 28))
+    save_sprite("aperture_blade", a)
+
+    # 헬리코이드: 비스듬히 본 황동 통 (위 입구 타원 + 대각 나사산)
+    a = _sprite()
+    for y in range(4, 14):
+        for x in range(3, 13):
+            ex = (x + 0.5 - 8) / 5.0
+            if abs(ex) > 1:
+                continue
+            thread = (x + 2 * y) % 4
+            c = (222, 180, 92) if thread == 0 else (182, 138, 62) if thread in (1, 3) else (138, 98, 42)
+            if x in (3, 12):
+                c = (120, 86, 36)
+            _px(a, x, y, c)
+    for y in range(1, 8):
+        for x in range(3, 13):
+            e = ((x + 0.5 - 8) / 5.0) ** 2 + ((y + 0.5 - 4.2) / 2.6) ** 2
+            if e <= 1.0:
+                inner = ((x + 0.5 - 8) / 3.4) ** 2 + ((y + 0.5 - 4.4) / 1.5) ** 2
+                _px(a, x, y, (34, 26, 16) if inner <= 1.0 else (236, 204, 128))
+    a = _outline(a, (64, 44, 18))
+    save_sprite("lens_helicoid", a)
+
+    # 셔터 유닛: 황동 프레임 + 검은 막(슬랫) + 작은 톱니
+    def shutter(done):
+        a = _sprite()
+        for y in range(2, 14):
+            for x in range(2, 14):
+                if x in (2, 13) or y in (2, 13):
+                    _px(a, x, y, (206, 162, 76) if (x + y) % 2 else (176, 134, 60))
+                else:
+                    slat = (y - 3) // 2
+                    if done or slat < 2:
+                        _px(a, x, y, (30, 30, 33) if y % 2 else (52, 53, 58))
+                    else:
+                        _px(a, x, y, (120, 92, 46))
+        for (x, y) in ((12, 1), (13, 1), (14, 1), (14, 2), (14, 3), (12, 3), (13, 3)):
+            _px(a, x, y, (150, 154, 160))
+        _px(a, 13, 2, (60, 62, 66))
+        return _outline(a, (60, 42, 16))
+    save_sprite("shutter_unit", shutter(True))
+    save_sprite("incomplete_shutter_unit", shutter(False))
+
+    # 이미지 센서: 세라믹 패키지 + 무지갯빛 다이 + 금 핀
+    def sensor(done):
+        a = _sprite()
+        body = (48, 46, 52) if done else (214, 150, 170)
+        for y in range(3, 13):
+            for x in range(2, 14):
+                _px(a, x, y, body)
+        for y in range(5, 11):
+            for x in range(4, 12):
+                if done:
+                    t = (x - 4) / 7 + (y - 5) / 5
+                    _px(a, x, y, (int(90 + 70 * math.sin(t * 2.2) ** 2), int(60 + 120 * math.sin(t * 1.7 + 1.2) ** 2),
+                                  int(140 + 90 * math.sin(t * 1.3 + 0.4) ** 2)))
+                elif (x + y) % 3 == 0:
+                    _px(a, x, y, (200, 170, 90))
+        for x in range(3, 13, 2):
+            _px(a, x, 2, (214, 176, 80)); _px(a, x, 13, (214, 176, 80))
+        return _outline(a, (26, 24, 28) if done else (110, 60, 80))
+    save_sprite("image_sensor", sensor(True))
+    save_sprite("incomplete_image_sensor", sensor(False))
+
+
+if __name__ == "__main__" and "--materials" in sys.argv:
+    make_material_sprites()

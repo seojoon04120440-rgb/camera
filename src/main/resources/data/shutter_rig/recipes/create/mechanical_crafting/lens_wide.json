@@ -1,0 +1,43 @@
+{
+  "fabric:load_conditions": [
+    {
+      "condition": "fabric:all_mods_loaded",
+      "values": [
+        "create"
+      ]
+    }
+  ],
+  "type": "create:mechanical_crafting",
+  "acceptMirrored": false,
+  "key": {
+    "A": {
+      "item": "shutter_rig:aperture_blade"
+    },
+    "B": {
+      "item": "create:brass_sheet"
+    },
+    "H": {
+      "item": "shutter_rig:lens_helicoid"
+    },
+    "L": {
+      "item": "shutter_rig:lens_element"
+    },
+    "N": {
+      "item": "create:iron_sheet"
+    },
+    "P": {
+      "item": "create:precision_mechanism"
+    }
+  },
+  "pattern": [
+    "LLL",
+    "NLN",
+    "HAH",
+    "NPN",
+    " B "
+  ],
+  "result": {
+    "count": 1,
+    "item": "shutter_rig:lens_wide"
+  }
+}

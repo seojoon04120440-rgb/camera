@@ -1,0 +1,79 @@
+{
+  "fabric:load_conditions": [
+    {
+      "condition": "fabric:all_mods_loaded",
+      "values": [
+        "create"
+      ]
+    }
+  ],
+  "type": "create:sequenced_assembly",
+  "ingredient": {
+    "tag": "c:brass_plates"
+  },
+  "loops": 3,
+  "results": [
+    {
+      "chance": 100.0,
+      "item": "shutter_rig:shutter_unit"
+    },
+    {
+      "chance": 6.0,
+      "item": "create:brass_sheet"
+    },
+    {
+      "chance": 4.0,
+      "item": "shutter_rig:aperture_blade"
+    }
+  ],
+  "sequence": [
+    {
+      "type": "create:deploying",
+      "ingredients": [
+        {
+          "item": "shutter_rig:incomplete_shutter_unit"
+        },
+        {
+          "item": "shutter_rig:aperture_blade"
+        }
+      ],
+      "results": [
+        {
+          "item": "shutter_rig:incomplete_shutter_unit"
+        }
+      ]
+    },
+    {
+      "type": "create:deploying",
+      "ingredients": [
+        {
+          "item": "shutter_rig:incomplete_shutter_unit"
+        },
+        {
+          "item": "minecraft:redstone"
+        }
+      ],
+      "results": [
+        {
+          "item": "shutter_rig:incomplete_shutter_unit"
+        }
+      ]
+    },
+    {
+      "type": "create:pressing",
+      "ingredients": [
+        {
+          "item": "shutter_rig:incomplete_shutter_unit"
+        }
+      ],
+      "results": [
+        {
+          "item": "shutter_rig:incomplete_shutter_unit"
+        }
+      ]
+    }
+  ],
+  "transitionalItem": {
+    "item": "shutter_rig:incomplete_shutter_unit"
+  }
+}
