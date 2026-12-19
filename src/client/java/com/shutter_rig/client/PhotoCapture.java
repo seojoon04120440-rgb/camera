@@ -173,8 +173,8 @@ public final class PhotoCapture {
 				for (int i = 0; i < n; i++) {
 					br[i] = Math.max(0f, rr[i] - 165f); bg[i] = Math.max(0f, gg[i] - 165f); bbb[i] = Math.max(0f, bb[i] - 165f);
 				}
-				int rad = Math.max(3, cw / 36);
-				br = blur(blur(br, cw, ch, rad), cw, ch, rad); bg = blur(blur(bg, cw, ch, rad), cw, ch, rad); bbb = blur(blur(bbb, cw, ch, rad), cw, ch, rad);
+				int gr = Math.max(3, cw / 36);
+				br = blur(blur(br, cw, ch, gr), cw, ch, gr); bg = blur(blur(bg, cw, ch, gr), cw, ch, gr); bbb = blur(blur(bbb, cw, ch, gr), cw, ch, gr);
 				float k2 = req.bloom();
 				for (int i = 0; i < n; i++) {
 					rr[i] = rr[i] * (1 - 0.06f * k2) + 10f * k2 + br[i] * 1.1f * k2;
@@ -189,8 +189,8 @@ public final class PhotoCapture {
 					float lum = 0.299f * rr[i] + 0.587f * gg[i] + 0.114f * bb[i];
 					streak[i] = Math.max(0f, lum - 195f);
 				}
-				int rad = Math.max(4, cw / 6);
-				streak = hblur(hblur(streak, cw, ch, rad), cw, ch, rad);
+				int sr = Math.max(4, cw / 6);
+				streak = hblur(hblur(streak, cw, ch, sr), cw, ch, sr);
 				float k3 = req.anamorphic() * 2.2f;
 				for (int i = 0; i < n; i++) {
 					rr[i] += streak[i] * 0.25f * k3; gg[i] += streak[i] * 0.55f * k3; bb[i] += streak[i] * 1.0f * k3;
