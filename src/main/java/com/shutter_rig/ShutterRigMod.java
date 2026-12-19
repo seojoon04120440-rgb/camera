@@ -36,6 +36,7 @@ public class ShutterRigMod implements ModInitializer {
 		ShutterCaptureHandler.init();
 		com.shutter_rig.photo.PhotoStore.init();
 		com.shutter_rig.photo.LaptopActions.init();
+		com.shutter_rig.bag.CameraBag.init();
 		LOGGER.info("[ShutterRig] frame-capture arsenal loaded: {} attachments", ModItems.ATTACHMENTS.size());
 	}
 }

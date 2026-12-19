@@ -35,6 +35,11 @@ public final class ModBlocks {
 	public static final ScreenHandlerType<com.shutter_rig.photo.LaptopScreenHandler> LAPTOP_SCREEN = Registry.register(Registries.SCREEN_HANDLER,
 			ShutterRigMod.id("photo_laptop"), new ScreenHandlerType<>(com.shutter_rig.photo.LaptopScreenHandler::new, FeatureFlags.VANILLA_FEATURES));
 
+	/** 카메라 가방 화면 (어느 인벤토리 칸의 가방인지 함께 보냄). */
+	public static final ScreenHandlerType<com.shutter_rig.bag.CameraBagScreenHandler> BAG_SCREEN = Registry.register(Registries.SCREEN_HANDLER,
+			ShutterRigMod.id("camera_bag"), new net.fabricmc.fabric.api.screenhandler.v1.ExtendedScreenHandlerType<>(
+					com.shutter_rig.bag.CameraBagScreenHandler::new));
+
 	private ModBlocks() {
 	}
 

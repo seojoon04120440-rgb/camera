@@ -204,5 +204,19 @@
   "stat.shutter_rig.mono": "사진",
   "tooltip.shutter_rig.not_flash": "핫슈 부품 (플래시 아님)",
   "subtitles.shutter_rig.shutter_click_heavy": "큰 셔터 철컥",
-  "subtitles.shutter_rig.shutter_click_film": "필름 셔터와 레버"
+  "subtitles.shutter_rig.shutter_click_film": "필름 셔터와 레버",
+  "item.shutter_rig.camera_bag": "카메라 가방",
+  "key.shutter_rig.bag": "카메라 가방 열기",
+  "tooltip.shutter_rig.bag_counts": "카메라 %s/%s · 렌즈 %s/%s · SD %s/%s · 액세서리 %s/%s",
+  "tooltip.shutter_rig.bag_shots": "여분 SD 카드: 남은 촬영 %s장",
+  "tooltip.shutter_rig.bag_hint": "우클릭 또는 B 키로 열기 · 인벤토리에 넣어 두면 크로스로 멤",
+  "message.shutter_rig.no_bag": "인벤토리에 카메라 가방이 없어요",
+  "screen.shutter_rig.bag.camera": "카메라",
+  "screen.shutter_rig.bag.lens": "렌즈",
+  "screen.shutter_rig.bag.card": "SD 카드",
+  "screen.shutter_rig.bag.accessory": "액세서리",
+  "screen.shutter_rig.bag.shots": "남은 촬영 %s장",
+  "screen.shutter_rig.in_bag": "가방",
+  "subtitles.shutter_rig.bag_open": "카메라 가방 열림",
+  "subtitles.shutter_rig.bag_close": "카메라 가방 닫힘"
 }

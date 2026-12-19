@@ -76,6 +76,7 @@ public final class ShutterRigClient implements ClientModInitializer {
 			for (AttachmentItem item : ModItems.ATTACHMENTS) {
 				ids.add(item.getPartModel());
 			}
+			ids.add(com.shutter_rig.client.bag.CameraBagFeatureRenderer.WORN_MODEL);
 			context.addModels(ids);
 		});
 		CameraBodyRenderer bodyRenderer = new CameraBodyRenderer();
@@ -101,6 +102,7 @@ public final class ShutterRigClient implements ClientModInitializer {
 				(client, handler, buf, sender) -> buf.readUuid());
 		net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents.DISCONNECT.register((handler, client) ->
 				client.execute(com.shutter_rig.client.photo.PhotoCache::clear));
+		com.shutter_rig.client.bag.ClientBag.init();   // 카메라 가방: 화면 · B 키 · 크로스로 멘 모습
 		CameraAnimations.init();   // playerAnimator: 카메라 든 자세·조준·벌브·반동
 		HudRenderCallback.EVENT.register(ClientRigHud::render);
 		ClientTickEvents.END_CLIENT_TICK.register(ShutterRigClient::tick);

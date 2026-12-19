@@ -23,6 +23,9 @@ public final class ModSounds {
 	public static final SoundEvent BULB_EXPOSURE_BURST = register("bulb_exposure_burst");
 	/** 바요넷 / 핫슈 부착물 체결음. */
 	public static final SoundEvent ATTACHMENT_SNAP = register("attachment_snap");
+	/** 카메라 가방 지퍼 열기 / 닫기. */
+	public static final SoundEvent BAG_OPEN = register("bag_open");
+	public static final SoundEvent BAG_CLOSE = register("bag_close");
 
 	private ModSounds() {
 	}

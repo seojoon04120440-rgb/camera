@@ -12,7 +12,7 @@
   - 부착 소리: 금속 마운트 비트는 마찰 → 잠금 핀 "찰칵". 변형 3개.
 모든 소리에 아주 짧은 근거리 잔향을 살짝 섞음.
 """
-import json, os, subprocess, tempfile, wave
+import sys, json, os, subprocess, tempfile, wave
 import numpy as np
 
 SR = 44100
@@ -263,6 +263,58 @@ def attachment_snap(seed):
     return finish(room(b, rng), 0.8)
 
 
+def zipper(rng, dur, r0, r1, amp=1.0):
+    """지퍼 "지익": 이빨이 하나씩 물리는 미세 딸깍(초당 r0→r1개) + 슬라이더 마찰 노이즈."""
+    n = int(SR * dur)
+    t = np.arange(n) / SR
+    shape = (t / dur) ** 0.7
+    rate = r0 + (r1 - r0) * shape
+    rate *= 1 + 0.12 * np.sin(2 * np.pi * rng.uniform(5, 9) * t + rng.uniform(0, 6))   # 손이 당기는 속도 흔들림
+    ph = np.cumsum(rate) / SR
+    ticks = np.flatnonzero(np.diff(np.floor(ph)) > 0)
+    env = np.sin(np.pi * np.clip(t / dur, 0, 1)) ** 0.6
+    imp = np.zeros(n)
+    k = int(SR * 0.0012)
+    kt = np.arange(k) / SR
+    for i in ticks:
+        click = rng.normal(0, 1, k) * np.exp(-kt / 0.00025)
+        end = min(n, i + k)
+        imp[i:end] += click[:end - i] * env[i] * rng.uniform(0.5, 1.0)
+    imp = bandpass(imp, 2200, 11000)
+    fric = bandpass(rng.normal(0, 1, n), 3500, 10000) * env
+    x = imp / (np.max(np.abs(imp)) + 1e-9) + fric / (np.max(np.abs(fric)) + 1e-9) * 0.22
+    return x / (np.max(np.abs(x)) + 1e-9) * amp
+
+
+def cloth(rng, amp, dur=0.08):
+    """천 덮개가 넘어가며 나는 "퍽" (낮게 거른 노이즈)."""
+    t = tt(dur)
+    x = bandpass(rng.normal(0, 1, len(t)), 120, 1400) * np.exp(-t / 0.022) * np.clip(t / 0.004, 0, 1)
+    return x / (np.max(np.abs(x)) + 1e-9) * amp
+
+
+def bag_open(seed=901):
+    """가방 열기: 버클 "딸깍" → 덮개 "퍽" → 지퍼 "지이익"."""
+    rng = np.random.default_rng(seed)
+    b = np.zeros(int(SR * 0.75))
+    place(b, resonate(rng, 0.55, mid=(1400, 3800), mid_decay=(0.001, 0.003), hi=(4000, 7500), body=(400, 900), body_gain=0.2,
+                      tick=0.4, dur=0.035), 0.0)
+    place(b, cloth(rng, 0.45), 0.05)
+    place(b, zipper(rng, 0.42, 160, 420, 0.75), 0.16)
+    return finish(room(b, rng, 0.08), 0.75)
+
+
+def bag_close(seed=902):
+    """가방 닫기: 지퍼 "지익"(조금 짧고 빠르게) → 덮개 "퍽" → 버클 "딸깍"."""
+    rng = np.random.default_rng(seed)
+    b = np.zeros(int(SR * 0.7))
+    place(b, zipper(rng, 0.34, 220, 480, 0.75), 0.0)
+    place(b, cloth(rng, 0.5), 0.38)
+    place(b, resonate(rng, 0.65, mid=(1400, 3800), mid_decay=(0.001, 0.003), hi=(4000, 7500), body=(400, 900), body_gain=0.25,
+                      tick=0.45, dur=0.035), 0.45)
+    return finish(room(b, rng, 0.08), 0.75)
+
+
 SOUNDS = {
     "shutter_click": [lambda: shutter_mirrorless(101), lambda: shutter_mirrorless(202), lambda: shutter_mirrorless(303)],
     "shutter_click_heavy": [lambda: shutter_heavy(111), lambda: shutter_heavy(212), lambda: shutter_heavy(313)],
@@ -272,6 +324,8 @@ SOUNDS = {
     "flash_capacitor_whine": [capacitor_whine],
     "bulb_exposure_burst": [bulb_burst],
     "attachment_snap": [lambda: attachment_snap(501), lambda: attachment_snap(602), lambda: attachment_snap(703)],
+    "bag_open": [bag_open],
+    "bag_close": [bag_close],
 }
 
 
@@ -289,11 +343,15 @@ def main():
     os.makedirs(OUT, exist_ok=True)
     manifest = {}
     demo = []
+    only = [a for a in sys.argv[1:] if not a.startswith("-")]   # 이름을 주면 그 소리 파일만 다시 만듦
     for name, fns in SOUNDS.items():
         entries = []
         for i, fn in enumerate(fns):
-            x = fn()
             file = name if i == 0 else f"{name}_{i + 1}"
+            if only and name not in only:
+                entries.append({"name": f"shutter_rig:{file}", "stream": False})
+                continue
+            x = fn()
             write_ogg(x, os.path.join(OUT, file + ".ogg"))
             entries.append({"name": f"shutter_rig:{file}", "stream": False})
             demo += [x, np.zeros(int(SR * 0.35))]

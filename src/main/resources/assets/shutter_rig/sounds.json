@@ -98,5 +98,23 @@
         "stream": false
       }
     ]
+  },
+  "bag_open": {
+    "subtitle": "subtitles.shutter_rig.bag_open",
+    "sounds": [
+      {
+        "name": "shutter_rig:bag_open",
+        "stream": false
+      }
+    ]
+  },
+  "bag_close": {
+    "subtitle": "subtitles.shutter_rig.bag_close",
+    "sounds": [
+      {
+        "name": "shutter_rig:bag_close",
+        "stream": false
+      }
+    ]
   }
 }

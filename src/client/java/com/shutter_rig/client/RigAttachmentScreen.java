@@ -302,6 +302,18 @@ public class RigAttachmentScreen extends Screen {
 				found.add(new int[] {i});
 			}
 		}
+		// 메고 있는 카메라 가방 속 부품도 바로 교체 가능 (EQUIP_BASE + 가방 칸)
+		int bagInv = com.shutter_rig.bag.CameraBag.findBag(this.client.player);
+		net.minecraft.util.collection.DefaultedList<ItemStack> bagItems = bagInv < 0 ? null : com.shutter_rig.bag.CameraBag.read(inv.getStack(bagInv));
+		if (bagItems != null) {
+			for (int i = 0; i < bagItems.size(); i++) {
+				ItemStack st = bagItems.get(i);
+				if (st.getItem() instanceof AttachmentItem att && att.getSlot() == this.selected
+						&& RigState.body(cam).rejectReason(att.getSlot(), att.getSpec()) == null) {
+					found.add(new int[] {com.shutter_rig.bag.CameraBag.EQUIP_BASE + i});
+				}
+			}
+		}
 		int listTop = y;
 		int listBottom = this.bodyBottom - 4;
 		int visible = Math.max(1, (listBottom - listTop) / ROW_H);
@@ -324,7 +336,8 @@ public class RigAttachmentScreen extends Screen {
 		}
 		for (int k = this.scroll; k < found.size() && k < this.scroll + visible; k++) {
 			int invSlot = found.get(k)[0];
-			ItemStack st = inv.getStack(invSlot);
+			boolean fromBag = invSlot >= com.shutter_rig.bag.CameraBag.EQUIP_BASE;
+			ItemStack st = fromBag ? bagItems.get(invSlot - com.shutter_rig.bag.CameraBag.EQUIP_BASE) : inv.getStack(invSlot);
 			boolean hov = mouseX >= lx - 2 && mouseX < rx + 2 && mouseY >= y - 1 && mouseY < y + ROW_H - 3;
 			Row row = new Row(invSlot, st, y);
 			this.rows.add(row);
@@ -336,6 +349,10 @@ public class RigAttachmentScreen extends Screen {
 			ctx.drawItem(st, lx, y + 1);
 			ctx.drawText(tr, tr.trimToWidth(st.getName().getString(), rx - lx - 22), lx + 20, y + 1, hov ? TEXT : 0xFFC9CDD3, false);
 			ClientRigHud.small(ctx, tr, subtitle(st), lx + 20, y + 10, DIM);
+			if (fromBag) {
+				String tag = Text.translatable("screen.shutter_rig.in_bag").getString();
+				ClientRigHud.small(ctx, tr, tag, rx - (int) (tr.getWidth(tag) * 0.75f) - 2, y + 1, ACCENT);
+			}
 			y += ROW_H;
 		}
 		if (found.size() > visible) {

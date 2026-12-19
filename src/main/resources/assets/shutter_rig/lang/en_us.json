@@ -204,5 +204,19 @@
   "stat.shutter_rig.mono": "Photo",
   "tooltip.shutter_rig.not_flash": "Hot-shoe accessory (not a flash)",
   "subtitles.shutter_rig.shutter_click_heavy": "Heavy shutter clacks",
-  "subtitles.shutter_rig.shutter_click_film": "Film shutter and wind lever"
+  "subtitles.shutter_rig.shutter_click_film": "Film shutter and wind lever",
+  "item.shutter_rig.camera_bag": "Camera Bag",
+  "key.shutter_rig.bag": "Open Camera Bag",
+  "tooltip.shutter_rig.bag_counts": "Cameras %s/%s · Lenses %s/%s · SD %s/%s · Accessories %s/%s",
+  "tooltip.shutter_rig.bag_shots": "Spare SD cards: %s shots left",
+  "tooltip.shutter_rig.bag_hint": "Right-click or press B to open · Worn crossbody while in your inventory",
+  "message.shutter_rig.no_bag": "No camera bag in your inventory",
+  "screen.shutter_rig.bag.camera": "Cameras",
+  "screen.shutter_rig.bag.lens": "Lenses",
+  "screen.shutter_rig.bag.card": "SD Cards",
+  "screen.shutter_rig.bag.accessory": "Accessories",
+  "screen.shutter_rig.bag.shots": "%s shots left",
+  "screen.shutter_rig.in_bag": "BAG",
+  "subtitles.shutter_rig.bag_open": "Camera bag opens",
+  "subtitles.shutter_rig.bag_close": "Camera bag closes"
 }

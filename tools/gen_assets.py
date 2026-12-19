@@ -2451,3 +2451,94 @@ if __name__ == "__main__" and "--more" in sys.argv:
     W = Image.new("RGB", (1024, 512))
     W.paste(render(rig, [15, 140, 0], size=512), (0, 0)); W.paste(render(rig2, [15, 140, 0], size=512), (512, 0))
     W.save(os.path.join(out, "more_rigs.png"))
+
+
+# ==============================================================================================
+# 1.10.0: 카메라 가방 (크로스백). 몸판 + 덮개 + 가죽 버클 + 양옆 D링, 아이템 모델엔 어깨끈 고리,
+# 착용 모델(가방만)은 플레이어 엉덩이 앞에 그리고 끈은 렌더러가 몸을 따라 직접 그립니다.
+def make_bag_textures():
+    rng = np.random.default_rng(1010)
+    yy, xx = np.mgrid[0:16, 0:16]
+
+    def canvas(base, seed):
+        a = solid(16, 16, base, noise=3.0, seed=seed)
+        weave = ((xx + yy) % 2 == 0) * 6 - 3                 # 캔버스 짜임 (사선 격자)
+        a[..., :3] = np.clip(a[..., :3].astype(np.int16) + weave[..., None], 0, 255)
+        return a
+
+    c = canvas((58, 61, 55), 1011)                            # 차콜 올리브 캔버스
+    save_tex("bag_canvas", c)
+    f = canvas((64, 67, 60), 1012)                            # 덮개: 위 절반 = 앞판, 아래 절반 = 윗면
+    for y0 in (0, 8):
+        f[y0, :, :3] = (102, 66, 40); f[y0 + 7, :, :3] = (102, 66, 40)
+        f[y0:y0 + 8, 0, :3] = (102, 66, 40); f[y0:y0 + 8, 15, :3] = (102, 66, 40)
+        for i in range(2, 14, 2):
+            f[y0 + 1, i, :3] = (112, 98, 76); f[y0 + 6, i, :3] = (112, 98, 76)
+        for j in (2, 4):
+            f[y0 + j, 1, :3] = (112, 98, 76); f[y0 + j, 14, :3] = (112, 98, 76)
+    f[5:6, 2:4, :3] = (226, 96, 36)                           # 주황 탭 라벨
+    save_tex("bag_flap", f)
+    l = solid(16, 16, (112, 72, 44), noise=5.0, seed=1013)   # 탄 가죽
+    l[..., :3] = np.clip(l[..., :3].astype(np.int16) + (rng.random((16, 16)) < 0.08)[..., None] * -18, 0, 255)
+    save_tex("bag_leather", l)
+    s = solid(16, 16, (30, 31, 33), noise=1.5, seed=1014)    # 나일론 웨빙 끈: 4텍셀마다 반복
+    for x in range(16):
+        k = x % 4
+        if k == 0:
+            s[:, x, :3] = (22, 22, 24)
+        elif k == 3:
+            s[:, x, :3] = (48, 49, 52)
+    s[::2, 1::4, :3] = (40, 41, 44)
+    s[::3, 0::4, :3] = (110, 112, 116)                        # 가장자리 스티치
+    save_tex("bag_strap", s)
+
+
+def build_camera_bag(worn=False):
+    m = Model("camera_bag_worn" if worn else "camera_bag")
+    # 몸판 (앞 = 북쪽 -z), 모서리 둥글게
+    m.rbox([2.0, 1.4, 5.6], [14.0, 10.0, 10.4], 0.8, "bag_canvas", axis="z")
+    # 아래 가죽 테두리
+    m.rbox([1.9, 0.8, 5.5], [14.1, 1.8, 10.5], 0.7, "bag_leather", axis="z")
+    # 덮개: 윗면 + 앞으로 접힌 판
+    m.box([1.8, 10.0, 5.3], [14.2, 10.35, 10.6], "bag_canvas", over={"up": ("bag_flap", [0, 8, 16, 16])})
+    m.box([1.8, 4.2, 5.05], [14.2, 10.35, 5.35], "bag_canvas", over={"north": ("bag_flap", [0, 0, 16, 8])})
+    # 가죽 버클 끈 + 금속 버클
+    m.box([7.2, 2.4, 4.8], [8.8, 6.0, 5.1], "bag_leather")
+    m.box([6.8, 3.7, 4.6], [9.2, 4.9, 4.85], "metal_silver")
+    m.box([7.3, 4.0, 4.5], [8.7, 4.6, 4.62], "bag_leather")
+    # 앞 지퍼 포켓 줄 + 옆 D링 + 주황 탭
+    m.box([3.0, 2.6, 5.5], [6.4, 2.85, 5.6], "metal_silver")
+    for x0 in (1.55, 14.05):
+        m.box([x0, 8.7, 7.5], [x0 + 0.4, 10.2, 8.5], "metal_silver")
+    m.box([14.0, 5.0, 7.6], [14.3, 7.0, 8.4], "accent_orange")
+    if not worn:
+        # 어깨끈 고리: D링에서 위로 모이는 두 줄 + 윗부분 (아이콘용)
+        L = 9.6
+        for cx, ang in ((4.9, -45), (11.1, 45)):
+            cy = 9.6 + (L / 2) * math.cos(math.radians(45)) - 0.6
+            m.box([cx - 0.6, cy - L / 2, 7.75], [cx + 0.6, cy + L / 2, 8.25], "bag_strap",
+                  rot={"origin": [cx, cy, 8.0], "axis": "z", "angle": ang},
+                  over={f: ("bag_strap", [0, 0, 4, 16]) for f in ("north", "south", "east", "west")})
+        m.box([6.6, 14.6, 7.75], [9.4, 15.8, 8.25], "bag_strap")
+    return m
+
+
+def save_bag_assets():
+    make_textures()
+    make_bag_textures()
+    item = build_camera_bag(False)
+    d = part_display(item, gui_rot=(18, 160, 0), size=15.0)
+    d["thirdperson_righthand"] = disp([0, 180, 0], 0.42, (8, 8, 8), (0, -1.5, 1.5))
+    d["thirdperson_lefthand"] = disp([0, 180, 0], 0.42, (8, 8, 8), (0, -1.5, 1.5))
+    item.save("camera_bag", display=d)
+    worn = build_camera_bag(True)
+    worn.save("rig/camera_bag_worn")
+    out = os.path.join(ROOT, "build/preview"); os.makedirs(out, exist_ok=True)
+    a = render([(item, (0, 0, 0))], [18, 160, 0], size=360)
+    b = render([(item, (0, 0, 0))], [10, 210, 0], size=360)
+    im = Image.new("RGBA", (720, 360)); im.paste(a, (0, 0)); im.paste(b, (360, 0))
+    im.save(os.path.join(out, "camera_bag.png"))
+
+
+if __name__ == "__main__" and "--bag" in sys.argv:
+    save_bag_assets()

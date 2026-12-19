@@ -479,6 +479,35 @@ public final class ShutterCaptureHandler {
 			}
 			RigState.set(camera, slot, ItemStack.EMPTY);
 			inv.offerOrDrop(old);
+		} else if (invSlot >= com.shutter_rig.bag.CameraBag.EQUIP_BASE) {
+			// 메고 있는 카메라 가방에서 바로 교체: 빼낸 부품은 가방의 맞는 칸으로 (자리가 없으면 인벤토리)
+			int bagInv = com.shutter_rig.bag.CameraBag.findBag(player);
+			int bs = invSlot - com.shutter_rig.bag.CameraBag.EQUIP_BASE;
+			if (bagInv < 0 || bs >= com.shutter_rig.bag.CameraBag.SIZE) {
+				return;
+			}
+			ItemStack bag = inv.getStack(bagInv);
+			net.minecraft.util.collection.DefaultedList<ItemStack> items = com.shutter_rig.bag.CameraBag.read(bag);
+			ItemStack src = items.get(bs);
+			if (!(src.getItem() instanceof AttachmentItem att) || att.getSlot() != slot) {
+				return;
+			}
+			String reject = RigState.body(camera).rejectReason(slot, att.getSpec());
+			if (reject != null) {
+				player.sendMessage(Text.translatable(reject).formatted(Formatting.RED), true);
+				return;
+			}
+			if (slot == AttachmentSlot.MONITOR && !RigState.hasTopPlate(camera)) {
+				player.sendMessage(Text.translatable("message.shutter_rig.need_top_plate").formatted(Formatting.RED), true);
+				return;
+			}
+			ItemStack incoming = src.split(1);
+			items.set(bs, src.isEmpty() ? ItemStack.EMPTY : src);
+			RigState.set(camera, slot, incoming);
+			if (!old.isEmpty() && !com.shutter_rig.bag.CameraBag.store(items, old)) {
+				inv.offerOrDrop(old);
+			}
+			com.shutter_rig.bag.CameraBag.write(bag, items);
 		} else {
 			boolean validSlot = (invSlot < PlayerInventory.MAIN_SIZE || invSlot == PlayerInventory.OFF_HAND_SLOT)
 					&& invSlot != inv.selectedSlot;

@@ -115,6 +115,7 @@ public final class WorkbenchRecipes {
 		add(Category.PARTS, ModItems.SD_CARD_64, 1, Items.COPPER_INGOT, 1, Items.REDSTONE, 4, Items.GOLD_INGOT, 1, Items.LAPIS_LAZULI, 2);
 		add(Category.PARTS, ModItems.SD_CARD_256, 1, Items.COPPER_INGOT, 2, Items.REDSTONE, 8, Items.GOLD_INGOT, 2, Items.DIAMOND, 1);
 		add(Category.PARTS, ModItems.PHOTO_ALBUM, 1, Items.LEATHER, 2, Items.PAPER, 8, Items.STRING, 1);
+		add(Category.PARTS, ModItems.CAMERA_BAG, 1, Items.LEATHER, 6, Items.GRAY_WOOL, 3, Items.STRING, 4, Items.IRON_NUGGET, 4);
 		add(Category.PARTS, com.shutter_rig.ModBlocks.PHOTO_LAPTOP_ITEM, 1, Items.IRON_INGOT, 4, Items.GLASS_PANE, 2, Items.REDSTONE, 6,
 				Items.COPPER_INGOT, 2, Items.QUARTZ, 2, Items.GLOWSTONE_DUST, 2);
 		// --- 렌즈 -----------------------------------------------------------------------------

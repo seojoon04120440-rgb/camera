@@ -58,6 +58,9 @@ public final class ModItems {
 	public static final List<SdCardItem> CARDS = List.of(SD_CARD_16, SD_CARD_64, SD_CARD_256);
 	public static final com.shutter_rig.photo.AlbumItem PHOTO_ALBUM = register("photo_album",
 			new com.shutter_rig.photo.AlbumItem(new Item.Settings().maxCount(1)));
+	/** 카메라 가방 (크로스백): 카메라 2 · 렌즈 4 · SD 카드 4 · 액세서리 4. */
+	public static final com.shutter_rig.bag.CameraBagItem CAMERA_BAG = register("camera_bag",
+			new com.shutter_rig.bag.CameraBagItem(new Item.Settings().maxCount(1)));
 	public static final com.shutter_rig.photo.PhotoPrintItem PHOTO_PRINT = register("photo_print",
 			new com.shutter_rig.photo.PhotoPrintItem(new Item.Settings().maxCount(16)));
 
@@ -324,6 +327,7 @@ public final class ModItems {
 							entries.add(new ItemStack(card));
 						}
 						entries.add(new ItemStack(PHOTO_ALBUM));
+						entries.add(new ItemStack(CAMERA_BAG));
 						for (AttachmentItem item : ATTACHMENTS) {
 							entries.add(new ItemStack(item));
 						}
