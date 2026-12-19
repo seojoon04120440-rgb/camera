@@ -268,16 +268,21 @@ public final class RigState {
 			return this.centerRadius * (aiming ? 1.15f : 1.0f);
 		}
 
+		/** 1.5.4 밸런스: 기본 렌즈 기준 좀비(20) 를 중앙 1방, 외곽 4방, 완충 벌브 1~2방. */
+		public static final float CENTER_SCALE = 1.6f;
+		public static final float PERIPHERAL_SCALE = 2.4f;
+		public static final float BULB_SCALE = 1.5f;
+
 		public float centerDamage(boolean aiming) {
-			return this.baseDamage * this.centerMult * (aiming ? 1.15f : 1.0f);
+			return this.baseDamage * this.centerMult * CENTER_SCALE * (aiming ? 1.15f : 1.0f);
 		}
 
 		public float peripheralDamageTotal() {
-			return this.peripheralDamage + (this.hasFlash ? this.flashPower : 0.0f);
+			return this.peripheralDamage * PERIPHERAL_SCALE + (this.hasFlash ? this.flashPower : 0.0f);
 		}
 
 		public float bulbDamage(float charge01) {
-			return (3.0f + 9.0f * charge01) * this.bulbMult;
+			return (3.0f + 9.0f * charge01) * this.bulbMult * BULB_SCALE;
 		}
 
 		public float bulbRadiusAt(float charge01) {
