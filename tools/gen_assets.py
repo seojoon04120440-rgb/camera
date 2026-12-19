@@ -1801,6 +1801,10 @@ def make_monitor_textures():
         if hgt:
             o[hy + 16 - hgt:hy + 16, hx + 1 + i, :] = (230, 232, 236, 170)
     Image.fromarray(np.clip(o, 0, 255).astype(np.uint8), "RGBA").save(os.path.join(mdir, "monitor_osd.png"))
+    # 바디 뒷면 LCD 용: HDMI 대신 AF-C
+    o[2:10, W - 48:W - 26, :] = (0, 0, 0, 120)
+    draw_text(o, W - 46, 3, "AF-C", dim)
+    Image.fromarray(np.clip(o, 0, 255).astype(np.uint8), "RGBA").save(os.path.join(mdir, "lcd_osd.png"))
 
 
 def build_grip_cage_full():

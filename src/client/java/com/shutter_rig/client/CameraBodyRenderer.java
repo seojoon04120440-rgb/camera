@@ -60,6 +60,9 @@ public class CameraBodyRenderer implements BuiltinItemRendererRegistry.DynamicIt
 			applyRecoil(matrices);
 		}
 		drawModel(body, matrices, vc, light, overlay);
+		if (RigState.attachment(stack, AttachmentSlot.LENS) != null) {
+			MonitorRig.drawLcd(matrices, vertexConsumers, MonitorFeed.isLiveFor(stack, mode));
+		}
 		for (AttachmentSlot slot : AttachmentSlot.VALUES) {
 			AttachmentItem att = RigState.attachment(stack, slot);
 			if (att == null) {

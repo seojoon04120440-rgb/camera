@@ -79,6 +79,33 @@ final class MonitorRig {
 		textVertex(osd, pos, x0, y1, zo, 0f, 0f, full);
 	}
 
+	// 바디 뒷면 3" 틸트 LCD (camera_body_base: 유리 1.1~10.5 × 4.7~10.2, 앞면 z 10.74) — 테두리 0.15px 남김
+	private static final float LCD_X0 = 1.25f, LCD_X1 = 10.35f, LCD_Y0 = 4.85f, LCD_Y1 = 10.05f, LCD_Z = 10.74f;
+
+	/**
+	 * 바디 좌표계 상태에서 호출. 렌즈가 없으면 실제 카메라처럼 꺼진 화면(원래 텍스처)을 둡니다.
+	 * 피드는 모니터 비율(1.648)이라 LCD 비율에 맞게 위아래를 살짝 잘라 붙입니다.
+	 */
+	static void drawLcd(MatrixStack matrices, VertexConsumerProvider buffers, boolean live) {
+		MatrixStack.Entry e = matrices.peek();
+		Matrix4f pos = e.getPositionMatrix();
+		Matrix3f nrm = e.getNormalMatrix();
+		int full = LightmapTextureManager.MAX_LIGHT_COORDINATE;
+		float x0 = LCD_X0 / 16f, x1 = LCD_X1 / 16f, y0 = LCD_Y0 / 16f, y1 = LCD_Y1 / 16f;
+		float lcdAspect = (LCD_X1 - LCD_X0) / (LCD_Y1 - LCD_Y0);
+		float cut = Math.max(0f, (1f - MonitorFeed.SCREEN_ASPECT / lcdAspect) * 0.5f);
+		VertexConsumer screen = buffers.getBuffer(RenderLayer.getBeaconBeam(live ? MonitorFeed.LIVE : MonitorFeed.STANDBY, false));
+		float vTop = live ? 1f - cut : cut;
+		float vBot = live ? cut : 1f - cut;
+		screenQuad(screen, pos, nrm, x0, y0, x1, y1, (LCD_Z + 0.03f) / 16f, vTop, vBot, full);
+		VertexConsumer osd = buffers.getBuffer(RenderLayer.getText(MonitorFeed.LCD_OSD));
+		float zo = (LCD_Z + 0.06f) / 16f;
+		textVertex(osd, pos, x0, y0, zo, 0f, 1f, full);
+		textVertex(osd, pos, x1, y0, zo, 1f, 1f, full);
+		textVertex(osd, pos, x1, y1, zo, 1f, 0f, full);
+		textVertex(osd, pos, x0, y1, zo, 0f, 0f, full);
+	}
+
 	private static void screenQuad(VertexConsumer vc, Matrix4f pos, Matrix3f nrm, float x0, float y0, float x1, float y1, float z,
 			float vTop, float vBot, int light) {
 		// +Z(촬영자 쪽)을 보는 반시계 방향

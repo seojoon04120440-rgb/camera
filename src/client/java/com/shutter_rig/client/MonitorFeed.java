@@ -19,7 +19,7 @@ import com.shutter_rig.RigState;
 import com.shutter_rig.ShutterRigMod;
 
 /**
- * 외장 모니터 HDMI 피드.
+ * 라이브 뷰 피드 (바디 뒷면 LCD + 외장 모니터 HDMI).
  *
  * <p>로컬 플레이어가 모니터 달린 카메라를 들고 있으면, 매 프레임 월드 렌더가 끝난 직후(손·HUD 전)
  * 메인 프레임버퍼를 모니터 화면 비율로 잘라 작은 프레임버퍼에 복사합니다. 그 컬러 텍스처를
@@ -30,6 +30,7 @@ public final class MonitorFeed {
 	public static final Identifier LIVE = ShutterRigMod.id("dynamic/monitor_live");
 	public static final Identifier STANDBY = ShutterRigMod.id("textures/misc/monitor_standby.png");
 	public static final Identifier OSD = ShutterRigMod.id("textures/misc/monitor_osd.png");
+	public static final Identifier LCD_OSD = ShutterRigMod.id("textures/misc/lcd_osd.png");
 	/** 모니터 화면 사각형의 가로/세로 (모델 기준, 5.5" 패널). */
 	public static final float SCREEN_ASPECT = 16.9167f / 10.2667f;
 	private static final int FEED_W = 352;
@@ -57,8 +58,10 @@ public final class MonitorFeed {
 		if (!(main.getItem() instanceof CameraBodyItem)) {
 			return;
 		}
+		// 렌즈가 있으면 바디 뒷면 LCD 가, 모니터가 있으면 모니터가 이 피드를 씀
 		AttachmentItem mon = RigState.attachment(main, AttachmentSlot.MONITOR);
-		if (mon == null || !mon.getSpec().liveView) {
+		boolean monitor = mon != null && mon.getSpec().liveView;
+		if (!monitor && RigState.attachment(main, AttachmentSlot.LENS) == null) {
 			return;
 		}
 		Framebuffer src = mc.getFramebuffer();
