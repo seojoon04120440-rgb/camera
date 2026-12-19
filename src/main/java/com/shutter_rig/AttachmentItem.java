@@ -81,6 +81,12 @@ public class AttachmentItem extends Item {
 		public float vignette = 0.2f;
 		/** 마운트 면에서 후드 끝까지 길이 (모델 픽셀). GUI 아이콘 크기 맞춤용. */
 		public float lensLength = 13.6f;
+		/** 마운트 면에서 앞 필터 나사산까지 (모델 픽셀) / 필터 지름 배율 (55mm = 1). */
+		public float filterDepth = 9.9f;
+		public float filterScale = 1.0f;
+		/** 사진: 배경 흐림(0~1), 배럴 왜곡(피시아이). */
+		public float photoBokeh = 0.0f;
+		public float photoDistortion = 0.0f;
 
 		// --- 보정값 (플래시 / 그립 / 뷰파인더) -----------------------------------------------
 		public float rangeBonus = 0.0f;
@@ -97,6 +103,14 @@ public class AttachmentItem extends Item {
 		public float aimMagnification = 1.0f;
 		/** 조준하지 않아도 AF 추적 박스를 표시. */
 		public boolean afAssist = false;
+		public float bulbMultBonus = 0.0f;
+		/** 맞힌 대상 모두 발광 표시 (LED·적외선). */
+		public boolean markTargets = false;
+		/** 사진: 노출 배율 (ND = 0.45), 채도 더하기, 적외선 색, 보조광 세기. */
+		public float photoGain = 1.0f;
+		public float photoSaturation = 0.0f;
+		public boolean photoIR = false;
+		public float photoFill = 0.0f;
 
 		// --- 3D 파츠 배치 (소켓 - 파츠 앵커, 모델 픽셀) --------------------------------------
 		public float offsetX;
@@ -130,6 +144,9 @@ public class AttachmentItem extends Item {
 		public Spec bulb(float radius, float mult) { this.bulbRadius = radius; this.bulbMult = mult; return this; }
 		public Spec vignette(float v) { this.vignette = v; return this; }
 		public Spec length(float px) { this.lensLength = px; return this; }
+		public Spec filter(float depthPx, float scale) { this.filterDepth = depthPx; this.filterScale = scale; return this; }
+		public Spec bokeh(float v) { this.photoBokeh = v; return this; }
+		public Spec distortion(float v) { this.photoDistortion = v; return this; }
 
 		public Spec rangeBonus(float v) { this.rangeBonus = v; return this; }
 		public Spec centerBonus(float radius, float mult) { this.centerRadiusBonus = radius; this.centerMultBonus = mult; return this; }
@@ -140,6 +157,12 @@ public class AttachmentItem extends Item {
 		public Spec regen(float mult) { this.regenMult = mult; return this; }
 		public Spec magnify(float mult) { this.aimMagnification = mult; return this; }
 		public Spec afAssist() { this.afAssist = true; return this; }
+		public Spec bulbPower(float v) { this.bulbMultBonus = v; return this; }
+		public Spec mark() { this.markTargets = true; return this; }
+		public Spec photoGain(float v) { this.photoGain = v; return this; }
+		public Spec saturation(float v) { this.photoSaturation = v; return this; }
+		public Spec infrared() { this.photoIR = true; return this; }
+		public Spec fill(float v) { this.photoFill = v; return this; }
 		public Spec offset(float x, float y, float z) { this.offsetX = x; this.offsetY = y; this.offsetZ = z; return this; }
 		public Spec pivot(float x, float y, float z) { this.pivotX = x; this.pivotY = y; this.pivotZ = z; return this; }
 		public Spec scale(float s) { this.partScale = s; return this; }
@@ -164,6 +187,8 @@ public class AttachmentItem extends Item {
 				out.add(stat("center", "×" + fmt(this.centerMult) + " / " + Math.round(this.centerRadius * 100) + "%"));
 				out.add(stat("cooldown", String.format(Locale.ROOT, "%.2fs", this.cooldownTicks / 20f)));
 				out.add(stat("bulb", fmt(this.bulbRadius) + "m ×" + fmt(this.bulbMult)));
+				if (this.photoBokeh > 0) out.add(bonus("bokeh", Math.round(this.photoBokeh * 100) + "%"));
+				if (this.photoDistortion > 0) out.add(bonus("distortion", "fisheye"));
 				return;
 			}
 			if (this.rangeBonus != 0) out.add(bonus("range", "+" + fmt(this.rangeBonus) + "m"));
@@ -178,6 +203,12 @@ public class AttachmentItem extends Item {
 			if (this.regenMult != 1f) out.add(bonus("regen", "×" + fmt(this.regenMult)));
 			if (this.aimMagnification != 1f) out.add(bonus("magnify", "×" + fmt(this.aimMagnification)));
 			if (this.afAssist) out.add(Text.translatable("tooltip.shutter_rig.af_assist").formatted(Formatting.GRAY));
+			if (this.bulbMultBonus != 0) out.add(bonus("bulb_power", "+" + Math.round(this.bulbMultBonus * 100) + "%"));
+			if (this.markTargets) out.add(Text.translatable("tooltip.shutter_rig.mark").formatted(Formatting.GRAY));
+			if (this.photoGain != 1f) out.add(bonus("photo_gain", String.format(Locale.ROOT, "%+.1fEV", Math.log(this.photoGain) / Math.log(2))));
+			if (this.photoSaturation != 0) out.add(bonus("saturation", "+" + Math.round(this.photoSaturation * 100) + "%"));
+			if (this.photoIR) out.add(Text.translatable("tooltip.shutter_rig.infrared").formatted(Formatting.GRAY));
+			if (this.photoFill > 0) out.add(bonus("fill", Math.round(this.photoFill * 100) + "%"));
 		}
 
 		private static Text stat(String key, String value) {

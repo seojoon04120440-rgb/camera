@@ -1,0 +1,124 @@
+{
+  "parent": "shutter_rig:item/rig/grip_battery",
+  "display": {
+    "gui": {
+      "rotation": [
+        25,
+        215,
+        0
+      ],
+      "translation": [
+        -0.603,
+        5.976,
+        1.552
+      ],
+      "scale": [
+        0.825,
+        0.825,
+        0.825
+      ]
+    },
+    "ground": {
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "translation": [
+        -0.074,
+        5.032,
+        0.63
+      ],
+      "scale": [
+        0.412,
+        0.412,
+        0.412
+      ]
+    },
+    "fixed": {
+      "rotation": [
+        0,
+        180,
+        0
+      ],
+      "translation": [
+        0.133,
+        5.461,
+        -1.135
+      ],
+      "scale": [
+        0.742,
+        0.742,
+        0.742
+      ]
+    },
+    "thirdperson_righthand": {
+      "rotation": [
+        75,
+        45,
+        0
+      ],
+      "translation": [
+        0.354,
+        2.774,
+        2.754
+      ],
+      "scale": [
+        0.371,
+        0.371,
+        0.371
+      ]
+    },
+    "firstperson_righthand": {
+      "rotation": [
+        0,
+        45,
+        0
+      ],
+      "translation": [
+        0.394,
+        4.032,
+        0.498
+      ],
+      "scale": [
+        0.412,
+        0.412,
+        0.412
+      ]
+    },
+    "firstperson_lefthand": {
+      "rotation": [
+        0,
+        -45,
+        0
+      ],
+      "translation": [
+        -0.498,
+        4.032,
+        0.394
+      ],
+      "scale": [
+        0.412,
+        0.412,
+        0.412
+      ]
+    },
+    "head": {
+      "rotation": [
+        0,
+        180,
+        0
+      ],
+      "translation": [
+        0.118,
+        10.858,
+        -1.01
+      ],
+      "scale": [
+        0.66,
+        0.66,
+        0.66
+      ]
+    }
+  }
+}

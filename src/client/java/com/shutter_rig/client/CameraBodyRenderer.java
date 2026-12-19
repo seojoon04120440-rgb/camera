@@ -20,6 +20,7 @@ import net.minecraft.util.math.random.Random;
 
 import com.shutter_rig.AttachmentItem;
 import com.shutter_rig.AttachmentSlot;
+import com.shutter_rig.PartPlacement;
 import com.shutter_rig.RigState;
 
 /**
@@ -64,12 +65,15 @@ public class CameraBodyRenderer implements BuiltinItemRendererRegistry.DynamicIt
 			if (att == null) {
 				continue;
 			}
-			AttachmentItem.Spec s = att.getSpec();
+			PartPlacement s = PartPlacement.of(stack, slot, att);
+			if (s == null) {
+				continue;   // 렌즈 없이 필터만: 그리지 않음
+			}
 			matrices.push();
 			// pivot 기준으로 크기 조절: world = pivot + scale * (p + offset - pivot)
-			matrices.translate(s.pivotX / 16.0f, s.pivotY / 16.0f, s.pivotZ / 16.0f);
-			matrices.scale(s.partScale, s.partScale, s.partScale);
-			matrices.translate((s.offsetX - s.pivotX) / 16.0f, (s.offsetY - s.pivotY) / 16.0f, (s.offsetZ - s.pivotZ) / 16.0f);
+			matrices.translate(s.px() / 16.0f, s.py() / 16.0f, s.pz() / 16.0f);
+			matrices.scale(s.scale(), s.scale(), s.scale());
+			matrices.translate((s.ox() - s.px()) / 16.0f, (s.oy() - s.py()) / 16.0f, (s.oz() - s.pz()) / 16.0f);
 			drawModel(model(mc, att.getPartModel()), matrices, vc, light, overlay);
 			matrices.pop();
 		}
@@ -128,8 +132,11 @@ public class CameraBodyRenderer implements BuiltinItemRendererRegistry.DynamicIt
 			if (att == null) {
 				continue;
 			}
+			PartPlacement s = PartPlacement.of(stack, slot, att);
+			if (s == null) {
+				continue;
+			}
 			float[] p = bounds(model(mc, att.getPartModel()));
-			AttachmentItem.Spec s = att.getSpec();
 			b[0] = Math.min(b[0], s.placeX(p[0]));
 			b[1] = Math.min(b[1], s.placeY(p[1]));
 			b[2] = Math.min(b[2], s.placeZ(p[2]));

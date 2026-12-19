@@ -1,0 +1,604 @@
+{
+ "textures": {
+  "flash_foot": "shutter_rig:item/rig/flash_foot",
+  "metal_dark": "shutter_rig:item/rig/metal_dark",
+  "dial_cap": "shutter_rig:item/rig/dial_cap",
+  "metal_silver": "shutter_rig:item/rig/metal_silver",
+  "led_panel": "shutter_rig:item/rig/led_panel",
+  "trigger_panel": "shutter_rig:item/rig/trigger_panel",
+  "flash_body": "shutter_rig:item/rig/flash_body",
+  "particle": "shutter_rig:item/rig/flash_foot"
+ },
+ "elements": [
+  {
+   "from": [
+    6.8,
+    2.0,
+    6.7
+   ],
+   "to": [
+    9.2,
+    2.27,
+    9.3
+   ],
+   "faces": {
+    "north": {
+     "uv": [
+      0,
+      0,
+      2.4,
+      0.27
+     ],
+     "texture": "#flash_foot"
+    },
+    "south": {
+     "uv": [
+      0,
+      0,
+      2.4,
+      0.27
+     ],
+     "texture": "#flash_foot"
+    },
+    "east": {
+     "uv": [
+      0,
+      0,
+      2.6,
+      0.27
+     ],
+     "texture": "#flash_foot"
+    },
+    "west": {
+     "uv": [
+      0,
+      0,
+      2.6,
+      0.27
+     ],
+     "texture": "#flash_foot"
+    },
+    "up": {
+     "uv": [
+      0,
+      0,
+      2.4,
+      2.6
+     ],
+     "texture": "#flash_foot"
+    },
+    "down": {
+     "uv": [
+      0,
+      0,
+      16,
+      16
+     ],
+     "texture": "#flash_foot"
+    }
+   }
+  },
+  {
+   "from": [
+    7.3,
+    2.27,
+    7.7101
+   ],
+   "to": [
+    8.7,
+    3.6,
+    8.2899
+   ],
+   "faces": {
+    "east": {
+     "uv": [
+      0,
+      0,
+      1.16,
+      1.33
+     ],
+     "texture": "#metal_dark"
+    },
+    "west": {
+     "uv": [
+      0,
+      0,
+      1.16,
+      1.33
+     ],
+     "texture": "#metal_dark"
+    },
+    "up": {
+     "uv": [
+      0,
+      4.68629150101524,
+      16,
+      11.31370849898476
+     ],
+     "texture": "#dial_cap"
+    }
+   }
+  },
+  {
+   "from": [
+    7.3,
+    2.2675,
+    7.7101
+   ],
+   "to": [
+    8.7,
+    3.6025,
+    8.2899
+   ],
+   "faces": {
+    "east": {
+     "uv": [
+      0,
+      0,
+      1.16,
+      1.33
+     ],
+     "texture": "#metal_dark"
+    },
+    "west": {
+     "uv": [
+      0,
+      0,
+      1.16,
+      1.33
+     ],
+     "texture": "#metal_dark"
+    },
+    "up": {
+     "uv": [
+      0,
+      4.68629150101524,
+      16,
+      11.31370849898476
+     ],
+     "texture": "#dial_cap"
+    }
+   },
+   "rotation": {
+    "origin": [
+     8.0,
+     2.935,
+     8.0
+    ],
+    "axis": "y",
+    "angle": 45
+   }
+  },
+  {
+   "from": [
+    7.7101,
+    2.265,
+    7.3
+   ],
+   "to": [
+    8.2899,
+    3.605,
+    8.7
+   ],
+   "faces": {
+    "south": {
+     "uv": [
+      0,
+      0,
+      1.16,
+      1.33
+     ],
+     "texture": "#metal_dark"
+    },
+    "north": {
+     "uv": [
+      0,
+      0,
+      1.16,
+      1.33
+     ],
+     "texture": "#metal_dark"
+    },
+    "up": {
+     "uv": [
+      4.68629150101524,
+      0,
+      11.31370849898476,
+      16
+     ],
+     "texture": "#dial_cap"
+    }
+   }
+  },
+  {
+   "from": [
+    7.7101,
+    2.2625,
+    7.3
+   ],
+   "to": [
+    8.2899,
+    3.6075,
+    8.7
+   ],
+   "faces": {
+    "south": {
+     "uv": [
+      0,
+      0,
+      1.16,
+      1.33
+     ],
+     "texture": "#metal_dark"
+    },
+    "north": {
+     "uv": [
+      0,
+      0,
+      1.16,
+      1.33
+     ],
+     "texture": "#metal_dark"
+    },
+    "up": {
+     "uv": [
+      4.68629150101524,
+      0,
+      11.31370849898476,
+      16
+     ],
+     "texture": "#dial_cap"
+    }
+   },
+   "rotation": {
+    "origin": [
+     8.0,
+     2.935,
+     8.0
+    ],
+    "axis": "y",
+    "angle": 45
+   }
+  },
+  {
+   "from": [
+    7.25,
+    3.25,
+    7.6893
+   ],
+   "to": [
+    8.75,
+    4.75,
+    8.3107
+   ],
+   "faces": {
+    "up": {
+     "uv": [
+      0,
+      0,
+      1.243,
+      1.5
+     ],
+     "texture": "#metal_silver",
+     "rotation": 90
+    },
+    "down": {
+     "uv": [
+      0,
+      0,
+      1.243,
+      1.5
+     ],
+     "texture": "#metal_silver",
+     "rotation": 90
+    },
+    "west": {
+     "uv": [
+      4.686291501015239,
+      0,
+      11.313708498984761,
+      16
+     ],
+     "texture": "#dial_cap"
+    },
+    "east": {
+     "uv": [
+      4.686291501015239,
+      0,
+      11.313708498984761,
+      16
+     ],
+     "texture": "#dial_cap"
+    }
+   }
+  },
+  {
+   "from": [
+    7.2475,
+    3.25,
+    7.6893
+   ],
+   "to": [
+    8.7525,
+    4.75,
+    8.3107
+   ],
+   "faces": {
+    "up": {
+     "uv": [
+      0,
+      0,
+      1.243,
+      1.5
+     ],
+     "texture": "#metal_silver",
+     "rotation": 90
+    },
+    "down": {
+     "uv": [
+      0,
+      0,
+      1.243,
+      1.5
+     ],
+     "texture": "#metal_silver",
+     "rotation": 90
+    },
+    "west": {
+     "uv": [
+      4.686291501015239,
+      0,
+      11.313708498984761,
+      16
+     ],
+     "texture": "#dial_cap"
+    },
+    "east": {
+     "uv": [
+      4.686291501015239,
+      0,
+      11.313708498984761,
+      16
+     ],
+     "texture": "#dial_cap"
+    }
+   },
+   "rotation": {
+    "origin": [
+     8.0,
+     4.0,
+     8.0
+    ],
+    "axis": "x",
+    "angle": 45
+   }
+  },
+  {
+   "from": [
+    7.245,
+    3.6893,
+    7.25
+   ],
+   "to": [
+    8.755,
+    4.3107,
+    8.75
+   ],
+   "faces": {
+    "south": {
+     "uv": [
+      0,
+      0,
+      1.243,
+      1.5
+     ],
+     "texture": "#metal_silver"
+    },
+    "north": {
+     "uv": [
+      0,
+      0,
+      1.243,
+      1.5
+     ],
+     "texture": "#metal_silver"
+    },
+    "west": {
+     "uv": [
+      0,
+      4.686291501015239,
+      16,
+      11.313708498984761
+     ],
+     "texture": "#dial_cap"
+    },
+    "east": {
+     "uv": [
+      0,
+      4.686291501015239,
+      16,
+      11.313708498984761
+     ],
+     "texture": "#dial_cap"
+    }
+   }
+  },
+  {
+   "from": [
+    7.2425,
+    3.6893,
+    7.25
+   ],
+   "to": [
+    8.7575,
+    4.3107,
+    8.75
+   ],
+   "faces": {
+    "south": {
+     "uv": [
+      0,
+      0,
+      1.243,
+      1.5
+     ],
+     "texture": "#metal_silver"
+    },
+    "north": {
+     "uv": [
+      0,
+      0,
+      1.243,
+      1.5
+     ],
+     "texture": "#metal_silver"
+    },
+    "west": {
+     "uv": [
+      0,
+      4.686291501015239,
+      16,
+      11.313708498984761
+     ],
+     "texture": "#dial_cap"
+    },
+    "east": {
+     "uv": [
+      0,
+      4.686291501015239,
+      16,
+      11.313708498984761
+     ],
+     "texture": "#dial_cap"
+    }
+   },
+   "rotation": {
+    "origin": [
+     8.0,
+     4.0,
+     8.0
+    ],
+    "axis": "x",
+    "angle": 45
+   }
+  },
+  {
+   "from": [
+    2.9667,
+    4.4,
+    6.9333
+   ],
+   "to": [
+    13.0333,
+    11.7333,
+    9.0667
+   ],
+   "faces": {
+    "north": {
+     "uv": [
+      0,
+      0,
+      16,
+      16
+     ],
+     "texture": "#led_panel"
+    },
+    "south": {
+     "uv": [
+      0,
+      0,
+      16,
+      16
+     ],
+     "texture": "#trigger_panel"
+    },
+    "east": {
+     "uv": [
+      0,
+      0,
+      2.133,
+      7.333
+     ],
+     "texture": "#flash_body"
+    },
+    "west": {
+     "uv": [
+      0,
+      0,
+      2.133,
+      7.333
+     ],
+     "texture": "#flash_body"
+    },
+    "up": {
+     "uv": [
+      0,
+      0,
+      10.067,
+      2.133
+     ],
+     "texture": "#flash_body"
+    },
+    "down": {
+     "uv": [
+      0,
+      0,
+      10.067,
+      2.133
+     ],
+     "texture": "#flash_body"
+    }
+   }
+  },
+  {
+   "from": [
+    2.6667,
+    4.7,
+    6.9353
+   ],
+   "to": [
+    13.3333,
+    11.4333,
+    9.0647
+   ],
+   "faces": {
+    "north": {
+     "uv": [
+      0,
+      0,
+      16,
+      16
+     ],
+     "texture": "#led_panel"
+    },
+    "south": {
+     "uv": [
+      0,
+      0,
+      16,
+      16
+     ],
+     "texture": "#trigger_panel"
+    },
+    "east": {
+     "uv": [
+      0,
+      0,
+      2.129,
+      6.733
+     ],
+     "texture": "#flash_body"
+    },
+    "west": {
+     "uv": [
+      0,
+      0,
+      2.129,
+      6.733
+     ],
+     "texture": "#flash_body"
+    }
+   }
+  }
+ ]
+}

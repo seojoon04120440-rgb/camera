@@ -29,24 +29,28 @@ public final class ModItems {
 			AttachmentItem.Spec.lens(18, 50).aperture(2.8f, 2.8f).range(16, 30).center(0.26f, 1.8f).damage(7.0f, 2.5f)
 					.knockback(0.45f).stun(30).cooldown(14).bulb(9.0f, 1.0f).vignette(0.18f).length(13.7f)
 					.offset(-0.8f, 0.9f, -18.52f)
+					.filter(9.93f, 1.0f)
 					.pivot(7.2f, 8.9f, 5.48f).scale(0.9f));
 	/** 망원 줌 70-350mm F4.5-6.3. 장거리 저격, 좁은 화각, 높은 중앙 배율. */
 	public static final AttachmentItem LENS_TELEPHOTO = attachment("lens_telephoto", AttachmentSlot.LENS, Rarity.EPIC,
 			AttachmentItem.Spec.lens(70, 350).aperture(4.5f, 6.3f).range(36, 72).center(0.30f, 2.4f).damage(8.0f, 1.5f)
 					.knockback(0.30f).stun(40).cooldown(22).bulb(7.0f, 0.8f).vignette(0.12f).length(22.9f)
 					.offset(-0.8f, 0.9f, -18.52f)
+					.filter(18.93f, 1.31f)
 					.pivot(7.2f, 8.9f, 5.48f).scale(0.8f));
 	/** 초광각 줌 10-18mm F4. 넓은 화각으로 다수 제압, 외곽 넉백 강화. */
 	public static final AttachmentItem LENS_WIDE = attachment("lens_wide", AttachmentSlot.LENS, Rarity.RARE,
 			AttachmentItem.Spec.lens(10, 18).aperture(4.0f, 4.0f).range(10, 16).center(0.20f, 1.5f).damage(6.0f, 3.0f)
 					.knockback(0.70f).stun(20).cooldown(12).bulb(12.0f, 1.1f).vignette(0.32f).length(11.1f)
 					.offset(-0.8f, 0.9f, -18.52f)
+					.filter(8.47f, 1.13f)
 					.pivot(7.2f, 8.9f, 5.48f).scale(0.9f));
 	/** 매크로 30mm F3.5 (단렌즈, 줌 없음). 초근접 일격, 최장 경직. */
 	public static final AttachmentItem LENS_MACRO = attachment("lens_macro", AttachmentSlot.LENS, Rarity.RARE,
 			AttachmentItem.Spec.lens(30, 30).aperture(3.5f, 3.5f).range(6, 6).center(0.34f, 3.0f).damage(9.0f, 2.0f)
 					.knockback(0.35f).stun(60).cooldown(18).bulb(6.0f, 1.3f).vignette(0.22f).length(7.4f)
 					.offset(-0.8f, 0.9f, -18.52f)
+					.filter(7.4f, 0.89f)
 					.pivot(7.2f, 8.9f, 5.48f).scale(0.95f));
 
 	// --- 플래시 (앵커 8,2,8 → 핫슈 7.2,12.75,8) ------------------------------------------------
@@ -54,12 +58,12 @@ public final class ModItems {
 	public static final AttachmentItem FLASH_SPEEDLITE = attachment("flash_speedlite", AttachmentSlot.FLASH, Rarity.RARE,
 			AttachmentItem.Spec.mod().flash(50, 1.5f).cooldownMult(1.1f).bulbMods(1.25f, 0.0f).regen(0.9f)
 					.offset(-0.8f, 10.75f, 0.0f)
-					.pivot(7.2f, 12.75f, 8.0f).scale(0.55f));
+					.fill(0.55f).pivot(7.2f, 12.75f, 8.0f).scale(0.55f));
 	/** 클립온 미니 플래시. 가볍고 빠른 리사이클. */
 	public static final AttachmentItem FLASH_MINI = attachment("flash_mini", AttachmentSlot.FLASH, Rarity.UNCOMMON,
 			AttachmentItem.Spec.mod().flash(25, 1.0f).bulbMods(1.1f, 0.0f)
 					.offset(-0.8f, 10.75f, 0.0f)
-					.pivot(7.2f, 12.75f, 8.0f).scale(0.7f));
+					.fill(0.4f).pivot(7.2f, 12.75f, 8.0f).scale(0.7f));
 
 	// --- 그립 (삼각대 소켓 7.2,4,8) ------------------------------------------------------------
 	/** 슈팅 그립 (미니 삼각대 겸용). 안정성: 쿨다운 감소 + 중앙 영역 확대. */
@@ -85,11 +89,88 @@ public final class ModItems {
 					.offset(-5.75f, 3.56f, 3.27f)
 					.pivot(2.25f, 11.56f, 11.27f).scale(0.85f));
 
+	// --- 1.4.0 추가 렌즈 -------------------------------------------------------------------------
+	/** 8mm F3.5 피시아이 (단렌즈). 초광각 화각 · 외곽 넉백 최강 · 사진 배럴 왜곡. */
+	public static final AttachmentItem LENS_FISHEYE = attachment("lens_fisheye", AttachmentSlot.LENS, Rarity.RARE,
+			AttachmentItem.Spec.lens(8, 8).aperture(3.5f, 3.5f).range(8, 8).center(0.16f, 1.4f).damage(5.0f, 3.5f)
+					.knockback(0.9f).stun(15).cooldown(12).bulb(14.0f, 1.2f).vignette(0.45f).length(9.4f)
+					.filter(9.4f, 1.4f).distortion(0.35f)
+					.offset(-0.8f, 0.9f, -18.52f)
+					.pivot(7.2f, 8.9f, 5.48f).scale(0.9f));
+	/** 56mm F1.4 인물 단렌즈. 좁은 중앙 · 높은 크리티컬 · 사진 배경 흐림. */
+	public static final AttachmentItem LENS_PORTRAIT = attachment("lens_portrait", AttachmentSlot.LENS, Rarity.RARE,
+			AttachmentItem.Spec.lens(56, 56).aperture(1.4f, 1.4f).range(22, 22).center(0.22f, 2.8f).damage(8.0f, 1.5f)
+					.knockback(0.3f).stun(35).cooldown(12).bulb(7.0f, 0.9f).vignette(0.25f).length(9.3f)
+					.filter(7.93f, 1.0f).bokeh(0.85f)
+					.offset(-0.8f, 0.9f, -18.52f)
+					.pivot(7.2f, 8.9f, 5.48f).scale(0.9f));
+	/** 20mm F2.8 팬케이크. 얇고 가벼움 · 가장 빠른 셔터 주기. */
+	public static final AttachmentItem LENS_PANCAKE = attachment("lens_pancake", AttachmentSlot.LENS, Rarity.UNCOMMON,
+			AttachmentItem.Spec.lens(20, 20).aperture(2.8f, 2.8f).range(12, 12).center(0.24f, 1.6f).damage(6.0f, 2.5f)
+					.knockback(0.45f).stun(25).cooldown(9).bulb(8.0f, 0.9f).vignette(0.2f).length(2.7f)
+					.filter(2.72f, 0.89f)
+					.offset(-0.8f, 0.9f, -18.52f)
+					.pivot(7.2f, 8.9f, 5.48f).scale(0.95f));
+	/** 200-600mm F5.6-6.3 흰색 초망원 (삼각대 칼라). 사거리 60→110m, 가장 느린 주기. */
+	public static final AttachmentItem LENS_SUPERZOOM = attachment("lens_superzoom", AttachmentSlot.LENS, Rarity.EPIC,
+			AttachmentItem.Spec.lens(200, 600).aperture(5.6f, 6.3f).range(60, 110).center(0.32f, 2.8f).damage(9.0f, 1.2f)
+					.knockback(0.25f).stun(45).cooldown(28).bulb(6.0f, 0.7f).vignette(0.1f).length(40.0f)
+					.filter(40.0f, 1.73f)
+					.offset(-0.8f, 0.9f, -18.52f)
+					.pivot(7.2f, 8.9f, 5.48f).scale(0.8f));
+
+	// --- 1.4.0 추가 플래시 / 그립 / 파인더 ---------------------------------------------------------
+	/** LED 비디오 라이트. 약한 눈부심 대신 맞힌 대상 모두 발광 표시. */
+	public static final AttachmentItem FLASH_LED = attachment("flash_led", AttachmentSlot.FLASH, Rarity.UNCOMMON,
+			AttachmentItem.Spec.mod().flash(15, 0.5f).mark().regen(1.1f).fill(0.35f)
+					.offset(-0.8f, 10.75f, 0.0f)
+					.pivot(7.2f, 12.75f, 8.0f).scale(0.7f));
+	/** 무선 트리거 (원격 스트로브). 눈부심 없음 · 벌브 충전 ×1.5 · 반경 +2m. */
+	public static final AttachmentItem FLASH_TRIGGER = attachment("flash_trigger", AttachmentSlot.FLASH, Rarity.RARE,
+			AttachmentItem.Spec.mod().bulbMods(1.5f, 2.0f).cooldownMult(0.95f).fill(0.7f)
+					.offset(-0.8f, 10.75f, 0.0f)
+					.pivot(7.2f, 12.75f, 8.0f).scale(0.7f));
+	/** 세로 배터리 그립. 노출 회복 ×1.4 · 쿨다운 -10%. */
+	public static final AttachmentItem GRIP_BATTERY = attachment("grip_battery", AttachmentSlot.GRIP, Rarity.UNCOMMON,
+			AttachmentItem.Spec.mod().regen(1.4f).cooldownMult(0.9f).knockbackBonus(0.15f)
+					.offset(0.0f, 0.0f, 0.0f)
+					.pivot(7.2f, 4.0f, 8.0f).scale(1.0f));
+	/** 아르카 L 브래킷. 가볍게 안정성 보정. */
+	public static final AttachmentItem GRIP_L_BRACKET = attachment("grip_l_bracket", AttachmentSlot.GRIP, Rarity.UNCOMMON,
+			AttachmentItem.Spec.mod().centerBonus(0.03f, 0.0f).cooldownMult(0.92f)
+					.offset(0.0f, 0.0f, 0.0f)
+					.pivot(7.2f, 4.0f, 8.0f).scale(1.0f));
+	/** 앵글 파인더 (직각 접안). 조준 확대 ×1.5 · 중앙 영역 증가. */
+	public static final AttachmentItem FINDER_ANGLE = attachment("finder_angle", AttachmentSlot.VIEWFINDER, Rarity.RARE,
+			AttachmentItem.Spec.mod().magnify(1.5f).centerBonus(0.06f, 0.0f).rangeBonus(5.0f)
+					.offset(-5.75f, 3.56f, 3.27f)
+					.pivot(2.25f, 11.56f, 11.27f).scale(0.9f));
+	/** LCD 차양 후드. AF 상시 표시 · 노출 회복 ×1.1. */
+	public static final AttachmentItem FINDER_HOOD = attachment("finder_hood", AttachmentSlot.VIEWFINDER, Rarity.UNCOMMON,
+			AttachmentItem.Spec.mod().afAssist().regen(1.1f).rangeBonus(2.0f)
+					.offset(-2.2f, -0.55f, 2.74f)
+					.pivot(5.8f, 7.45f, 10.74f).scale(1.0f));
+
+	// --- 1.4.0 필터 (렌즈 앞, 위치·지름은 장착 렌즈를 따라감) ----------------------------------------
+	/** ND 필터: 사진 -1.2EV (장노출용) · 벌브 위력 +35% · 반경 +2.5m · 충전 느림. */
+	public static final AttachmentItem FILTER_ND = attachment("filter_nd", AttachmentSlot.FILTER, Rarity.UNCOMMON,
+			AttachmentItem.Spec.mod().photoGain(0.45f).bulbPower(0.35f).bulbMods(0.75f, 2.5f));
+	/** CPL 편광 필터: 반사광 제거 → 사거리 +4 · 중앙 배율 +0.2 · 사진 채도 +35%. */
+	public static final AttachmentItem FILTER_CPL = attachment("filter_cpl", AttachmentSlot.FILTER, Rarity.UNCOMMON,
+			AttachmentItem.Spec.mod().rangeBonus(4.0f).centerBonus(0.0f, 0.2f).saturation(0.35f));
+	/** 스타 필터: 플래시 눈부심 +1초 · 플래시 피해 +1.5. */
+	public static final AttachmentItem FILTER_STAR = attachment("filter_star", AttachmentSlot.FILTER, Rarity.UNCOMMON,
+			AttachmentItem.Spec.mod().flash(20, 1.5f).saturation(0.1f));
+	/** 적외선 필터: 맞힌 대상 발광 · 사진 적외선 색감. */
+	public static final AttachmentItem FILTER_IR = attachment("filter_ir", AttachmentSlot.FILTER, Rarity.RARE,
+			AttachmentItem.Spec.mod().mark().rangeBonus(2.0f).infrared());
+
 	public static final List<AttachmentItem> ATTACHMENTS = List.of(
-			LENS_SIGMA_18_50, LENS_TELEPHOTO, LENS_WIDE, LENS_MACRO,
-			FLASH_SPEEDLITE, FLASH_MINI,
-			GRIP_SHOOTING, GRIP_CAGE,
-			FINDER_LOUPE, FINDER_EYECUP);
+			LENS_SIGMA_18_50, LENS_TELEPHOTO, LENS_WIDE, LENS_MACRO, LENS_FISHEYE, LENS_PORTRAIT, LENS_PANCAKE, LENS_SUPERZOOM,
+			FLASH_SPEEDLITE, FLASH_MINI, FLASH_LED, FLASH_TRIGGER,
+			GRIP_SHOOTING, GRIP_CAGE, GRIP_BATTERY, GRIP_L_BRACKET,
+			FINDER_LOUPE, FINDER_EYECUP, FINDER_ANGLE, FINDER_HOOD,
+			FILTER_ND, FILTER_CPL, FILTER_STAR, FILTER_IR);
 
 	// --- Create 가공 재료 (레시피는 Create 가 있을 때만 로딩, data/shutter_rig/recipes/create/) -------
 	/** 광학 유리 원판: 유리 2 + 석영, 가열 혼합. */

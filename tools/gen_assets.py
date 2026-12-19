@@ -1422,3 +1422,301 @@ if __name__ == "__main__" and "--workbench" in sys.argv:
     out = os.path.join(ROOT, "build/preview"); os.makedirs(out, exist_ok=True)
     render([(wb, (0, 0, 0))], [25, 200, 0], size=360).save(os.path.join(out, "workbench.png"))
     render([(wb, (0, 0, 0))], [35, 135, 0], size=360).save(os.path.join(out, "workbench2.png"))
+
+
+# ==============================================================================================
+# 1.4.0 추가 부착물 (렌즈 4 · 플래시 2 · 그립 2 · 파인더 2 · 필터 4)
+def glass(r, core, rings, rim_r):
+    g = np.clip(1 - r / rim_r, 0, 1)
+    out = [np.full_like(r, core[i]) + g * 8 for i in range(3)]
+    for rr, w, col in rings:
+        mm = np.exp(-((r - rr) / w) ** 2)
+        for i in range(3):
+            out[i] = out[i] + mm * col[i]
+    return out
+
+
+def make_extra_textures():
+    a = solid(32, 32, (226, 222, 210), noise=2.0, seed=301)      # 흰색 망원 (G 렌즈 계열 크림 화이트)
+    save_tex("lens_white", a)
+    a = solid(32, 32, (226, 222, 210))
+    for x in range(32):
+        a[:, x, :3] += [6, 2, -6, -10][x % 4]
+    save_tex("lens_white_rib", a)
+    radial_tex("fisheye_front", 64, lambda r, th: glass(r, (8, 12, 22), [(0.78, 0.05, (60, 40, 90)), (0.55, 0.07, (30, 80, 60)),
+                                                                        (0.3, 0.06, (70, 60, 110)), (0.1, 0.05, (90, 100, 120))], 1.0)
+               + [np.full_like(r, 255)])
+    a = solid(32, 32, (24, 24, 26), noise=1.0, seed=302)          # LED 패널: 6x6 LED + 확산판 테두리
+    for y in range(3, 29, 4):
+        for x in range(3, 29, 4):
+            a[y:y + 2, x:x + 2, :3] = (250, 244, 218)
+            a[y - 1:y + 3, x - 1:x + 3, :3] = np.maximum(a[y - 1:y + 3, x - 1:x + 3, :3], 70)
+            a[y:y + 2, x:x + 2, :3] = (252, 248, 226)
+    save_tex("led_panel", a)
+    a = solid(32, 32, (28, 28, 30), noise=1.0, seed=303)          # 트리거 뒷면 LCD + 버튼
+    a[4:14, 4:28, :3] = (60, 120, 170); draw_text(a, 6, 6, "CH 1", (220, 236, 250, 255))
+    for x in (5, 13, 21):
+        a[18:22, x:x + 6, :3] = (52, 53, 58)
+    a[25:28, 12:20, :3] = (170, 30, 30)
+    save_tex("trigger_panel", a)
+    a = solid(32, 32, (40, 41, 45), noise=2.0, seed=304)          # 배터리 그립 뒷면 (버튼·다이얼)
+    for (x, y) in ((22, 8), (26, 14), (22, 20)):
+        a[y:y + 3, x:x + 3, :3] = (24, 24, 26)
+    yy, xx = np.mgrid[0:32, 0:32]
+    a[np.hypot(xx - 25, yy - 25) < 3.2, :3] = (70, 72, 76)
+    save_tex("battery_panel", a)
+    # 흰 바탕 위 검은 글씨로 다시 그리기
+    a = solid(64, 8, (226, 222, 210))
+    for i, lab in enumerate(["200", "300", "400", "600"]):
+        draw_text(a, i * 16 + (16 - text_width(lab)) // 2, 1, lab, (30, 30, 30, 255))
+        a[7, i * 16 + 7:i * 16 + 9, :3] = 30
+    save_tex("scale_super", a)
+
+    def filt(name, base, rings, alpha=255, rays=False):
+        def fn(r, th):
+            c = glass(r, base, rings, 1.0)
+            if rays:
+                ray = (np.abs(np.sin(th * 8)) < 0.05).astype(np.float32) * band(r, 0.05, 0.95) * 90
+                c = [c[i] + ray for i in range(3)]
+            return c + [np.full_like(r, alpha)]
+        radial_tex(name, 64, fn)
+    filt("filter_nd", (22, 22, 24), [(0.6, 0.12, (20, 20, 22)), (0.25, 0.08, (14, 14, 16))])
+    filt("filter_cpl", (18, 26, 26), [(0.7, 0.06, (40, 70, 60)), (0.35, 0.08, (60, 40, 70))])
+    filt("filter_star", (40, 60, 80), [(0.7, 0.05, (60, 90, 120)), (0.35, 0.05, (50, 70, 110))], rays=True)
+    filt("filter_ir", (40, 4, 8), [(0.6, 0.1, (60, 6, 12)), (0.2, 0.08, (30, 2, 6))])
+
+
+def build_lens_fisheye():
+    m = Model("lens_fisheye")
+    cx, cy, az = LA
+    lens_common(m)
+    seg = lambda d0, d1, rmm, tex, **kw: m.cyl("z", cx, cy, rmm * MM, zc(az, d1), zc(az, d0), tex, **kw)
+    seg(2.5, 10.0, 30.0, "lens_barrel", cap_hi="lens_barrel")
+    seg(10.0, 38.0, 36.0, "lens_rib_fine", cap_hi="lens_barrel", cap_lo="lens_barrel", side_scale=(2.0, 1.0))
+    seg(38.0, 55.0, 37.0, "lens_barrel", cap_lo="lens_barrel")
+    seg(55.0, 60.0, 30.0, "lens_barrel", cap_lo="fisheye_front")       # 볼록 돔 (계단)
+    seg(60.0, 63.5, 25.0, "lens_barrel", cap_lo="fisheye_front")
+    seg(63.5, 65.5, 18.0, "lens_barrel", cap_lo="fisheye_front")
+    hz = lambda d: zc(az, d)
+    petal = {0: 58, 22.5: 60, 45: 66, 67.5: 69.5, 90: 70.5}
+
+    def pf(a):
+        a = a % 180
+        a = 180 - a if a > 90 else a
+        return hz(petal[min(petal, key=lambda k: abs(k - a))])
+    m.tube_z(cx, cy, 38.6 * MM, 1.6 * MM, hz(50), pf, "hood_outer", "hood_inner", "hood_outer")
+    m.box([cx - 0.08, cy + 36 * MM - 0.02, zc(az, 30) - 0.08], [cx + 0.08, cy + 36 * MM + 0.03, zc(az, 30) + 0.08],
+          "accent_orange", skip=("down",))
+    return m
+
+
+def build_lens_portrait():
+    m = Model("lens_portrait")
+    cx, cy, az = LA
+    lens_common(m)
+    seg = lambda d0, d1, rmm, tex, **kw: m.cyl("z", cx, cy, rmm * MM, zc(az, d1), zc(az, d0), tex, **kw)
+    seg(2.5, 8.0, 30.0, "lens_barrel", cap_hi="lens_barrel")
+    seg(8.0, 18.0, 33.0, "lens_barrel", cap_hi="lens_barrel")
+    seg(18.0, 44.0, 33.4, "lens_rib_fine", cap_hi="lens_barrel", cap_lo="lens_barrel", side_scale=(2.0, 1.0))
+    seg(44.0, 59.5, 33.0, "lens_barrel", cap_lo="wide_front")
+    m.tube_z(cx, cy, 35.6 * MM, 1.5 * MM, zc(az, 50), lambda a: zc(az, 70), "hood_outer", "hood_inner", "hood_outer")
+    m.box([cx + 33.0 * MM - 0.02, cy - 0.22, zc(az, 12) - 0.22], [cx + 33.0 * MM + 0.05, cy + 0.22, zc(az, 12) + 0.22],
+          "badge_silver", skip=("west",))
+    return m
+
+
+def build_lens_pancake():
+    m = Model("lens_pancake")
+    cx, cy, az = LA
+    lens_common(m)
+    seg = lambda d0, d1, rmm, tex, **kw: m.cyl("z", cx, cy, rmm * MM, zc(az, d1), zc(az, d0), tex, **kw)
+    seg(2.5, 13.0, 31.3, "macro_silver", cap_hi="macro_silver")
+    seg(13.0, 18.0, 31.0, "lens_rib_fine", cap_hi="macro_silver", side_scale=(2.0, 1.0))
+    seg(18.0, 20.4, 29.5, "macro_silver", cap_lo="lens_front")
+    return m
+
+
+def build_lens_superzoom():
+    """200-600mm F5.6-6.3 급 흰색 초망원 (삼각대 칼라·발). 300mm 까지 (모델 범위 한계)."""
+    m = Model("lens_superzoom")
+    cx, cy, az = LA
+    lens_common(m, mount_r=26.0)
+    seg = lambda d0, d1, rmm, tex, **kw: m.cyl("z", cx, cy, rmm * MM, zc(az, d1), zc(az, d0), tex, **kw)
+    seg(2.5, 14.0, 34.0, "lens_barrel", cap_hi="lens_barrel")
+    seg(14.0, 40.0, 41.0, "lens_white", cap_hi="lens_white")
+    scale = {135.0: ("scale_super", [0, 0, 4, 16]), 112.5: ("scale_super", [4, 0, 8, 16]),
+             90.0: ("scale_super", [8, 0, 12, 16]), 67.5: ("scale_super", [12, 0, 16, 16])}
+    seg(40.0, 46.0, 43.0, "lens_white", side_over=scale, cap_hi="lens_white")
+    seg(46.0, 100.0, 44.0, "lens_rib_coarse", cap_lo="lens_white", side_scale=(2.0, 1.0))
+    seg(100.0, 116.0, 43.0, "lens_white")
+    seg(116.0, 132.0, 46.0, "lens_barrel", cap_hi="lens_white", cap_lo="lens_white")           # 삼각대 칼라
+    zf0, zf1 = zc(az, 130), zc(az, 118)
+    m.box([cx - 0.7, cy - 46 * MM - 2.2, zf0], [cx + 0.7, cy - 46 * MM + 0.2, zf1], "lens_barrel")  # 칼라 다리
+    m.box([cx - 1.5, cy - 46 * MM - 2.9, zc(az, 150)], [cx + 1.5, cy - 46 * MM - 2.2, zc(az, 104)], "cage_rail",
+          over={"down": ("cage", [0, 0, 16, 16])})                                                    # 아르카 발
+    seg(132.0, 170.0, 47.0, "lens_white")
+    seg(170.0, 205.0, 52.0, "lens_rib_fine", cap_hi="lens_white", cap_lo="lens_white", side_scale=(2.0, 1.0))
+    seg(205.0, 262.0, 52.5, "lens_white", cap_hi="lens_white")
+    seg(262.0, 268.0, 53.0, "lens_barrel")
+    seg(268.0, 299.5, 56.0, "lens_white", cap_lo="tele_front", cap_hi="lens_white")
+    r = 47.0 * MM
+    m.box([cx - r - 0.12, cy - 1.2, zc(az, 165)], [cx - r + 0.02, cy + 1.1, zc(az, 140)], "lens_white",
+          over={"west": ("tele_switch", [0, 0, 16, 16])}, skip=("east",))
+    m.cyl("z", cx, cy, 52.8 * MM, zc(az, 207.5), zc(az, 205.5), "accent_orange")
+    return m
+
+
+def build_flash_led():
+    m = Model("flash_led")
+    cx, y0, cz = FA
+    m.box([cx - 1.2, y0, cz - 1.3], [cx + 1.2, y0 + 0.27, cz + 1.3], "flash_foot", over={"down": ("flash_foot", [0, 0, 16, 16])})
+    m.cyl("y", cx, cz, 0.7, y0 + 0.27, y0 + 1.6, "metal_dark", cap_hi="dial_cap", segs=8)
+    m.cyl("x", y0 + 2.0, cz, 0.75, cx - 0.75, cx + 0.75, "metal_silver", cap_lo="dial_cap", cap_hi="dial_cap", segs=8)  # 볼헤드
+    W, H, D = 80 * MM / 2, 55 * MM, 16 * MM
+    py0 = y0 + 2.4
+    m.rbox([cx - W, py0, cz - D / 2], [cx + W, py0 + H, cz + D / 2], 0.3, "flash_body", axis="z",
+           over={"north": ("led_panel", [0, 0, 16, 16]), "south": ("trigger_panel", [0, 0, 16, 16])})
+    return m
+
+
+def build_flash_trigger():
+    m = Model("flash_trigger")
+    cx, y0, cz = FA
+    flash_foot(m)
+    W, D = 60 * MM / 2, 46 * MM / 2
+    yb0, yb1 = y0 + 1.0, y0 + 1.0 + 40 * MM
+    m.rbox([cx - W, yb0, cz - D], [cx + W, yb1, cz + D], 0.35, "flash_body", axis="y",
+           over={"south": ("trigger_panel", [0, 0, 16, 16])})
+    m.box([cx - W + 0.6, yb1, cz - D + 0.4], [cx + W - 0.6, yb1 + 0.9, cz + D - 1.2], "flash_body")       # 윗 혹
+    m.box([cx - 1.6, yb1 - 1.4, cz - D - 0.04], [cx + 1.6, yb1 - 0.4, cz - D], "flash_sensor", faces=("north",),
+          over={"north": ("flash_sensor", [0, 0, 16, 16])})
+    m.cyl("y", cx + W - 0.9, cz + D - 0.7, 0.35, yb1, yb1 + 3.4, "flash_body", cap_hi="dial_cap", segs=8)   # 안테나
+    return m
+
+
+BODY_ANCHOR = CAGE_ANCHOR
+
+
+def build_grip_battery():
+    m = Model("grip_battery")
+    m.rbox([0.3, -2.7, 6.1], [15.7, 4.0, 9.9], 0.35, "body_matte", axis="z",
+           over={"south": ("battery_panel", [0, 0, 16, 16]), "down": ("body_bottom", [0, 0, 16, 16])})
+    m.rbox([12.15, -2.4, 3.45], [15.7, 3.8, 6.1], 0.4, "leather", axis="y")              # 세로 그립
+    m.rbox([12.45, -2.2, 3.04], [15.4, 3.4, 3.45], 0.35, "leather", axis="y", skip=("south",))
+    m.cyl("x", -1.6, 4.6, 0.55, 15.7, 16.05, "metal_silver", cap_hi="dial_cap", segs=8)   # 세로 셔터 버튼 (옆)
+    m.box([0.6, -2.72, 7.2], [3.6, -2.69, 8.8], "metal_dark", faces=("down",))
+    return m
+
+
+def build_grip_l_bracket():
+    m = Model("grip_l_bracket")
+    m.box([-0.2, 3.2, 5.6], [16.2, 4.0, 10.2], "cage", over={"east": ("cage_rail", [0, 0, 16, 2]), "west": ("cage_rail", [0, 0, 16, 2]),
+                                                           "north": ("cage_rail", [0, 0, 16, 2])})
+    m.box([-1.0, 3.2, 5.9], [-0.2, 10.6, 9.9], "cage", over={"west": ("cage_rail", [0, 0, 4, 16], 90)})
+    m.box([-1.0, 10.6, 6.6], [-0.2, 11.4, 9.2], "cage")
+    m.cyl("y", 7.2, 8.0, 0.8, 2.75, 3.2, "knurl", cap_lo="dial_cap")
+    return m
+
+
+def build_finder_angle():
+    m = Model("finder_angle")
+    cx, cy, z0 = 7.4, 8.0, 8.0
+    m.rbox([cx - 1.9, cy - 1.4, z0], [cx + 1.9, cy + 1.4, z0 + 2.2], 0.3, "loupe_body", axis="z")      # 접안부 어댑터
+    m.rbox([cx - 1.6, cy - 1.2, z0 + 2.2], [cx + 1.6, cy + 1.6, z0 + 4.4], 0.4, "loupe_body", axis="z")  # 프리즘 상자
+    m.cyl("y", cx, z0 + 3.3, 1.35, cy + 1.6, cy + 3.4, "loupe_body", cap_hi="loupe_glass")              # 위로 꺾인 접안
+    m.cyl("y", cx, z0 + 3.3, 1.45, cy + 2.2, cy + 2.8, "knurl")
+    m.box([cx - 1.6, cy + 3.4, z0 + 1.9], [cx + 1.6, cy + 3.9, z0 + 4.7], "rubber", skip=("down",))   # 아이컵 테
+    m.box([cx + 1.6, cy - 0.2, z0 + 3.0], [cx + 1.7, cy + 0.6, z0 + 3.6], "accent_orange", faces=("east",))
+    return m
+
+
+def build_finder_hood():
+    m = Model("finder_hood")
+    cx, cy, z0 = 8.0, 8.0, 8.0
+    m.box([cx - 5.0, cy - 3.0, z0], [cx + 5.0, cy + 3.0, z0 + 0.25], "metal_dark", skip=("south",))      # 프레임 (LCD 둘레)
+    m.box([cx - 5.0, cy + 2.75, z0 + 0.25], [cx + 5.0, cy + 3.0, z0 + 4.2], "rubber",
+          over={"down": ("hood_inner", [0, 0, 16, 16])})                                                  # 위 덮개
+    m.box([cx - 5.0, cy - 3.0, z0 + 0.25], [cx - 4.75, cy + 2.75, z0 + 3.4], "rubber", over={"east": ("hood_inner", [0, 0, 16, 16])})
+    m.box([cx + 4.75, cy - 3.0, z0 + 0.25], [cx + 5.0, cy + 2.75, z0 + 3.4], "rubber", over={"west": ("hood_inner", [0, 0, 16, 16])})
+    return m
+
+
+def build_filter(name, tex, cpl=False):
+    m = Model(name)
+    cx, cy, z0 = 8.0, 8.0, 8.0
+    r = 27.5 * MM
+    m.cyl("z", cx, cy, r, z0 - 0.55, z0, "metal_dark", cap_lo=tex, cap_hi=tex)
+    m.cyl("z", cx, cy, r + 0.08, z0 - 0.5, z0 - 0.15, "knurl")
+    if cpl:
+        m.cyl("z", cx, cy, r + 0.2, z0 - 0.95, z0 - 0.55, "knurl", cap_lo="metal_dark")
+        m.box([cx - 0.06, cy + r + 0.18, z0 - 0.9], [cx + 0.06, cy + r + 0.24, z0 - 0.6], "index_white", faces=("up",))
+    return m
+
+
+# 소켓 (미리보기용): 필터는 렌즈 앞 나사산
+EXTRA_LENS_FILTER = {   # 렌즈: (마운트→필터 나사산 거리 px, 필터 크기 배율)
+    "lens_sigma_18_50": (74.5 * MM, 1.0), "lens_telephoto": (142 * MM, 1.31), "lens_wide": (63.5 * MM, 1.13),
+    "lens_macro": (55.5 * MM, 0.89), "lens_fisheye": (70.5 * MM, 1.4), "lens_portrait": (59.5 * MM, 1.0),
+    "lens_pancake": (20.4 * MM, 0.89), "lens_superzoom": (300 * MM, 1.73),
+}
+
+
+def extra_parts():
+    make_extra_textures()
+    return {
+        "lens_fisheye": (build_lens_fisheye(), "lens", LA, "lens"),
+        "lens_portrait": (build_lens_portrait(), "lens", LA, "lens"),
+        "lens_pancake": (build_lens_pancake(), "lens", LA, "lens"),
+        "lens_superzoom": (build_lens_superzoom(), "lens", LA, "lens"),
+        "flash_led": (build_flash_led(), "flash", FA, "flash"),
+        "flash_trigger": (build_flash_trigger(), "flash", FA, "flash"),
+        "grip_battery": (build_grip_battery(), "grip", BODY_ANCHOR, "grip"),
+        "grip_l_bracket": (build_grip_l_bracket(), "grip", BODY_ANCHOR, "grip"),
+        "finder_angle": (build_finder_angle(), "viewfinder", (8.0, 8.0, 8.0), "viewfinder"),
+        "finder_hood": (build_finder_hood(), "viewfinder", (8.0, 8.0, 8.0), "viewfinder_loupe"),
+        "filter_nd": (build_filter("filter_nd", "filter_nd"), "filter", (8.0, 8.0, 8.0), None),
+        "filter_cpl": (build_filter("filter_cpl", "filter_cpl", cpl=True), "filter", (8.0, 8.0, 8.0), None),
+        "filter_star": (build_filter("filter_star", "filter_star"), "filter", (8.0, 8.0, 8.0), None),
+        "filter_ir": (build_filter("filter_ir", "filter_ir"), "filter", (8.0, 8.0, 8.0), None),
+    }
+
+
+def save_extra_parts():
+    parts = extra_parts()
+    for name, (m, slot, anchor, sock) in parts.items():
+        m.save("rig/" + name)
+        gui_rot = {"lens": (25, 155, 0), "viewfinder": (25, 35, 0), "filter": (20, 160, 0)}.get(slot, (25, 215, 0))
+        item = {"parent": f"{NS}:item/rig/{name}", "display": part_display(m, gui_rot=gui_rot)}
+        with open(os.path.join(MODEL_DIR, name + ".json"), "w") as f:
+            json.dump(item, f, indent=2)
+    return parts
+
+
+if __name__ == "__main__" and "--extra" in sys.argv:
+    make_textures()
+    parts = save_extra_parts()
+    out = os.path.join(ROOT, "build/preview"); os.makedirs(out, exist_ok=True)
+    body = build_body()
+    for name, (m, *_r) in parts.items():
+        render([(m, (0, 0, 0))], [25, 155, 0] if "lens" in name or "filter" in name else [25, 215, 0], size=256).save(
+            os.path.join(out, "part_" + name + ".png"))
+    sup = parts["lens_superzoom"][0]
+    render([(body, (0, 0, 0)), (sup, offset("lens", LA), SOCKETS["lens"], 0.8),
+            (parts["grip_battery"][0], (0, 0, 0)), (parts["flash_led"][0], offset("flash", FA), SOCKETS["flash"], 0.7),
+            (parts["finder_angle"][0], offset("viewfinder", (8, 8, 8)), SOCKETS["viewfinder"], 0.9)],
+           [18, 140, 0], size=512).save(os.path.join(out, "rig_extra1.png"))
+    fe = parts["lens_fisheye"][0]
+    dz, fs = EXTRA_LENS_FILTER["lens_portrait"]
+    lens_p = parts["lens_portrait"][0]
+    lpiv = SOCKETS["lens"]
+    fpiv = (lpiv[0], lpiv[1], lpiv[2] - dz * 0.9)
+    render([(body, (0, 0, 0)), (lens_p, offset("lens", LA), lpiv, 0.9),
+            (parts["filter_cpl"][0], tuple(np.array(fpiv) - np.array((8, 8, 8))), fpiv, fs * 0.9),
+            (parts["flash_trigger"][0], offset("flash", FA), SOCKETS["flash"], 0.8),
+            (parts["grip_l_bracket"][0], (0, 0, 0)),
+            (parts["finder_hood"][0], offset("viewfinder_loupe", (8, 8, 8)), SOCKETS["viewfinder_loupe"], 1.0)],
+           [20, 150, 0], size=512).save(os.path.join(out, "rig_extra2.png"))
+    render([(body, (0, 0, 0)), (fe, offset("lens", LA), lpiv, 0.9)], [20, 150, 0], size=512).save(os.path.join(out, "rig_extra3.png"))
+    render([(body, (0, 0, 0)), (parts["lens_pancake"][0], offset("lens", LA), lpiv, 0.95),
+            (parts["finder_hood"][0], offset("viewfinder_loupe", (8, 8, 8)), SOCKETS["viewfinder_loupe"], 1.0)],
+           [18, -35, 0], size=512).save(os.path.join(out, "rig_extra4.png"))

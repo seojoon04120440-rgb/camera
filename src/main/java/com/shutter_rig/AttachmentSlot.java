@@ -17,7 +17,9 @@ public enum AttachmentSlot {
 	/** 하단 삼각대 소켓 (1/4"). */
 	GRIP("grip", "grip_mount", 7.2f, 4.0f, 8.0f),
 	/** 후면 EVF 접안부. */
-	VIEWFINDER("viewfinder", "finder_mount", 2.25f, 11.56f, 11.27f);
+	VIEWFINDER("viewfinder", "finder_mount", 2.25f, 11.56f, 11.27f),
+	/** 렌즈 앞 필터 나사산 (실제 위치는 장착된 렌즈를 따라감, PartPlacement). */
+	FILTER("filter", "filter_thread", 7.2f, 8.9f, 5.0f);
 
 	public static final AttachmentSlot[] VALUES = values();
 

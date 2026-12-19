@@ -151,9 +151,12 @@ public final class RigState {
 			s.bulbMult = l.bulbMult;
 			s.vignette = l.vignette;
 			s.lensLength = l.lensLength;
+			s.photoBokeh = l.photoBokeh;
+			s.photoDistortion = l.photoDistortion;
 		}
 		float cooldownMult = 1.0f;
-		for (AttachmentSlot slot : new AttachmentSlot[] {AttachmentSlot.FLASH, AttachmentSlot.GRIP, AttachmentSlot.VIEWFINDER}) {
+		for (AttachmentSlot slot : new AttachmentSlot[] {AttachmentSlot.FLASH, AttachmentSlot.GRIP, AttachmentSlot.VIEWFINDER,
+				AttachmentSlot.FILTER}) {
 			AttachmentItem item = attachment(camera, slot);
 			if (item == null) {
 				continue;
@@ -163,6 +166,7 @@ public final class RigState {
 				case FLASH -> s.hasFlash = true;
 				case GRIP -> s.hasGrip = true;
 				case VIEWFINDER -> s.hasFinder = true;
+				case FILTER -> s.hasFilter = true;
 				default -> { }
 			}
 			s.rangeMin += m.rangeBonus;
@@ -178,6 +182,12 @@ public final class RigState {
 			s.regenMult *= m.regenMult;
 			s.aimMagnification *= m.aimMagnification;
 			s.afAssist |= m.afAssist;
+			s.bulbMult += m.bulbMultBonus;
+			s.markTargets |= m.markTargets;
+			s.photoGain *= m.photoGain;
+			s.photoSaturation += m.photoSaturation;
+			s.photoIR |= m.photoIR;
+			s.photoFill = Math.max(s.photoFill, m.photoFill);
 		}
 		s.cooldownTicks = Math.max(4, Math.round(s.cooldownTicks * cooldownMult));
 		s.centerRadius = MathHelper.clamp(s.centerRadius, 0.05f, 0.9f);
@@ -192,6 +202,14 @@ public final class RigState {
 		public boolean hasFlash;
 		public boolean hasGrip;
 		public boolean hasFinder;
+		public boolean hasFilter;
+		public boolean markTargets;
+		public float photoBokeh;
+		public float photoDistortion;
+		public float photoGain = 1.0f;
+		public float photoSaturation;
+		public boolean photoIR;
+		public float photoFill;
 		public float focalMin = 18.0f;
 		public float focalMax = 18.0f;
 		public float apertureWide = 2.8f;

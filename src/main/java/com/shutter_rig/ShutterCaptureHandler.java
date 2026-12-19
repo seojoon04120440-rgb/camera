@@ -235,7 +235,7 @@ public final class ShutterCaptureHandler {
 		target.addStatusEffect(new StatusEffectInstance(StatusEffects.SLOWNESS, stun, 4, false, true, true), player);
 		target.addStatusEffect(new StatusEffectInstance(StatusEffects.MINING_FATIGUE, stun, 2, false, false, true), player);
 		target.addStatusEffect(new StatusEffectInstance(StatusEffects.WEAKNESS, stun, 0, false, false, true), player);
-		target.addStatusEffect(new StatusEffectInstance(StatusEffects.GLOWING, 60, 0, false, false, false), player);
+		target.addStatusEffect(new StatusEffectInstance(StatusEffects.GLOWING, stats.markTargets ? 120 : 60, 0, false, false, false), player);
 		Vec3d v = target.getVelocity();
 		target.setVelocity(0.0, Math.min(0.0, v.y), 0.0);
 		target.velocityModified = true;
@@ -251,6 +251,9 @@ public final class ShutterCaptureHandler {
 		target.damage(source, stats.peripheralDamageTotal());
 		if (!target.isAlive()) {
 			return;
+		}
+		if (stats.markTargets) {
+			target.addStatusEffect(new StatusEffectInstance(StatusEffects.GLOWING, 120, 0, false, false, false), player);
 		}
 		if (stats.hasFlash && stats.dazzleTicks > 0) {
 			target.addStatusEffect(new StatusEffectInstance(StatusEffects.BLINDNESS, stats.dazzleTicks, 0, false, false, true), player);

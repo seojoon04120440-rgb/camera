@@ -203,7 +203,7 @@ public final class ClientRigHud {
 	private static void drawPanel(DrawContext ctx, MinecraftClient mc, ItemStack cam, RigState.Stats st, RigState.Mode mode, float focal,
 			int w, int h) {
 		TextRenderer tr = mc.textRenderer;
-		int pw = 118;
+		int pw = 124;
 		int ph = 48;
 		int x0 = w - pw - 6;
 		int y0 = h - ph - 6;
@@ -255,6 +255,7 @@ public final class ClientRigHud {
 				case FLASH -> "F";
 				case GRIP -> "G";
 				case VIEWFINDER -> "V";
+				case FILTER -> "O";
 			};
 			if (on) {
 				ctx.fill(gx, y - 1, gx + 9, y + 8, 0x30FFFFFF);

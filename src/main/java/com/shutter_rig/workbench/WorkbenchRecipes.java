@@ -27,7 +27,7 @@ import com.shutter_rig.RigState;
  */
 public final class WorkbenchRecipes {
 	public enum Category {
-		BODY("body"), LENS("lens"), FLASH("flash"), GRIP("grip"), FINDER("finder"), PARTS("parts");
+		BODY("body"), LENS("lens"), FLASH("flash"), GRIP("grip"), FINDER("finder"), FILTER("filter"), PARTS("parts");
 
 		public final String key;
 
@@ -105,6 +105,30 @@ public final class WorkbenchRecipes {
 		add(Category.FINDER, ModItems.FINDER_LOUPE, 1, ModItems.LENS_ELEMENT, 1, Items.IRON_INGOT, 3, Items.COAL, 2,
 				Items.LEATHER, 1);
 		add(Category.FINDER, ModItems.FINDER_EYECUP, 1, Items.LEATHER, 3, Items.COAL, 1);
+		// --- 1.4.0 추가 -------------------------------------------------------------------------
+		add(Category.LENS, ModItems.LENS_PANCAKE, 1, ModItems.LENS_ELEMENT, 1, ModItems.APERTURE_BLADE, 2, Items.IRON_INGOT, 1, Items.COAL, 1);
+		add(Category.LENS, ModItems.LENS_PORTRAIT, 1, ModItems.LENS_ELEMENT, 3, ModItems.LENS_HELICOID, 1, ModItems.APERTURE_BLADE, 4,
+				Items.GOLD_INGOT, 1, Items.IRON_INGOT, 2, Items.COAL, 1);
+		add(Category.LENS, ModItems.LENS_FISHEYE, 1, ModItems.LENS_ELEMENT, 3, ModItems.LENS_HELICOID, 1, ModItems.APERTURE_BLADE, 2,
+				Items.AMETHYST_SHARD, 2, Items.IRON_INGOT, 2, Items.COAL, 1);
+		add(Category.LENS, ModItems.LENS_SUPERZOOM, 1, ModItems.LENS_ELEMENT, 5, ModItems.LENS_HELICOID, 3, ModItems.APERTURE_BLADE, 2,
+				Items.IRON_INGOT, 6, Items.QUARTZ, 4, Items.DIAMOND, 1);
+		add(Category.FLASH, ModItems.FLASH_LED, 1, Items.GLOWSTONE_DUST, 6, Items.REDSTONE, 2, Items.COPPER_INGOT, 2, Items.IRON_INGOT, 1,
+				Items.QUARTZ, 1);
+		add(Category.FLASH, ModItems.FLASH_TRIGGER, 1, Items.REDSTONE, 3, Items.COPPER_INGOT, 1, Items.IRON_INGOT, 1,
+				Items.GOLD_NUGGET, 2, Items.AMETHYST_SHARD, 1);
+		add(Category.GRIP, ModItems.GRIP_BATTERY, 1, Items.IRON_INGOT, 4, Items.COPPER_INGOT, 2, Items.REDSTONE, 2, Items.GOLD_INGOT, 1,
+				Items.COAL, 1);
+		add(Category.GRIP, ModItems.GRIP_L_BRACKET, 1, Items.IRON_INGOT, 3, Items.COAL, 1);
+		add(Category.FINDER, ModItems.FINDER_ANGLE, 1, ModItems.LENS_ELEMENT, 1, Items.QUARTZ, 1, Items.IRON_INGOT, 2, Items.COPPER_INGOT, 1,
+				Items.LEATHER, 1);
+		add(Category.FINDER, ModItems.FINDER_HOOD, 1, Items.LEATHER, 2, Items.IRON_INGOT, 1, Items.COAL, 2);
+		add(Category.FILTER, ModItems.FILTER_ND, 1, ModItems.OPTICAL_GLASS_BLANK, 1, Items.COAL, 2, Items.IRON_INGOT, 1);
+		add(Category.FILTER, ModItems.FILTER_CPL, 1, ModItems.OPTICAL_GLASS_BLANK, 1, Items.AMETHYST_SHARD, 1, Items.LAPIS_LAZULI, 1,
+				Items.IRON_INGOT, 1);
+		add(Category.FILTER, ModItems.FILTER_STAR, 1, ModItems.OPTICAL_GLASS_BLANK, 1, Items.QUARTZ, 1, Items.GLOWSTONE_DUST, 1,
+				Items.IRON_INGOT, 1);
+		add(Category.FILTER, ModItems.FILTER_IR, 1, ModItems.OPTICAL_GLASS_BLANK, 1, Items.REDSTONE, 2, Items.COAL, 1, Items.IRON_INGOT, 1);
 		all = Collections.unmodifiableList(new ArrayList<>(BY_ID.values()));
 	}
 

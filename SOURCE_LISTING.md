@@ -15,7 +15,7 @@ loader_version=0.15.11
 loom_version=1.5.4
 
 # Mod Properties
-mod_version=1.3.0
+mod_version=1.4.0
 maven_group=com.shutter_rig
 archives_base_name=shutter_rig
 
@@ -297,24 +297,28 @@ public final class ModItems {
 			AttachmentItem.Spec.lens(18, 50).aperture(2.8f, 2.8f).range(16, 30).center(0.26f, 1.8f).damage(7.0f, 2.5f)
 					.knockback(0.45f).stun(30).cooldown(14).bulb(9.0f, 1.0f).vignette(0.18f).length(13.7f)
 					.offset(-0.8f, 0.9f, -18.52f)
+					.filter(9.93f, 1.0f)
 					.pivot(7.2f, 8.9f, 5.48f).scale(0.9f));
 	/** 망원 줌 70-350mm F4.5-6.3. 장거리 저격, 좁은 화각, 높은 중앙 배율. */
 	public static final AttachmentItem LENS_TELEPHOTO = attachment("lens_telephoto", AttachmentSlot.LENS, Rarity.EPIC,
 			AttachmentItem.Spec.lens(70, 350).aperture(4.5f, 6.3f).range(36, 72).center(0.30f, 2.4f).damage(8.0f, 1.5f)
 					.knockback(0.30f).stun(40).cooldown(22).bulb(7.0f, 0.8f).vignette(0.12f).length(22.9f)
 					.offset(-0.8f, 0.9f, -18.52f)
+					.filter(18.93f, 1.31f)
 					.pivot(7.2f, 8.9f, 5.48f).scale(0.8f));
 	/** 초광각 줌 10-18mm F4. 넓은 화각으로 다수 제압, 외곽 넉백 강화. */
 	public static final AttachmentItem LENS_WIDE = attachment("lens_wide", AttachmentSlot.LENS, Rarity.RARE,
 			AttachmentItem.Spec.lens(10, 18).aperture(4.0f, 4.0f).range(10, 16).center(0.20f, 1.5f).damage(6.0f, 3.0f)
 					.knockback(0.70f).stun(20).cooldown(12).bulb(12.0f, 1.1f).vignette(0.32f).length(11.1f)
 					.offset(-0.8f, 0.9f, -18.52f)
+					.filter(8.47f, 1.13f)
 					.pivot(7.2f, 8.9f, 5.48f).scale(0.9f));
 	/** 매크로 30mm F3.5 (단렌즈, 줌 없음). 초근접 일격, 최장 경직. */
 	public static final AttachmentItem LENS_MACRO = attachment("lens_macro", AttachmentSlot.LENS, Rarity.RARE,
 			AttachmentItem.Spec.lens(30, 30).aperture(3.5f, 3.5f).range(6, 6).center(0.34f, 3.0f).damage(9.0f, 2.0f)
 					.knockback(0.35f).stun(60).cooldown(18).bulb(6.0f, 1.3f).vignette(0.22f).length(7.4f)
 					.offset(-0.8f, 0.9f, -18.52f)
+					.filter(7.4f, 0.89f)
 					.pivot(7.2f, 8.9f, 5.48f).scale(0.95f));
 
 	// --- 플래시 (앵커 8,2,8 → 핫슈 7.2,12.75,8) ------------------------------------------------
@@ -322,12 +326,12 @@ public final class ModItems {
 	public static final AttachmentItem FLASH_SPEEDLITE = attachment("flash_speedlite", AttachmentSlot.FLASH, Rarity.RARE,
 			AttachmentItem.Spec.mod().flash(50, 1.5f).cooldownMult(1.1f).bulbMods(1.25f, 0.0f).regen(0.9f)
 					.offset(-0.8f, 10.75f, 0.0f)
-					.pivot(7.2f, 12.75f, 8.0f).scale(0.55f));
+					.fill(0.55f).pivot(7.2f, 12.75f, 8.0f).scale(0.55f));
 	/** 클립온 미니 플래시. 가볍고 빠른 리사이클. */
 	public static final AttachmentItem FLASH_MINI = attachment("flash_mini", AttachmentSlot.FLASH, Rarity.UNCOMMON,
 			AttachmentItem.Spec.mod().flash(25, 1.0f).bulbMods(1.1f, 0.0f)
 					.offset(-0.8f, 10.75f, 0.0f)
-					.pivot(7.2f, 12.75f, 8.0f).scale(0.7f));
+					.fill(0.4f).pivot(7.2f, 12.75f, 8.0f).scale(0.7f));
 
 	// --- 그립 (삼각대 소켓 7.2,4,8) ------------------------------------------------------------
 	/** 슈팅 그립 (미니 삼각대 겸용). 안정성: 쿨다운 감소 + 중앙 영역 확대. */
@@ -353,11 +357,88 @@ public final class ModItems {
 					.offset(-5.75f, 3.56f, 3.27f)
 					.pivot(2.25f, 11.56f, 11.27f).scale(0.85f));
 
+	// --- 1.4.0 추가 렌즈 -------------------------------------------------------------------------
+	/** 8mm F3.5 피시아이 (단렌즈). 초광각 화각 · 외곽 넉백 최강 · 사진 배럴 왜곡. */
+	public static final AttachmentItem LENS_FISHEYE = attachment("lens_fisheye", AttachmentSlot.LENS, Rarity.RARE,
+			AttachmentItem.Spec.lens(8, 8).aperture(3.5f, 3.5f).range(8, 8).center(0.16f, 1.4f).damage(5.0f, 3.5f)
+					.knockback(0.9f).stun(15).cooldown(12).bulb(14.0f, 1.2f).vignette(0.45f).length(9.4f)
+					.filter(9.4f, 1.4f).distortion(0.35f)
+					.offset(-0.8f, 0.9f, -18.52f)
+					.pivot(7.2f, 8.9f, 5.48f).scale(0.9f));
+	/** 56mm F1.4 인물 단렌즈. 좁은 중앙 · 높은 크리티컬 · 사진 배경 흐림. */
+	public static final AttachmentItem LENS_PORTRAIT = attachment("lens_portrait", AttachmentSlot.LENS, Rarity.RARE,
+			AttachmentItem.Spec.lens(56, 56).aperture(1.4f, 1.4f).range(22, 22).center(0.22f, 2.8f).damage(8.0f, 1.5f)
+					.knockback(0.3f).stun(35).cooldown(12).bulb(7.0f, 0.9f).vignette(0.25f).length(9.3f)
+					.filter(7.93f, 1.0f).bokeh(0.85f)
+					.offset(-0.8f, 0.9f, -18.52f)
+					.pivot(7.2f, 8.9f, 5.48f).scale(0.9f));
+	/** 20mm F2.8 팬케이크. 얇고 가벼움 · 가장 빠른 셔터 주기. */
+	public static final AttachmentItem LENS_PANCAKE = attachment("lens_pancake", AttachmentSlot.LENS, Rarity.UNCOMMON,
+			AttachmentItem.Spec.lens(20, 20).aperture(2.8f, 2.8f).range(12, 12).center(0.24f, 1.6f).damage(6.0f, 2.5f)
+					.knockback(0.45f).stun(25).cooldown(9).bulb(8.0f, 0.9f).vignette(0.2f).length(2.7f)
+					.filter(2.72f, 0.89f)
+					.offset(-0.8f, 0.9f, -18.52f)
+					.pivot(7.2f, 8.9f, 5.48f).scale(0.95f));
+	/** 200-600mm F5.6-6.3 흰색 초망원 (삼각대 칼라). 사거리 60→110m, 가장 느린 주기. */
+	public static final AttachmentItem LENS_SUPERZOOM = attachment("lens_superzoom", AttachmentSlot.LENS, Rarity.EPIC,
+			AttachmentItem.Spec.lens(200, 600).aperture(5.6f, 6.3f).range(60, 110).center(0.32f, 2.8f).damage(9.0f, 1.2f)
+					.knockback(0.25f).stun(45).cooldown(28).bulb(6.0f, 0.7f).vignette(0.1f).length(40.0f)
+					.filter(40.0f, 1.73f)
+					.offset(-0.8f, 0.9f, -18.52f)
+					.pivot(7.2f, 8.9f, 5.48f).scale(0.8f));
+
+	// --- 1.4.0 추가 플래시 / 그립 / 파인더 ---------------------------------------------------------
+	/** LED 비디오 라이트. 약한 눈부심 대신 맞힌 대상 모두 발광 표시. */
+	public static final AttachmentItem FLASH_LED = attachment("flash_led", AttachmentSlot.FLASH, Rarity.UNCOMMON,
+			AttachmentItem.Spec.mod().flash(15, 0.5f).mark().regen(1.1f).fill(0.35f)
+					.offset(-0.8f, 10.75f, 0.0f)
+					.pivot(7.2f, 12.75f, 8.0f).scale(0.7f));
+	/** 무선 트리거 (원격 스트로브). 눈부심 없음 · 벌브 충전 ×1.5 · 반경 +2m. */
+	public static final AttachmentItem FLASH_TRIGGER = attachment("flash_trigger", AttachmentSlot.FLASH, Rarity.RARE,
+			AttachmentItem.Spec.mod().bulbMods(1.5f, 2.0f).cooldownMult(0.95f).fill(0.7f)
+					.offset(-0.8f, 10.75f, 0.0f)
+					.pivot(7.2f, 12.75f, 8.0f).scale(0.7f));
+	/** 세로 배터리 그립. 노출 회복 ×1.4 · 쿨다운 -10%. */
+	public static final AttachmentItem GRIP_BATTERY = attachment("grip_battery", AttachmentSlot.GRIP, Rarity.UNCOMMON,
+			AttachmentItem.Spec.mod().regen(1.4f).cooldownMult(0.9f).knockbackBonus(0.15f)
+					.offset(0.0f, 0.0f, 0.0f)
+					.pivot(7.2f, 4.0f, 8.0f).scale(1.0f));
+	/** 아르카 L 브래킷. 가볍게 안정성 보정. */
+	public static final AttachmentItem GRIP_L_BRACKET = attachment("grip_l_bracket", AttachmentSlot.GRIP, Rarity.UNCOMMON,
+			AttachmentItem.Spec.mod().centerBonus(0.03f, 0.0f).cooldownMult(0.92f)
+					.offset(0.0f, 0.0f, 0.0f)
+					.pivot(7.2f, 4.0f, 8.0f).scale(1.0f));
+	/** 앵글 파인더 (직각 접안). 조준 확대 ×1.5 · 중앙 영역 증가. */
+	public static final AttachmentItem FINDER_ANGLE = attachment("finder_angle", AttachmentSlot.VIEWFINDER, Rarity.RARE,
+			AttachmentItem.Spec.mod().magnify(1.5f).centerBonus(0.06f, 0.0f).rangeBonus(5.0f)
+					.offset(-5.75f, 3.56f, 3.27f)
+					.pivot(2.25f, 11.56f, 11.27f).scale(0.9f));
+	/** LCD 차양 후드. AF 상시 표시 · 노출 회복 ×1.1. */
+	public static final AttachmentItem FINDER_HOOD = attachment("finder_hood", AttachmentSlot.VIEWFINDER, Rarity.UNCOMMON,
+			AttachmentItem.Spec.mod().afAssist().regen(1.1f).rangeBonus(2.0f)
+					.offset(-2.2f, -0.55f, 2.74f)
+					.pivot(5.8f, 7.45f, 10.74f).scale(1.0f));
+
+	// --- 1.4.0 필터 (렌즈 앞, 위치·지름은 장착 렌즈를 따라감) ----------------------------------------
+	/** ND 필터: 사진 -1.2EV (장노출용) · 벌브 위력 +35% · 반경 +2.5m · 충전 느림. */
+	public static final AttachmentItem FILTER_ND = attachment("filter_nd", AttachmentSlot.FILTER, Rarity.UNCOMMON,
+			AttachmentItem.Spec.mod().photoGain(0.45f).bulbPower(0.35f).bulbMods(0.75f, 2.5f));
+	/** CPL 편광 필터: 반사광 제거 → 사거리 +4 · 중앙 배율 +0.2 · 사진 채도 +35%. */
+	public static final AttachmentItem FILTER_CPL = attachment("filter_cpl", AttachmentSlot.FILTER, Rarity.UNCOMMON,
+			AttachmentItem.Spec.mod().rangeBonus(4.0f).centerBonus(0.0f, 0.2f).saturation(0.35f));
+	/** 스타 필터: 플래시 눈부심 +1초 · 플래시 피해 +1.5. */
+	public static final AttachmentItem FILTER_STAR = attachment("filter_star", AttachmentSlot.FILTER, Rarity.UNCOMMON,
+			AttachmentItem.Spec.mod().flash(20, 1.5f).saturation(0.1f));
+	/** 적외선 필터: 맞힌 대상 발광 · 사진 적외선 색감. */
+	public static final AttachmentItem FILTER_IR = attachment("filter_ir", AttachmentSlot.FILTER, Rarity.RARE,
+			AttachmentItem.Spec.mod().mark().rangeBonus(2.0f).infrared());
+
 	public static final List<AttachmentItem> ATTACHMENTS = List.of(
-			LENS_SIGMA_18_50, LENS_TELEPHOTO, LENS_WIDE, LENS_MACRO,
-			FLASH_SPEEDLITE, FLASH_MINI,
-			GRIP_SHOOTING, GRIP_CAGE,
-			FINDER_LOUPE, FINDER_EYECUP);
+			LENS_SIGMA_18_50, LENS_TELEPHOTO, LENS_WIDE, LENS_MACRO, LENS_FISHEYE, LENS_PORTRAIT, LENS_PANCAKE, LENS_SUPERZOOM,
+			FLASH_SPEEDLITE, FLASH_MINI, FLASH_LED, FLASH_TRIGGER,
+			GRIP_SHOOTING, GRIP_CAGE, GRIP_BATTERY, GRIP_L_BRACKET,
+			FINDER_LOUPE, FINDER_EYECUP, FINDER_ANGLE, FINDER_HOOD,
+			FILTER_ND, FILTER_CPL, FILTER_STAR, FILTER_IR);
 
 	// --- Create 가공 재료 (레시피는 Create 가 있을 때만 로딩, data/shutter_rig/recipes/create/) -------
 	/** 광학 유리 원판: 유리 2 + 석영, 가열 혼합. */
@@ -443,7 +524,9 @@ public enum AttachmentSlot {
 	/** 하단 삼각대 소켓 (1/4"). */
 	GRIP("grip", "grip_mount", 7.2f, 4.0f, 8.0f),
 	/** 후면 EVF 접안부. */
-	VIEWFINDER("viewfinder", "finder_mount", 2.25f, 11.56f, 11.27f);
+	VIEWFINDER("viewfinder", "finder_mount", 2.25f, 11.56f, 11.27f),
+	/** 렌즈 앞 필터 나사산 (실제 위치는 장착된 렌즈를 따라감, PartPlacement). */
+	FILTER("filter", "filter_thread", 7.2f, 8.9f, 5.0f);
 
 	public static final AttachmentSlot[] VALUES = values();
 
@@ -631,9 +714,12 @@ public final class RigState {
 			s.bulbMult = l.bulbMult;
 			s.vignette = l.vignette;
 			s.lensLength = l.lensLength;
+			s.photoBokeh = l.photoBokeh;
+			s.photoDistortion = l.photoDistortion;
 		}
 		float cooldownMult = 1.0f;
-		for (AttachmentSlot slot : new AttachmentSlot[] {AttachmentSlot.FLASH, AttachmentSlot.GRIP, AttachmentSlot.VIEWFINDER}) {
+		for (AttachmentSlot slot : new AttachmentSlot[] {AttachmentSlot.FLASH, AttachmentSlot.GRIP, AttachmentSlot.VIEWFINDER,
+				AttachmentSlot.FILTER}) {
 			AttachmentItem item = attachment(camera, slot);
 			if (item == null) {
 				continue;
@@ -643,6 +729,7 @@ public final class RigState {
 				case FLASH -> s.hasFlash = true;
 				case GRIP -> s.hasGrip = true;
 				case VIEWFINDER -> s.hasFinder = true;
+				case FILTER -> s.hasFilter = true;
 				default -> { }
 			}
 			s.rangeMin += m.rangeBonus;
@@ -658,6 +745,12 @@ public final class RigState {
 			s.regenMult *= m.regenMult;
 			s.aimMagnification *= m.aimMagnification;
 			s.afAssist |= m.afAssist;
+			s.bulbMult += m.bulbMultBonus;
+			s.markTargets |= m.markTargets;
+			s.photoGain *= m.photoGain;
+			s.photoSaturation += m.photoSaturation;
+			s.photoIR |= m.photoIR;
+			s.photoFill = Math.max(s.photoFill, m.photoFill);
 		}
 		s.cooldownTicks = Math.max(4, Math.round(s.cooldownTicks * cooldownMult));
 		s.centerRadius = MathHelper.clamp(s.centerRadius, 0.05f, 0.9f);
@@ -672,6 +765,14 @@ public final class RigState {
 		public boolean hasFlash;
 		public boolean hasGrip;
 		public boolean hasFinder;
+		public boolean hasFilter;
+		public boolean markTargets;
+		public float photoBokeh;
+		public float photoDistortion;
+		public float photoGain = 1.0f;
+		public float photoSaturation;
+		public boolean photoIR;
+		public float photoFill;
 		public float focalMin = 18.0f;
 		public float focalMax = 18.0f;
 		public float apertureWide = 2.8f;
@@ -1136,6 +1237,12 @@ public class AttachmentItem extends Item {
 		public float vignette = 0.2f;
 		/** 마운트 면에서 후드 끝까지 길이 (모델 픽셀). GUI 아이콘 크기 맞춤용. */
 		public float lensLength = 13.6f;
+		/** 마운트 면에서 앞 필터 나사산까지 (모델 픽셀) / 필터 지름 배율 (55mm = 1). */
+		public float filterDepth = 9.9f;
+		public float filterScale = 1.0f;
+		/** 사진: 배경 흐림(0~1), 배럴 왜곡(피시아이). */
+		public float photoBokeh = 0.0f;
+		public float photoDistortion = 0.0f;
 
 		// --- 보정값 (플래시 / 그립 / 뷰파인더) -----------------------------------------------
 		public float rangeBonus = 0.0f;
@@ -1152,6 +1259,14 @@ public class AttachmentItem extends Item {
 		public float aimMagnification = 1.0f;
 		/** 조준하지 않아도 AF 추적 박스를 표시. */
 		public boolean afAssist = false;
+		public float bulbMultBonus = 0.0f;
+		/** 맞힌 대상 모두 발광 표시 (LED·적외선). */
+		public boolean markTargets = false;
+		/** 사진: 노출 배율 (ND = 0.45), 채도 더하기, 적외선 색, 보조광 세기. */
+		public float photoGain = 1.0f;
+		public float photoSaturation = 0.0f;
+		public boolean photoIR = false;
+		public float photoFill = 0.0f;
 
 		// --- 3D 파츠 배치 (소켓 - 파츠 앵커, 모델 픽셀) --------------------------------------
 		public float offsetX;
@@ -1185,6 +1300,9 @@ public class AttachmentItem extends Item {
 		public Spec bulb(float radius, float mult) { this.bulbRadius = radius; this.bulbMult = mult; return this; }
 		public Spec vignette(float v) { this.vignette = v; return this; }
 		public Spec length(float px) { this.lensLength = px; return this; }
+		public Spec filter(float depthPx, float scale) { this.filterDepth = depthPx; this.filterScale = scale; return this; }
+		public Spec bokeh(float v) { this.photoBokeh = v; return this; }
+		public Spec distortion(float v) { this.photoDistortion = v; return this; }
 
 		public Spec rangeBonus(float v) { this.rangeBonus = v; return this; }
 		public Spec centerBonus(float radius, float mult) { this.centerRadiusBonus = radius; this.centerMultBonus = mult; return this; }
@@ -1195,6 +1313,12 @@ public class AttachmentItem extends Item {
 		public Spec regen(float mult) { this.regenMult = mult; return this; }
 		public Spec magnify(float mult) { this.aimMagnification = mult; return this; }
 		public Spec afAssist() { this.afAssist = true; return this; }
+		public Spec bulbPower(float v) { this.bulbMultBonus = v; return this; }
+		public Spec mark() { this.markTargets = true; return this; }
+		public Spec photoGain(float v) { this.photoGain = v; return this; }
+		public Spec saturation(float v) { this.photoSaturation = v; return this; }
+		public Spec infrared() { this.photoIR = true; return this; }
+		public Spec fill(float v) { this.photoFill = v; return this; }
 		public Spec offset(float x, float y, float z) { this.offsetX = x; this.offsetY = y; this.offsetZ = z; return this; }
 		public Spec pivot(float x, float y, float z) { this.pivotX = x; this.pivotY = y; this.pivotZ = z; return this; }
 		public Spec scale(float s) { this.partScale = s; return this; }
@@ -1219,6 +1343,8 @@ public class AttachmentItem extends Item {
 				out.add(stat("center", "×" + fmt(this.centerMult) + " / " + Math.round(this.centerRadius * 100) + "%"));
 				out.add(stat("cooldown", String.format(Locale.ROOT, "%.2fs", this.cooldownTicks / 20f)));
 				out.add(stat("bulb", fmt(this.bulbRadius) + "m ×" + fmt(this.bulbMult)));
+				if (this.photoBokeh > 0) out.add(bonus("bokeh", Math.round(this.photoBokeh * 100) + "%"));
+				if (this.photoDistortion > 0) out.add(bonus("distortion", "fisheye"));
 				return;
 			}
 			if (this.rangeBonus != 0) out.add(bonus("range", "+" + fmt(this.rangeBonus) + "m"));
@@ -1233,6 +1359,12 @@ public class AttachmentItem extends Item {
 			if (this.regenMult != 1f) out.add(bonus("regen", "×" + fmt(this.regenMult)));
 			if (this.aimMagnification != 1f) out.add(bonus("magnify", "×" + fmt(this.aimMagnification)));
 			if (this.afAssist) out.add(Text.translatable("tooltip.shutter_rig.af_assist").formatted(Formatting.GRAY));
+			if (this.bulbMultBonus != 0) out.add(bonus("bulb_power", "+" + Math.round(this.bulbMultBonus * 100) + "%"));
+			if (this.markTargets) out.add(Text.translatable("tooltip.shutter_rig.mark").formatted(Formatting.GRAY));
+			if (this.photoGain != 1f) out.add(bonus("photo_gain", String.format(Locale.ROOT, "%+.1fEV", Math.log(this.photoGain) / Math.log(2))));
+			if (this.photoSaturation != 0) out.add(bonus("saturation", "+" + Math.round(this.photoSaturation * 100) + "%"));
+			if (this.photoIR) out.add(Text.translatable("tooltip.shutter_rig.infrared").formatted(Formatting.GRAY));
+			if (this.photoFill > 0) out.add(bonus("fill", Math.round(this.photoFill * 100) + "%"));
 		}
 
 		private static Text stat(String key, String value) {
@@ -1488,7 +1620,7 @@ public final class ShutterCaptureHandler {
 		target.addStatusEffect(new StatusEffectInstance(StatusEffects.SLOWNESS, stun, 4, false, true, true), player);
 		target.addStatusEffect(new StatusEffectInstance(StatusEffects.MINING_FATIGUE, stun, 2, false, false, true), player);
 		target.addStatusEffect(new StatusEffectInstance(StatusEffects.WEAKNESS, stun, 0, false, false, true), player);
-		target.addStatusEffect(new StatusEffectInstance(StatusEffects.GLOWING, 60, 0, false, false, false), player);
+		target.addStatusEffect(new StatusEffectInstance(StatusEffects.GLOWING, stats.markTargets ? 120 : 60, 0, false, false, false), player);
 		Vec3d v = target.getVelocity();
 		target.setVelocity(0.0, Math.min(0.0, v.y), 0.0);
 		target.velocityModified = true;
@@ -1504,6 +1636,9 @@ public final class ShutterCaptureHandler {
 		target.damage(source, stats.peripheralDamageTotal());
 		if (!target.isAlive()) {
 			return;
+		}
+		if (stats.markTargets) {
+			target.addStatusEffect(new StatusEffectInstance(StatusEffects.GLOWING, 120, 0, false, false, false), player);
 		}
 		if (stats.hasFlash && stats.dazzleTicks > 0) {
 			target.addStatusEffect(new StatusEffectInstance(StatusEffects.BLINDNESS, stats.dazzleTicks, 0, false, false, true), player);
@@ -1840,6 +1975,61 @@ public final class FrameMath {
 }
 ```
 
+## `src/main/java/com/shutter_rig/PartPlacement.java`
+
+```java
+package com.shutter_rig;
+
+import org.jetbrains.annotations.Nullable;
+
+import net.minecraft.item.ItemStack;
+
+/**
+ * 파츠 모델 좌표 → 바디 모델 좌표 배치 (모델 픽셀).
+ * world = pivot + scale · (p + offset - pivot)
+ *
+ * <p>대부분은 부착물 Spec 의 고정값이고, 필터는 장착된 렌즈의 앞 나사산 위치·지름을 따라갑니다.
+ */
+public record PartPlacement(float ox, float oy, float oz, float px, float py, float pz, float scale) {
+	/** 필터 파츠 모델의 앵커 (뒤쪽 면 중심). */
+	public static final float FILTER_ANCHOR = 8.0f;
+
+	public float placeX(float x) { return this.px + this.scale * (x + this.ox - this.px); }
+	public float placeY(float y) { return this.py + this.scale * (y + this.oy - this.py); }
+	public float placeZ(float z) { return this.pz + this.scale * (z + this.oz - this.pz); }
+
+	public static PartPlacement of(AttachmentItem.Spec s) {
+		return new PartPlacement(s.offsetX, s.offsetY, s.offsetZ, s.pivotX, s.pivotY, s.pivotZ, s.partScale);
+	}
+
+	/** null = 그리지 않음 (렌즈 없이 필터만 끼운 경우). */
+	@Nullable
+	public static PartPlacement of(ItemStack camera, AttachmentSlot slot, AttachmentItem att) {
+		if (slot != AttachmentSlot.FILTER) {
+			return of(att.getSpec());
+		}
+		float[] p = filterPivot(camera);
+		if (p == null) {
+			return null;
+		}
+		AttachmentItem.Spec ls = RigState.attachment(camera, AttachmentSlot.LENS).getSpec();
+		return new PartPlacement(p[0] - FILTER_ANCHOR, p[1] - FILTER_ANCHOR, p[2] - FILTER_ANCHOR, p[0], p[1], p[2],
+				ls.filterScale * ls.partScale);
+	}
+
+	/** 렌즈 앞 나사산 중심 (바디 좌표). 렌즈가 없으면 null. */
+	@Nullable
+	public static float[] filterPivot(ItemStack camera) {
+		AttachmentItem lens = RigState.attachment(camera, AttachmentSlot.LENS);
+		if (lens == null) {
+			return null;
+		}
+		AttachmentItem.Spec ls = lens.getSpec();
+		return new float[] {ls.pivotX, ls.pivotY, ls.pivotZ - ls.filterDepth * ls.partScale};
+	}
+}
+```
+
 ## `src/main/java/com/shutter_rig/ModBlocks.java`
 
 ```java
@@ -2028,7 +2218,7 @@ import com.shutter_rig.RigState;
  */
 public final class WorkbenchRecipes {
 	public enum Category {
-		BODY("body"), LENS("lens"), FLASH("flash"), GRIP("grip"), FINDER("finder"), PARTS("parts");
+		BODY("body"), LENS("lens"), FLASH("flash"), GRIP("grip"), FINDER("finder"), FILTER("filter"), PARTS("parts");
 
 		public final String key;
 
@@ -2106,6 +2296,30 @@ public final class WorkbenchRecipes {
 		add(Category.FINDER, ModItems.FINDER_LOUPE, 1, ModItems.LENS_ELEMENT, 1, Items.IRON_INGOT, 3, Items.COAL, 2,
 				Items.LEATHER, 1);
 		add(Category.FINDER, ModItems.FINDER_EYECUP, 1, Items.LEATHER, 3, Items.COAL, 1);
+		// --- 1.4.0 추가 -------------------------------------------------------------------------
+		add(Category.LENS, ModItems.LENS_PANCAKE, 1, ModItems.LENS_ELEMENT, 1, ModItems.APERTURE_BLADE, 2, Items.IRON_INGOT, 1, Items.COAL, 1);
+		add(Category.LENS, ModItems.LENS_PORTRAIT, 1, ModItems.LENS_ELEMENT, 3, ModItems.LENS_HELICOID, 1, ModItems.APERTURE_BLADE, 4,
+				Items.GOLD_INGOT, 1, Items.IRON_INGOT, 2, Items.COAL, 1);
+		add(Category.LENS, ModItems.LENS_FISHEYE, 1, ModItems.LENS_ELEMENT, 3, ModItems.LENS_HELICOID, 1, ModItems.APERTURE_BLADE, 2,
+				Items.AMETHYST_SHARD, 2, Items.IRON_INGOT, 2, Items.COAL, 1);
+		add(Category.LENS, ModItems.LENS_SUPERZOOM, 1, ModItems.LENS_ELEMENT, 5, ModItems.LENS_HELICOID, 3, ModItems.APERTURE_BLADE, 2,
+				Items.IRON_INGOT, 6, Items.QUARTZ, 4, Items.DIAMOND, 1);
+		add(Category.FLASH, ModItems.FLASH_LED, 1, Items.GLOWSTONE_DUST, 6, Items.REDSTONE, 2, Items.COPPER_INGOT, 2, Items.IRON_INGOT, 1,
+				Items.QUARTZ, 1);
+		add(Category.FLASH, ModItems.FLASH_TRIGGER, 1, Items.REDSTONE, 3, Items.COPPER_INGOT, 1, Items.IRON_INGOT, 1,
+				Items.GOLD_NUGGET, 2, Items.AMETHYST_SHARD, 1);
+		add(Category.GRIP, ModItems.GRIP_BATTERY, 1, Items.IRON_INGOT, 4, Items.COPPER_INGOT, 2, Items.REDSTONE, 2, Items.GOLD_INGOT, 1,
+				Items.COAL, 1);
+		add(Category.GRIP, ModItems.GRIP_L_BRACKET, 1, Items.IRON_INGOT, 3, Items.COAL, 1);
+		add(Category.FINDER, ModItems.FINDER_ANGLE, 1, ModItems.LENS_ELEMENT, 1, Items.QUARTZ, 1, Items.IRON_INGOT, 2, Items.COPPER_INGOT, 1,
+				Items.LEATHER, 1);
+		add(Category.FINDER, ModItems.FINDER_HOOD, 1, Items.LEATHER, 2, Items.IRON_INGOT, 1, Items.COAL, 2);
+		add(Category.FILTER, ModItems.FILTER_ND, 1, ModItems.OPTICAL_GLASS_BLANK, 1, Items.COAL, 2, Items.IRON_INGOT, 1);
+		add(Category.FILTER, ModItems.FILTER_CPL, 1, ModItems.OPTICAL_GLASS_BLANK, 1, Items.AMETHYST_SHARD, 1, Items.LAPIS_LAZULI, 1,
+				Items.IRON_INGOT, 1);
+		add(Category.FILTER, ModItems.FILTER_STAR, 1, ModItems.OPTICAL_GLASS_BLANK, 1, Items.QUARTZ, 1, Items.GLOWSTONE_DUST, 1,
+				Items.IRON_INGOT, 1);
+		add(Category.FILTER, ModItems.FILTER_IR, 1, ModItems.OPTICAL_GLASS_BLANK, 1, Items.REDSTONE, 2, Items.COAL, 1, Items.IRON_INGOT, 1);
 		all = Collections.unmodifiableList(new ArrayList<>(BY_ID.values()));
 	}
 
@@ -2685,7 +2899,7 @@ public final class ClientRigHud {
 	private static void drawPanel(DrawContext ctx, MinecraftClient mc, ItemStack cam, RigState.Stats st, RigState.Mode mode, float focal,
 			int w, int h) {
 		TextRenderer tr = mc.textRenderer;
-		int pw = 118;
+		int pw = 124;
 		int ph = 48;
 		int x0 = w - pw - 6;
 		int y0 = h - ph - 6;
@@ -2737,6 +2951,7 @@ public final class ClientRigHud {
 				case FLASH -> "F";
 				case GRIP -> "G";
 				case VIEWFINDER -> "V";
+				case FILTER -> "O";
 			};
 			if (on) {
 				ctx.fill(gx, y - 1, gx + 9, y + 8, 0x30FFFFFF);
@@ -2883,6 +3098,7 @@ import com.shutter_rig.AttachmentSlot;
 import com.shutter_rig.FrameMath;
 import com.shutter_rig.ModPackets;
 import com.shutter_rig.ModSounds;
+import com.shutter_rig.PartPlacement;
 import com.shutter_rig.RigState;
 
 /**
@@ -3049,8 +3265,8 @@ public class RigAttachmentScreen extends Screen {
 		CameraBodyRenderer.Fit fit = CameraBodyRenderer.fit(mc, cam);
 		TextRenderer tr = this.textRenderer;
 		int lx = this.x0 + 8;
-		int rowY = this.bodyTop + 10;
-		int rowStep = Math.max(30, (this.bodyBottom - this.bodyTop - 20) / 4);
+		int rowY = this.bodyTop + 8;
+		int rowStep = Math.max(24, (this.bodyBottom - this.bodyTop - 16) / AttachmentSlot.VALUES.length);
 		for (AttachmentSlot slot : AttachmentSlot.VALUES) {
 			boolean sel = slot == this.selected;
 			boolean hover = mouseX >= lx - 2 && mouseX < lx + 84 && mouseY >= rowY - 2 && mouseY < rowY + 20;
@@ -3083,11 +3299,17 @@ public class RigAttachmentScreen extends Screen {
 	/** 소켓 노드: 장착된 파츠는 파츠 경계 중심, 비어 있으면 소켓 좌표 (모델 픽셀). */
 	private static float[] nodePoint(MinecraftClient mc, ItemStack cam, AttachmentSlot slot) {
 		AttachmentItem att = RigState.attachment(cam, slot);
-		if (att == null) {
+		PartPlacement s = att == null ? null : PartPlacement.of(cam, slot, att);
+		if (s == null) {
+			if (slot == AttachmentSlot.FILTER) {
+				float[] f = PartPlacement.filterPivot(cam);
+				if (f != null) {
+					return f;
+				}
+			}
 			return new float[] {slot.socketX, slot.socketY, slot.socketZ};
 		}
 		float[] b = CameraBodyRenderer.bounds(mc.getBakedModelManager().getModel(att.getPartModel()));
-		AttachmentItem.Spec s = att.getSpec();
 		return new float[] {s.placeX((b[0] + b[3]) * 0.5f), s.placeY((b[1] + b[4]) * 0.5f), s.placeZ((b[2] + b[5]) * 0.5f)};
 	}
 
@@ -3260,8 +3482,8 @@ public class RigAttachmentScreen extends Screen {
 		this.lastInteract = System.currentTimeMillis();
 		// 소켓 라벨
 		int lx = this.x0 + 8;
-		int rowY = this.bodyTop + 10;
-		int rowStep = Math.max(30, (this.bodyBottom - this.bodyTop - 20) / 4);
+		int rowY = this.bodyTop + 8;
+		int rowStep = Math.max(24, (this.bodyBottom - this.bodyTop - 16) / AttachmentSlot.VALUES.length);
 		for (AttachmentSlot slot : AttachmentSlot.VALUES) {
 			if (mouseX >= lx - 2 && mouseX < lx + 84 && mouseY >= rowY - 2 && mouseY < rowY + 20) {
 				select(slot);
@@ -3317,7 +3539,7 @@ public class RigAttachmentScreen extends Screen {
 			this.close();
 			return true;
 		}
-		if (keyCode >= 49 && keyCode <= 52) {   // 1~4: 소켓 선택
+		if (keyCode >= 49 && keyCode < 49 + AttachmentSlot.VALUES.length) {   // 1~5: 소켓 선택
 			select(AttachmentSlot.byIndex(keyCode - 49));
 			return true;
 		}
@@ -3609,6 +3831,7 @@ import net.minecraft.util.math.random.Random;
 
 import com.shutter_rig.AttachmentItem;
 import com.shutter_rig.AttachmentSlot;
+import com.shutter_rig.PartPlacement;
 import com.shutter_rig.RigState;
 
 /**
@@ -3653,12 +3876,15 @@ public class CameraBodyRenderer implements BuiltinItemRendererRegistry.DynamicIt
 			if (att == null) {
 				continue;
 			}
-			AttachmentItem.Spec s = att.getSpec();
+			PartPlacement s = PartPlacement.of(stack, slot, att);
+			if (s == null) {
+				continue;   // 렌즈 없이 필터만: 그리지 않음
+			}
 			matrices.push();
 			// pivot 기준으로 크기 조절: world = pivot + scale * (p + offset - pivot)
-			matrices.translate(s.pivotX / 16.0f, s.pivotY / 16.0f, s.pivotZ / 16.0f);
-			matrices.scale(s.partScale, s.partScale, s.partScale);
-			matrices.translate((s.offsetX - s.pivotX) / 16.0f, (s.offsetY - s.pivotY) / 16.0f, (s.offsetZ - s.pivotZ) / 16.0f);
+			matrices.translate(s.px() / 16.0f, s.py() / 16.0f, s.pz() / 16.0f);
+			matrices.scale(s.scale(), s.scale(), s.scale());
+			matrices.translate((s.ox() - s.px()) / 16.0f, (s.oy() - s.py()) / 16.0f, (s.oz() - s.pz()) / 16.0f);
 			drawModel(model(mc, att.getPartModel()), matrices, vc, light, overlay);
 			matrices.pop();
 		}
@@ -3717,8 +3943,11 @@ public class CameraBodyRenderer implements BuiltinItemRendererRegistry.DynamicIt
 			if (att == null) {
 				continue;
 			}
+			PartPlacement s = PartPlacement.of(stack, slot, att);
+			if (s == null) {
+				continue;
+			}
 			float[] p = bounds(model(mc, att.getPartModel()));
-			AttachmentItem.Spec s = att.getSpec();
 			b[0] = Math.min(b[0], s.placeX(p[0]));
 			b[1] = Math.min(b[1], s.placeY(p[1]));
 			b[2] = Math.min(b[2], s.placeZ(p[2]));
@@ -3774,10 +4003,13 @@ public class CameraBodyRenderer implements BuiltinItemRendererRegistry.DynamicIt
 package com.shutter_rig.client;
 
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 
 import org.joml.Matrix4f;
+import org.lwjgl.glfw.GLFW;
 
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 import net.fabricmc.fabric.api.networking.v1.PacketByteBufs;
@@ -3794,7 +4026,9 @@ import net.minecraft.client.sound.PositionedSoundInstance;
 import net.minecraft.client.util.math.MatrixStack;
 import net.minecraft.entity.player.PlayerInventory;
 import net.minecraft.item.ItemStack;
+import net.minecraft.item.Items;
 import net.minecraft.network.PacketByteBuf;
+import net.minecraft.sound.SoundEvents;
 import net.minecraft.text.Text;
 import net.minecraft.util.math.MathHelper;
 import net.minecraft.util.math.RotationAxis;
@@ -3806,78 +4040,98 @@ import com.shutter_rig.workbench.WorkbenchRecipes;
 import com.shutter_rig.workbench.WorkbenchScreenHandler;
 
 /**
- * 광학 작업대 화면 (TaCZ 제작대 방식).
+ * 광학 작업대 = 펼친 부품 카탈로그 (책).
  *
- * <p>왼쪽 카테고리 탭 → 가운데 제작 목록 → 오른쪽 3D 미리보기(드래그로 회전)·성능·재료(가진 수/필요 수)·제작 버튼.
- * Shift+클릭 = 4개 한꺼번에. 실제 제작은 서버가 재료를 다시 확인한 뒤 처리합니다.
+ * <p>목록이 길어지면 화면이 커지는 대신 페이지가 늘어납니다. 한 펼침면 = 왼쪽(장 제목 + 부품 6개) / 오른쪽(고른 부품의
+ * 3D 미리보기·성능·재료·제작 도장). 위쪽 책갈피 리본으로 장(목차·바디·렌즈·플래시·그립·파인더·필터·부품)을 바로 펼치고,
+ * 아래 모서리 화살표 / 마우스 휠 / ← → 로 넘깁니다. 넘길 때 종이가 접혀 넘어가는 연출과 책장 소리가 납니다.
  */
 public class WorkbenchScreen extends HandledScreen<WorkbenchScreenHandler> {
-	private static final int BG = 0xF00E0F11;
-	private static final int PANE = 0xFF15171A;
-	private static final int LINE = 0xFF2A2D32;
-	private static final int TEXT = 0xFFE6E8EB;
-	private static final int DIM = 0xFF878D96;
-	private static final int FAINT = 0xFF4B5058;
-	private static final int ACCENT = 0xFFF2A93B;
-	private static final int GOOD = 0xFF8FCB7E;
-	private static final int BAD = 0xFFE0675C;
-	private static final int ROW = 20;
+	// 종이·잉크 색
+	private static final int COVER = 0xFF2B211B;
+	private static final int COVER_EDGE = 0xFF3D2E25;
+	private static final int PAPER = 0xFFEDE7DA;
+	private static final int PAPER_DARK = 0xFFE2DACA;
+	private static final int INK = 0xFF2A2724;
+	private static final int INK_DIM = 0xFF7A7166;
+	private static final int RULE = 0xFFCFC5B4;
+	private static final int RED = 0xFFB4512E;
+	private static final int GOOD = 0xFF3E7A43;
+	private static final int BAD = 0xFFB23A2E;
+	private static final int PER_PAGE = 6;
+	private static final int ROW = 24;
+	private static final String[] ROMAN = {"I", "II", "III", "IV", "V", "VI", "VII", "VIII"};
+	private static final int[] RIBBON = {0xFF6B2E2E, 0xFF4A6B8A, 0xFF8A5A3C, 0xFFC8A040, 0xFF5C7A4E, 0xFF7A4E6E, 0xFF3F7F86, 0xFF8A8478};
 
-	private WorkbenchRecipes.Category category = WorkbenchRecipes.Category.BODY;
-	private int selected;
-	private int scroll;
-	private float yaw = 200.0f;
-	private float pitch = 18.0f;
+	/** 펼침면: category == null 이면 목차. */
+	private record Spread(WorkbenchRecipes.Category category, List<WorkbenchRecipes.Recipe> items, int page, int pages) {
+	}
+
+	private final List<Spread> spreads = new ArrayList<>();
+	private final Map<Integer, Integer> selection = new HashMap<>();
+	private int spread;
+	private long flipStart;
+	private int flipDir;
+
+	private int bx, by, bw, bh, mid, pageW;
+	private float yaw = 200.0f, pitch = 16.0f;
 	private boolean dragging;
 	private long lastInteract = System.currentTimeMillis();
-
-	private int listX, listY, listW, listH, detailX, detailW, previewH;
-	private int craftX, craftY, craftW = 74, craftH = 16;
-	private final List<int[]> tabRects = new ArrayList<>();
 	private final List<int[]> ingredientRects = new ArrayList<>();
+	private final List<int[]> contentsRects = new ArrayList<>();
 
 	public WorkbenchScreen(WorkbenchScreenHandler handler, PlayerInventory inventory, Text title) {
 		super(handler, inventory, title);
+		this.spreads.add(new Spread(null, List.of(), 0, 1));
+		for (WorkbenchRecipes.Category c : WorkbenchRecipes.Category.values()) {
+			List<WorkbenchRecipes.Recipe> all = WorkbenchRecipes.of(c);
+			int pages = Math.max(1, (all.size() + PER_PAGE - 1) / PER_PAGE);
+			for (int p = 0; p < pages; p++) {
+				this.spreads.add(new Spread(c, all.subList(p * PER_PAGE, Math.min(all.size(), (p + 1) * PER_PAGE)), p, pages));
+			}
+		}
 	}
 
 	@Override
 	protected void init() {
-		this.backgroundWidth = Math.min(this.width - 16, 430);
-		this.backgroundHeight = Math.min(this.height - 16, 236);
+		this.bw = Math.min(this.width - 24, 412);
+		this.bh = Math.min(this.height - 34, 232);
+		this.backgroundWidth = this.bw;
+		this.backgroundHeight = this.bh;
 		super.init();
-		this.listX = this.x + 36;
-		this.listY = this.y + 26;
-		this.listW = 132;
-		this.listH = this.backgroundHeight - 26 - 8;
-		this.detailX = this.listX + this.listW + 8;
-		this.detailW = this.x + this.backgroundWidth - 8 - this.detailX;
-		this.previewH = Math.max(70, (this.backgroundHeight - 26) * 2 / 5);
-		this.craftX = this.x + this.backgroundWidth - 8 - this.craftW;
-		this.craftY = this.y + this.backgroundHeight - 8 - this.craftH;
+		this.bx = (this.width - this.bw) / 2;
+		this.by = (this.height - this.bh) / 2 + 7;
+		this.mid = this.bx + this.bw / 2;
+		this.pageW = this.bw / 2 - 4;
 	}
 
-	private List<WorkbenchRecipes.Recipe> recipes() {
-		return WorkbenchRecipes.of(this.category);
+	private int firstSpreadOf(WorkbenchRecipes.Category c) {
+		for (int i = 0; i < this.spreads.size(); i++) {
+			if (this.spreads.get(i).category() == c) {
+				return i;
+			}
+		}
+		return 0;
 	}
 
-	private WorkbenchRecipes.Recipe current() {
-		List<WorkbenchRecipes.Recipe> list = recipes();
-		if (list.isEmpty()) {
+	private void turnTo(int target) {
+		target = MathHelper.clamp(target, 0, this.spreads.size() - 1);
+		if (target == this.spread) {
+			return;
+		}
+		this.flipDir = target > this.spread ? 1 : -1;
+		this.flipStart = System.currentTimeMillis();
+		this.spread = target;
+		this.client.getSoundManager().play(PositionedSoundInstance.master(SoundEvents.ITEM_BOOK_PAGE_TURN, 1.0f));
+	}
+
+	private WorkbenchRecipes.Recipe selected() {
+		Spread s = this.spreads.get(this.spread);
+		if (s.items().isEmpty()) {
 			return null;
 		}
-		this.selected = MathHelper.clamp(this.selected, 0, list.size() - 1);
-		return list.get(this.selected);
-	}
-
-	private static ItemStack icon(WorkbenchRecipes.Category c) {
-		return switch (c) {
-			case BODY -> ModItems.kitStack();
-			case LENS -> new ItemStack(ModItems.LENS_SIGMA_18_50);
-			case FLASH -> new ItemStack(ModItems.FLASH_SPEEDLITE);
-			case GRIP -> new ItemStack(ModItems.GRIP_SHOOTING);
-			case FINDER -> new ItemStack(ModItems.FINDER_LOUPE);
-			case PARTS -> new ItemStack(ModItems.LENS_ELEMENT);
-		};
+		int i = MathHelper.clamp(this.selection.getOrDefault(this.spread, 0), 0, s.items().size() - 1);
+		return s.items().get(i);
 	}
 
 	// ------------------------------------------------------------------------------------------
@@ -3892,74 +4146,166 @@ public class WorkbenchScreen extends HandledScreen<WorkbenchScreenHandler> {
 
 	@Override
 	protected void drawForeground(DrawContext ctx, int mouseX, int mouseY) {
-		// 바닐라 제목·인벤토리 글씨는 쓰지 않음
 	}
 
 	@Override
 	protected void drawBackground(DrawContext ctx, float delta, int mouseX, int mouseY) {
-		TextRenderer tr = this.textRenderer;
-		int x0 = this.x, y0 = this.y, w = this.backgroundWidth, h = this.backgroundHeight;
-		ctx.fill(x0, y0, x0 + w, y0 + h, BG);
-		ClientRigHud.outline(ctx, x0, y0, w, h, LINE);
-		ClientRigHud.text(ctx, tr, "OPTICS WORKBENCH", x0 + 8, y0 + 6, TEXT);
-		ClientRigHud.small(ctx, tr, "/  " + this.title.getString(), x0 + 8 + tr.getWidth("OPTICS WORKBENCH") + 6, y0 + 7, DIM);
-		ClientRigHud.small(ctx, tr, this.category.title().getString().toUpperCase(Locale.ROOT),
-				x0 + w - 8 - (int) (tr.getWidth(this.category.title().getString().toUpperCase(Locale.ROOT)) * 0.75f), y0 + 7, ACCENT);
-		ctx.fill(x0 + 1, y0 + 18, x0 + w - 1, y0 + 19, LINE);
-
-		// 카테고리 탭
-		this.tabRects.clear();
-		int ty = y0 + 26;
-		for (WorkbenchRecipes.Category c : WorkbenchRecipes.Category.values()) {
-			boolean sel = c == this.category;
-			boolean hov = mouseX >= x0 + 7 && mouseX < x0 + 29 && mouseY >= ty && mouseY < ty + 22;
-			ctx.fill(x0 + 7, ty, x0 + 29, ty + 22, sel ? 0xFF221B10 : hov ? 0xFF1C1E22 : PANE);
-			ClientRigHud.outline(ctx, x0 + 7, ty, 22, 22, sel ? ACCENT : LINE);
-			if (sel) {
-				ctx.fill(x0 + 4, ty + 2, x0 + 6, ty + 20, ACCENT);
-			}
-			ctx.drawItem(icon(c), x0 + 10, ty + 3);
-			this.tabRects.add(new int[] {x0 + 7, ty, 22, 22, c.ordinal()});
-			ty += 26;
+		drawRibbons(ctx, mouseX, mouseY);
+		// 표지 + 종이
+		ctx.fill(this.bx - 6, this.by - 5, this.bx + this.bw + 6, this.by + this.bh + 6, COVER);
+		ctx.fill(this.bx - 4, this.by - 3, this.bx + this.bw + 4, this.by + this.bh + 4, COVER_EDGE);
+		for (int i = 0; i < 3; i++) {   // 아래로 겹친 종이 단면
+			ctx.fill(this.bx - 2 + i, this.by + this.bh + 1 + i, this.mid - 2, this.by + this.bh + 2 + i, i % 2 == 0 ? PAPER_DARK : RULE);
+			ctx.fill(this.mid + 2, this.by + this.bh + 1 + i, this.bx + this.bw + 2 - i, this.by + this.bh + 2 + i, i % 2 == 0 ? PAPER_DARK : RULE);
 		}
-		ctx.fill(this.listX - 4, y0 + 22, this.listX - 3, y0 + h - 6, LINE);
-		ctx.fill(this.detailX - 4, y0 + 22, this.detailX - 3, y0 + h - 6, LINE);
+		ctx.fill(this.bx, this.by, this.mid - 1, this.by + this.bh, PAPER);
+		ctx.fill(this.mid + 1, this.by, this.bx + this.bw, this.by + this.bh, PAPER);
+		for (int i = 0; i < 8; i++) {   // 제본 쪽 그늘
+			int a = 34 - i * 4;
+			ctx.fill(this.mid - 1 - i - 1, this.by, this.mid - 1 - i, this.by + this.bh, (a << 24) | 0x3A2A18);
+			ctx.fill(this.mid + 1 + i, this.by, this.mid + 2 + i, this.by + this.bh, (a << 24) | 0x3A2A18);
+		}
+		ctx.fill(this.mid - 1, this.by, this.mid + 1, this.by + this.bh, 0xFF8C7C66);
 
-		// 제작 목록
-		List<WorkbenchRecipes.Recipe> list = recipes();
-		int visible = Math.max(1, this.listH / ROW);
-		this.scroll = MathHelper.clamp(this.scroll, 0, Math.max(0, list.size() - visible));
-		int ry = this.listY;
-		for (int i = this.scroll; i < list.size() && i < this.scroll + visible; i++) {
-			WorkbenchRecipes.Recipe r = list.get(i);
-			boolean sel = i == this.selected;
-			boolean hov = mouseX >= this.listX && mouseX < this.listX + this.listW && mouseY >= ry && mouseY < ry + ROW - 1;
-			boolean ok = WorkbenchRecipes.canCraft(this.client.player, r);
-			if (sel || hov) {
-				ctx.fill(this.listX, ry, this.listX + this.listW, ry + ROW - 1, sel ? 0xFF1E1A12 : 0x14FFFFFF);
+		Spread s = this.spreads.get(this.spread);
+		if (s.category() == null) {
+			drawContents(ctx, mouseX, mouseY);
+		} else {
+			drawChapterPage(ctx, s, mouseX, mouseY);
+			drawDetail(ctx, mouseX, mouseY);
+		}
+		drawFolio(ctx, mouseX, mouseY);
+		drawFlip(ctx);
+	}
+
+	private void drawRibbons(DrawContext ctx, int mouseX, int mouseY) {
+		Spread cur = this.spreads.get(this.spread);
+		int x = this.bx + 12;
+		for (int i = 0; i <= WorkbenchRecipes.Category.values().length; i++) {
+			WorkbenchRecipes.Category c = i == 0 ? null : WorkbenchRecipes.Category.values()[i - 1];
+			boolean active = cur.category() == c;
+			boolean hov = mouseX >= x && mouseX < x + 20 && mouseY >= this.by - 22 && mouseY < this.by;
+			int top = this.by - (active ? 22 : hov ? 19 : 16);
+			ctx.fill(x, top, x + 20, this.by, RIBBON[i]);
+			ctx.fill(x, top, x + 20, top + 1, 0x40FFFFFF);
+			ctx.fill(x + 19, top, x + 20, this.by, 0x30000000);
+			ctx.getMatrices().push();
+			ctx.getMatrices().translate(x + 3, top + 2, 0);
+			ctx.getMatrices().scale(0.875f, 0.875f, 1.0f);
+			ctx.drawItem(ribbonIcon(c), 0, 0);
+			ctx.getMatrices().pop();
+			x += 23;
+		}
+	}
+
+	private static ItemStack ribbonIcon(WorkbenchRecipes.Category c) {
+		if (c == null) {
+			return new ItemStack(Items.BOOK);
+		}
+		return switch (c) {
+			case BODY -> ModItems.kitStack();
+			case LENS -> new ItemStack(ModItems.LENS_SIGMA_18_50);
+			case FLASH -> new ItemStack(ModItems.FLASH_SPEEDLITE);
+			case GRIP -> new ItemStack(ModItems.GRIP_SHOOTING);
+			case FINDER -> new ItemStack(ModItems.FINDER_LOUPE);
+			case FILTER -> new ItemStack(ModItems.FILTER_CPL);
+			case PARTS -> new ItemStack(ModItems.LENS_ELEMENT);
+		};
+	}
+
+	private void heading(DrawContext ctx, String roman, String title, String sub, int x, int y) {
+		TextRenderer tr = this.textRenderer;
+		ctx.drawText(tr, roman, x, y, RED, false);
+		ctx.drawText(tr, title, x + tr.getWidth(roman) + 6, y, INK, false);
+		ClientRigHud.small(ctx, tr, sub, x, y + 11, INK_DIM);
+		ctx.fill(x, y + 20, x + this.pageW - 20, y + 21, RULE);
+	}
+
+	private void drawContents(DrawContext ctx, int mouseX, int mouseY) {
+		TextRenderer tr = this.textRenderer;
+		int x = this.bx + 12, y = this.by + 12;
+		ctx.getMatrices().push();
+		ctx.getMatrices().translate(x, y, 0);
+		ctx.getMatrices().scale(1.5f, 1.5f, 1.0f);
+		ctx.drawText(tr, "SHUTTERRIG", 0, 0, INK, false);
+		ctx.getMatrices().pop();
+		ClientRigHud.small(ctx, tr, Text.translatable("workbench.shutter_rig.catalog").getString(), x, y + 15, RED);
+		ctx.fill(x, y + 25, x + this.pageW - 20, y + 26, INK);
+		y += 34;
+		ClientRigHud.small(ctx, tr, Text.translatable("workbench.shutter_rig.contents").getString().toUpperCase(Locale.ROOT), x, y, INK_DIM);
+		y += 11;
+		this.contentsRects.clear();
+		WorkbenchRecipes.Category[] cats = WorkbenchRecipes.Category.values();
+		for (int i = 0; i < cats.length; i++) {
+			WorkbenchRecipes.Category c = cats[i];
+			int first = firstSpreadOf(c);
+			boolean hov = mouseX >= x && mouseX < x + this.pageW - 20 && mouseY >= y - 1 && mouseY < y + 11;
+			String left = ROMAN[i] + "   " + c.title().getString();
+			String right = String.valueOf(first * 2 + 1);
+			int col = hov ? RED : INK;
+			ctx.drawText(tr, left, x, y, col, false);
+			int lw = tr.getWidth(left), rw = tr.getWidth(right);
+			int rx = x + this.pageW - 20 - rw;
+			for (int dx = x + lw + 4; dx < rx - 4; dx += 3) {
+				ctx.fill(dx, y + 6, dx + 1, y + 7, RULE);
 			}
-			if (sel) {
-				ctx.fill(this.listX, ry, this.listX + 1, ry + ROW - 1, ACCENT);
+			ctx.drawText(tr, right, rx, y, col, false);
+			ClientRigHud.small(ctx, tr, WorkbenchRecipes.of(c).size() + "", x + lw + 4, y - 4, INK_DIM);
+			this.contentsRects.add(new int[] {x, y - 1, this.pageW - 20, 12, first});
+			y += 13;
+		}
+
+		// 오른쪽: 표지 그림 + 사용법
+		int rx0 = this.mid + 12;
+		int cx = this.mid + this.pageW / 2 + 2, cy = this.by + 64;
+		drawModel(ctx, ModItems.kitStack(), cx, cy, Math.min(this.pageW, 120) * 0.85f);
+		int ty = this.by + 118;
+		ctx.fill(rx0, ty - 4, rx0 + this.pageW - 20, ty - 3, RULE);
+		for (String key : new String[] {"workbench.shutter_rig.guide1", "workbench.shutter_rig.guide2", "workbench.shutter_rig.guide3",
+				"workbench.shutter_rig.guide4"}) {
+			for (var line : tr.wrapLines(Text.translatable(key), (int) ((this.pageW - 22) / 0.75f))) {
+				ctx.getMatrices().push();
+				ctx.getMatrices().translate(rx0, ty, 0);
+				ctx.getMatrices().scale(0.75f, 0.75f, 1.0f);
+				ctx.drawText(tr, line, 0, 0, INK_DIM, false);
+				ctx.getMatrices().pop();
+				ty += 8;
+			}
+			ty += 4;
+		}
+	}
+
+	private void drawChapterPage(DrawContext ctx, Spread s, int mouseX, int mouseY) {
+		TextRenderer tr = this.textRenderer;
+		int x = this.bx + 12, y = this.by + 10;
+		int ci = s.category().ordinal();
+		String sub = s.category().title().getString().toUpperCase(Locale.ROOT) + (s.pages() > 1 ? "  ·  " + (s.page() + 1) + " / " + s.pages() : "");
+		heading(ctx, ROMAN[ci], s.category().title().getString(), sub, x, y);
+		y += 27;
+		int sel = MathHelper.clamp(this.selection.getOrDefault(this.spread, 0), 0, Math.max(0, s.items().size() - 1));
+		for (int i = 0; i < s.items().size(); i++) {
+			WorkbenchRecipes.Recipe r = s.items().get(i);
+			int ry = y + i * ROW;
+			boolean hov = mouseX >= x - 2 && mouseX < x + this.pageW - 18 && mouseY >= ry - 2 && mouseY < ry + ROW - 3;
+			boolean isSel = i == sel;
+			if (isSel) {
+				ctx.fill(x - 4, ry - 2, x + this.pageW - 18, ry + ROW - 3, 0x22B4512E);
+				ctx.fill(x - 4, ry - 2, x - 2, ry + ROW - 3, RED);
+			} else if (hov) {
+				ctx.fill(x - 4, ry - 2, x + this.pageW - 18, ry + ROW - 3, 0x12000000);
 			}
 			ItemStack st = r.resultStack();
-			ctx.drawItem(st, this.listX + 3, ry + 1);
-			String name = tr.trimToWidth(st.getName().getString(), this.listW - 32);
-			ctx.drawText(tr, name, this.listX + 23, ry + 2, sel ? TEXT : 0xFFC4C8CE, false);
-			ClientRigHud.small(ctx, tr, ok ? Text.translatable("workbench.shutter_rig.ready").getString()
-					: Text.translatable("workbench.shutter_rig.missing").getString(), this.listX + 23, ry + 11, ok ? GOOD : FAINT);
+			ctx.drawItem(st, x, ry + 1);
+			ctx.drawText(tr, tr.trimToWidth(st.getName().getString(), this.pageW - 58), x + 21, ry + 2, INK, false);
+			boolean ok = WorkbenchRecipes.canCraft(this.client.player, r);
+			ClientRigHud.small(ctx, tr, Text.translatable(ok ? "workbench.shutter_rig.ready" : "workbench.shutter_rig.missing").getString(),
+					x + 21, ry + 12, ok ? GOOD : INK_DIM);
 			if (r.count() > 1) {
 				String c = "×" + r.count();
-				ClientRigHud.small(ctx, tr, c, this.listX + this.listW - 4 - (int) (tr.getWidth(c) * 0.75f), ry + 11, DIM);
+				ClientRigHud.small(ctx, tr, c, x + this.pageW - 22 - (int) (tr.getWidth(c) * 0.75f), ry + 12, INK_DIM);
 			}
-			ry += ROW;
+			ctx.fill(x, ry + ROW - 4, x + this.pageW - 20, ry + ROW - 3, 0x30CFC5B4);
 		}
-		if (list.size() > visible) {
-			int barH = Math.max(8, this.listH * visible / list.size());
-			int barY = this.listY + (this.listH - barH) * this.scroll / Math.max(1, list.size() - visible);
-			ctx.fill(this.listX + this.listW + 1, barY, this.listX + this.listW + 2, barY + barH, DIM);
-		}
-
-		drawDetail(ctx, mouseX, mouseY);
 	}
 
 	private float viewYaw() {
@@ -3967,23 +4313,12 @@ public class WorkbenchScreen extends HandledScreen<WorkbenchScreenHandler> {
 		return this.dragging || idle < 1500 ? this.yaw : this.yaw + (idle - 1500) * 0.03f;
 	}
 
-	private void drawDetail(DrawContext ctx, int mouseX, int mouseY) {
-		WorkbenchRecipes.Recipe r = current();
-		if (r == null) {
-			return;
+	private void drawModel(DrawContext ctx, ItemStack stack, int cx, int cy, float s) {
+		// 종이 위 그림자
+		for (int i = 0; i < 5; i++) {
+			int w = (int) (s * (0.42f - i * 0.06f));
+			ctx.fill(cx - w, cy + (int) (s * 0.33f) + i % 2, cx + w, cy + (int) (s * 0.33f) + 1 + i % 2, 0x14000000);
 		}
-		TextRenderer tr = this.textRenderer;
-		ItemStack result = r.resultStack();
-		int dx = this.detailX, dy = this.y + 24;
-
-		// 3D 미리보기
-		ctx.fill(dx, dy, dx + this.detailW, dy + this.previewH, PANE);
-		int cx = dx + this.detailW / 2, cy = dy + this.previewH / 2 + 2;
-		for (int i = -2; i <= 2; i++) {
-			ctx.fill(dx + 10, cy + this.previewH / 3 + i * 3, dx + this.detailW - 10, cy + this.previewH / 3 + i * 3 + 1,
-					i == 0 ? 0x1EFFFFFF : 0x0AFFFFFF);
-		}
-		float s = Math.min(this.detailW, this.previewH) * 0.95f;
 		MatrixStack ms = ctx.getMatrices();
 		ms.push();
 		ms.translate(cx, cy, 200.0f);
@@ -3992,72 +4327,143 @@ public class WorkbenchScreen extends HandledScreen<WorkbenchScreenHandler> {
 		ms.multiply(RotationAxis.POSITIVE_X.rotationDegrees(this.pitch));
 		ms.multiply(RotationAxis.POSITIVE_Y.rotationDegrees(viewYaw()));
 		DiffuseLighting.enableGuiDepthLighting();
-		this.client.getItemRenderer().renderItem(result, ModelTransformationMode.FIXED, LightmapTextureManager.MAX_LIGHT_COORDINATE,
+		this.client.getItemRenderer().renderItem(stack, ModelTransformationMode.FIXED, LightmapTextureManager.MAX_LIGHT_COORDINATE,
 				OverlayTexture.DEFAULT_UV, ms, ctx.getVertexConsumers(), this.client.world, 0);
 		ctx.draw();
 		ms.pop();
-		ClientRigHud.small(ctx, tr, Text.translatable("screen.shutter_rig.drag_hint").getString().split("·")[0].trim(), dx + 4,
-				dy + this.previewH - 9, FAINT);
+	}
 
-		// 이름 + 성능
-		int ty = dy + this.previewH + 5;
+	private int[] previewBox() {
+		int x = this.mid + 10, y = this.by + 8;
+		return new int[] {x, y, this.pageW - 18, Math.max(60, this.bh * 2 / 5)};
+	}
+
+	private int[] craftButton() {
+		int w = 62, h = 16;
+		return new int[] {this.bx + this.bw - 12 - w, this.by + this.bh - 12 - h - 8, w, h};
+	}
+
+	private void drawDetail(DrawContext ctx, int mouseX, int mouseY) {
+		WorkbenchRecipes.Recipe r = selected();
+		if (r == null) {
+			return;
+		}
+		TextRenderer tr = this.textRenderer;
+		ItemStack result = r.resultStack();
+		int[] pv = previewBox();
+		drawModel(ctx, result, pv[0] + pv[2] / 2, pv[1] + pv[3] / 2, Math.min(pv[2], pv[3]) * 0.95f);
+		int x = pv[0] + 2, ty = pv[1] + pv[3] + 4;
 		String name = result.getName().getString() + (r.count() > 1 ? "  ×" + r.count() : "");
-		ctx.drawText(tr, tr.trimToWidth(name, this.detailW), dx, ty, TEXT, false);
-		ty += 11;
+		ctx.drawText(tr, tr.trimToWidth(name, pv[2]), x, ty, INK, false);
+		ctx.fill(x, ty + 10, x + pv[2] - 4, ty + 11, RULE);
+		ty += 14;
 		List<Text> lines = result.getTooltip(this.client.player, TooltipContext.BASIC);
 		int shown = 0;
-		for (int i = 1; i < lines.size() && shown < 4; i++) {
+		for (int i = 1; i < lines.size() && shown < 3; i++) {
 			String t = lines.get(i).getString();
 			if (t.isBlank()) {
 				continue;
 			}
-			ClientRigHud.small(ctx, tr, tr.trimToWidth(t, (int) (this.detailW / 0.75f)), dx, ty, DIM);
+			ClientRigHud.small(ctx, tr, tr.trimToWidth(t, (int) ((pv[2] - 4) / 0.75f)), x, ty, INK_DIM);
 			ty += 8;
 			shown++;
 		}
 
-		// 재료
-		ty = Math.max(ty + 3, this.craftY - 4 - ((r.ingredients().size() + 1) / 2) * 18 - 10);
-		ClientRigHud.small(ctx, tr, Text.translatable("workbench.shutter_rig.materials").getString().toUpperCase(Locale.ROOT), dx, ty, FAINT);
-		ty += 9;
+		// 재료 (두 줄 칸)
+		int[] cb = craftButton();
+		int rows = (r.ingredients().size() + 1) / 2;
+		int my = Math.max(ty + 3, cb[1] - 6 - rows * 17 - 9);
+		ClientRigHud.small(ctx, tr, Text.translatable("workbench.shutter_rig.materials").getString().toUpperCase(Locale.ROOT), x, my, RED);
+		my += 9;
 		this.ingredientRects.clear();
-		int colW = this.detailW / 2;
+		int colW = (pv[2] - 4) / 2;
+		boolean creative = this.client.player.getAbilities().creativeMode;
 		for (int i = 0; i < r.ingredients().size(); i++) {
 			WorkbenchRecipes.Ingredient ing = r.ingredients().get(i);
-			int ix = dx + (i % 2) * colW;
-			int iy = ty + (i / 2) * 18;
+			int ix = x + (i % 2) * colW, iy = my + (i / 2) * 17;
 			int have = WorkbenchRecipes.count(this.client.player.getInventory(), ing.item());
-			boolean enough = have >= ing.count() || this.client.player.getAbilities().creativeMode;
+			boolean enough = creative || have >= ing.count();
 			ItemStack st = new ItemStack(ing.item());
 			ctx.drawItem(st, ix, iy);
-			String n = tr.trimToWidth(st.getName().getString(), (int) ((colW - 52) / 0.75f));
-			ClientRigHud.small(ctx, tr, n, ix + 18, iy + 1, DIM);
+			ClientRigHud.small(ctx, tr, tr.trimToWidth(st.getName().getString(), (int) ((colW - 20) / 0.75f)), ix + 18, iy + 1, INK_DIM);
 			ClientRigHud.small(ctx, tr, have + " / " + ing.count(), ix + 18, iy + 9, enough ? GOOD : BAD);
-			this.ingredientRects.add(new int[] {ix, iy, colW - 4, 16, i});
+			this.ingredientRects.add(new int[] {ix, iy, i});
 		}
 
-		// 제작 버튼
+		// 제작 도장
 		boolean ok = WorkbenchRecipes.canCraft(this.client.player, r);
-		boolean hov = mouseX >= this.craftX && mouseX < this.craftX + this.craftW && mouseY >= this.craftY && mouseY < this.craftY + this.craftH;
-		if (ok) {
-			ctx.fill(this.craftX, this.craftY, this.craftX + this.craftW, this.craftY + this.craftH, hov ? 0xFFFFBE55 : ACCENT);
-		} else {
-			ClientRigHud.outline(ctx, this.craftX, this.craftY, this.craftW, this.craftH, LINE);
+		boolean hov = in(mouseX, mouseY, cb);
+		int col = ok ? RED : RULE;
+		if (ok && hov) {
+			ctx.fill(cb[0], cb[1], cb[0] + cb[2], cb[1] + cb[3], 0x28B4512E);
 		}
-		String label = Text.translatable("workbench.shutter_rig.craft").getString().toUpperCase(Locale.ROOT)
-				+ (Screen.hasShiftDown() ? "  ×4" : "");
-		ctx.drawText(tr, label, this.craftX + (this.craftW - tr.getWidth(label)) / 2, this.craftY + 4, ok ? 0xFF15110A : FAINT, false);
+		ClientRigHud.outline(ctx, cb[0], cb[1], cb[2], cb[3], col);
+		ClientRigHud.outline(ctx, cb[0] + 2, cb[1] + 2, cb[2] - 4, cb[3] - 4, col);
+		String label = Text.translatable("workbench.shutter_rig.craft").getString().toUpperCase(Locale.ROOT) + (Screen.hasShiftDown() ? " ×4" : "");
+		ctx.drawText(tr, label, cb[0] + (cb[2] - tr.getWidth(label)) / 2, cb[1] + 4, ok ? RED : INK_DIM, false);
+	}
+
+	/** 쪽 번호 + 넘김 화살표 (책장 모서리 접힘). */
+	private void drawFolio(DrawContext ctx, int mouseX, int mouseY) {
+		TextRenderer tr = this.textRenderer;
+		int left = this.spread * 2 + 1, right = left + 1;
+		int fy = this.by + this.bh - 11;
+		ctx.drawText(tr, String.valueOf(left), this.bx + this.pageW / 2 - tr.getWidth(String.valueOf(left)) / 2, fy, INK_DIM, false);
+		ctx.drawText(tr, String.valueOf(right), this.mid + this.pageW / 2 - tr.getWidth(String.valueOf(right)) / 2, fy, INK_DIM, false);
+		if (this.spread > 0) {
+			boolean hov = in(mouseX, mouseY, prevArea());
+			corner(ctx, this.bx, this.by + this.bh, -1, hov);
+			ctx.drawText(tr, "‹", this.bx + 4, this.by + this.bh - 12, hov ? RED : INK_DIM, false);
+		}
+		if (this.spread < this.spreads.size() - 1) {
+			boolean hov = in(mouseX, mouseY, nextArea());
+			corner(ctx, this.bx + this.bw, this.by + this.bh, 1, hov);
+			ctx.drawText(tr, "›", this.bx + this.bw - 8, this.by + this.bh - 12, hov ? RED : INK_DIM, false);
+		}
+	}
+
+	/** 아래 모서리 접힌 종이 삼각형. side -1 = 왼쪽 아래, +1 = 오른쪽 아래. */
+	private void corner(DrawContext ctx, int cx, int cy, int side, boolean hov) {
+		int size = hov ? 16 : 12;
+		for (int i = 0; i < size; i++) {
+			int x0 = side > 0 ? cx - size + i : cx;
+			int x1 = side > 0 ? cx : cx + size - i;
+			ctx.fill(x0, cy - size + i, x1, cy - size + i + 1, i == 0 ? RULE : PAPER_DARK);
+		}
+		for (int i = 0; i < size; i++) {   // 접힌 자국
+			int x = side > 0 ? cx - size + i : cx + size - i - 1;
+			ctx.fill(x, cy - size + i, x + 1, cy - size + i + 1, 0x40000000);
+		}
+	}
+
+	/** 넘기는 중인 종이: 앞 절반은 오른쪽(또는 왼쪽) 쪽이 제본으로 접혀 들어가고, 뒤 절반은 반대쪽에서 펴짐. */
+	private void drawFlip(DrawContext ctx) {
+		float t = (System.currentTimeMillis() - this.flipStart) / 260.0f;
+		if (t >= 1.0f || this.flipStart == 0) {
+			return;
+		}
+		boolean fwd = this.flipDir > 0;
+		float k = t < 0.5f ? (float) Math.cos(t * Math.PI) : (float) -Math.cos(t * Math.PI);
+		int w = Math.max(1, (int) (this.pageW * Math.abs(k)));
+		boolean onRight = (t < 0.5f) == fwd;
+		int x0 = onRight ? this.mid + 1 : this.mid - 1 - w;
+		int x1 = onRight ? this.mid + 1 + w : this.mid - 1;
+		int shade = (int) (70 * (1.0f - Math.abs(k)));
+		int alpha = t > 0.8f ? (int) (255 * (1.0f - (t - 0.8f) / 0.2f)) : 255;
+		ctx.fill(x0, this.by - 1, x1, this.by + this.bh + 1, (alpha << 24) | (PAPER & 0xFFFFFF));
+		ctx.fill(x0, this.by - 1, x1, this.by + this.bh + 1, (Math.min(alpha, shade) << 24) | 0x3A2A18);
+		int edge = onRight ? x1 - 1 : x0;
+		ctx.fill(edge, this.by - 1, edge + 1, this.by + this.bh + 1, (Math.min(alpha, 120) << 24) | 0x3A2A18);
 	}
 
 	private void drawHovered(DrawContext ctx, int mouseX, int mouseY) {
-		WorkbenchRecipes.Recipe r = current();
+		WorkbenchRecipes.Recipe r = selected();
 		if (r == null) {
 			return;
 		}
 		for (int[] rect : this.ingredientRects) {
 			if (mouseX >= rect[0] && mouseX < rect[0] + 16 && mouseY >= rect[1] && mouseY < rect[1] + 16) {
-				ItemStack st = new ItemStack(r.ingredients().get(rect[4]).item());
-				ctx.drawTooltip(this.textRenderer, List.of(st.getName()), mouseX, mouseY);
+				ctx.drawTooltip(this.textRenderer, List.of(new ItemStack(r.ingredients().get(rect[2]).item()).getName()), mouseX, mouseY);
 			}
 		}
 	}
@@ -4065,32 +4471,62 @@ public class WorkbenchScreen extends HandledScreen<WorkbenchScreenHandler> {
 	// ------------------------------------------------------------------------------------------
 	// 입력
 
+	private static boolean in(double mx, double my, int[] r) {
+		return mx >= r[0] && mx < r[0] + r[2] && my >= r[1] && my < r[1] + r[3];
+	}
+
+	private int[] prevArea() {
+		return new int[] {this.bx - 4, this.by + this.bh - 20, 26, 24};
+	}
+
+	private int[] nextArea() {
+		return new int[] {this.bx + this.bw - 22, this.by + this.bh - 20, 26, 24};
+	}
+
 	@Override
 	public boolean mouseClicked(double mouseX, double mouseY, int button) {
 		this.lastInteract = System.currentTimeMillis();
-		for (int[] t : this.tabRects) {
-			if (mouseX >= t[0] && mouseX < t[0] + t[2] && mouseY >= t[1] && mouseY < t[1] + t[3]) {
-				WorkbenchRecipes.Category c = WorkbenchRecipes.Category.values()[t[4]];
-				if (c != this.category) {
-					this.category = c;
-					this.selected = 0;
-					this.scroll = 0;
-					click(1.5f);
+		// 책갈피 리본
+		int x = this.bx + 12;
+		for (int i = 0; i <= WorkbenchRecipes.Category.values().length; i++) {
+			if (mouseX >= x && mouseX < x + 20 && mouseY >= this.by - 22 && mouseY < this.by) {
+				turnTo(i == 0 ? 0 : firstSpreadOf(WorkbenchRecipes.Category.values()[i - 1]));
+				return true;
+			}
+			x += 23;
+		}
+		if (this.spread > 0 && in(mouseX, mouseY, prevArea())) {
+			turnTo(this.spread - 1);
+			return true;
+		}
+		if (this.spread < this.spreads.size() - 1 && in(mouseX, mouseY, nextArea())) {
+			turnTo(this.spread + 1);
+			return true;
+		}
+		Spread s = this.spreads.get(this.spread);
+		if (s.category() == null) {
+			for (int[] r : this.contentsRects) {
+				if (in(mouseX, mouseY, r)) {
+					turnTo(r[4]);
+					return true;
+				}
+			}
+			return super.mouseClicked(mouseX, mouseY, button);
+		}
+		// 왼쪽 쪽 목록
+		int lx = this.bx + 12, ly = this.by + 37;
+		for (int i = 0; i < s.items().size(); i++) {
+			int ry = ly + i * ROW;
+			if (mouseX >= lx - 4 && mouseX < lx + this.pageW - 18 && mouseY >= ry - 2 && mouseY < ry + ROW - 3) {
+				if (this.selection.getOrDefault(this.spread, 0) != i) {
+					this.selection.put(this.spread, i);
+					this.client.getSoundManager().play(PositionedSoundInstance.master(ModSounds.SHUTTER_FOCUS_BEEP, 1.8f, 0.12f));
 				}
 				return true;
 			}
 		}
-		int visible = Math.max(1, this.listH / ROW);
-		if (mouseX >= this.listX && mouseX < this.listX + this.listW && mouseY >= this.listY && mouseY < this.listY + visible * ROW) {
-			int idx = this.scroll + (int) ((mouseY - this.listY) / ROW);
-			if (idx < recipes().size() && idx != this.selected) {
-				this.selected = idx;
-				click(1.8f);
-			}
-			return true;
-		}
-		WorkbenchRecipes.Recipe r = current();
-		if (r != null && mouseX >= this.craftX && mouseX < this.craftX + this.craftW && mouseY >= this.craftY && mouseY < this.craftY + this.craftH) {
+		WorkbenchRecipes.Recipe r = selected();
+		if (r != null && in(mouseX, mouseY, craftButton())) {
 			if (WorkbenchRecipes.canCraft(this.client.player, r)) {
 				PacketByteBuf buf = PacketByteBufs.create();
 				buf.writeString(r.id(), 64);
@@ -4099,7 +4535,7 @@ public class WorkbenchScreen extends HandledScreen<WorkbenchScreenHandler> {
 			}
 			return true;
 		}
-		if (mouseX >= this.detailX && mouseX < this.detailX + this.detailW && mouseY >= this.y + 24 && mouseY < this.y + 24 + this.previewH) {
+		if (in(mouseX, mouseY, previewBox())) {
 			this.yaw = viewYaw();
 			this.dragging = true;
 			return true;
@@ -4126,15 +4562,21 @@ public class WorkbenchScreen extends HandledScreen<WorkbenchScreenHandler> {
 
 	@Override
 	public boolean mouseScrolled(double mouseX, double mouseY, double amount) {
-		if (mouseX >= this.listX && mouseX < this.listX + this.listW) {
-			this.scroll -= (int) Math.signum(amount);
-			return true;
-		}
-		return super.mouseScrolled(mouseX, mouseY, amount);
+		turnTo(this.spread - (int) Math.signum(amount));
+		return true;
 	}
 
-	private void click(float pitch) {
-		this.client.getSoundManager().play(PositionedSoundInstance.master(ModSounds.SHUTTER_FOCUS_BEEP, pitch, 0.15f));
+	@Override
+	public boolean keyPressed(int keyCode, int scanCode, int modifiers) {
+		if (keyCode == GLFW.GLFW_KEY_RIGHT || keyCode == GLFW.GLFW_KEY_PAGE_DOWN) {
+			turnTo(this.spread + 1);
+			return true;
+		}
+		if (keyCode == GLFW.GLFW_KEY_LEFT || keyCode == GLFW.GLFW_KEY_PAGE_UP) {
+			turnTo(this.spread - 1);
+			return true;
+		}
+		return super.keyPressed(keyCode, scanCode, modifiers);
 	}
 }
 ```
@@ -4190,12 +4632,14 @@ public final class PhotoCapture {
 	private PhotoCapture() {
 	}
 
-	private record Request(float focal, float magnification, float vignette, boolean flash, float longExposure, int frameNo) {
+	private record Request(float focal, float magnification, float vignette, float fill, float longExposure, int frameNo,
+			float gain, float saturation, boolean infrared, float bokeh, float distortion) {
 	}
 
 	public static void request(RigState.Stats stats, float focal, float longExposureSeconds, int frameNo) {
-		pending = new Request(focal, ClientRigState.aim > 0.5f ? stats.aimMagnification : 1.0f, stats.vignette, stats.hasFlash,
-				longExposureSeconds, frameNo);
+		pending = new Request(focal, ClientRigState.aim > 0.5f ? stats.aimMagnification : 1.0f, stats.vignette,
+				stats.hasFlash ? Math.max(stats.photoFill, 0.2f) : 0.0f, longExposureSeconds, frameNo,
+				stats.photoGain, stats.photoSaturation, stats.photoIR, stats.photoBokeh, stats.photoDistortion);
 		if (stats.hasFlash) {
 			ClientRigState.flash(0.7f, 90);
 		}
@@ -4242,25 +4686,60 @@ public final class PhotoCapture {
 			int x0 = (w - cw) / 2;
 			int y0 = (h - ch) / 2;
 
-			float gain = (float) Math.min(6.0, Math.pow(2.0, req.longExposure() * 1.2));
+			float gain = (float) Math.min(6.0, Math.pow(2.0, req.longExposure() * 1.2)) * req.gain();
 			float vig = req.vignette();
-			out = new NativeImage(cw, ch, false);
 			float hx = cw * 0.5f, hy = ch * 0.5f;
 			float invDiag = 1.0f / (float) Math.sqrt(hx * hx + hy * hy);
+			float k = req.distortion();
+			int n = cw * ch;
+			float[] rr = new float[n], gg = new float[n], bb = new float[n], rad = new float[n];
 			for (int y = 0; y < ch; y++) {
-				float dy = (y - hy);
+				float dy = y - hy;
 				for (int x = 0; x < cw; x++) {
-					float dx = (x - hx);
+					float dx = x - hx;
 					float r = (float) Math.sqrt(dx * dx + dy * dy) * invDiag;   // 0 중심 ~ 1 모서리
-					float g = gain * (1.0f - vig * r * r * (0.6f + 0.4f * r));
-					if (req.flash()) {
-						g *= 1.0f + 0.55f * (float) Math.exp(-r * r * 2.2f);
+					int sx = x0 + x, sy = y0 + y;
+					if (k > 0.0f) {
+						// 배럴 왜곡: 바깥으로 갈수록 더 넓은 범위를 끌어옴 (피시아이)
+						float f = (1.0f + k * r * r) / (1.0f + k);
+						sx = MathHelper.clamp(Math.round(x0 + hx + dx * f), 0, w - 1);
+						sy = MathHelper.clamp(Math.round(y0 + hy + dy * f), 0, h - 1);
 					}
-					int abgr = shot.getColor(x0 + x, y0 + y);
-					int rr = tone((abgr) & 0xFF, g);
-					int gg = tone((abgr >> 8) & 0xFF, g);
-					int bb = tone((abgr >> 16) & 0xFF, g);
-					out.setColor(x, y, 0xFF000000 | (bb << 16) | (gg << 8) | rr);
+					int abgr = shot.getColor(sx, sy);
+					float g = gain * (1.0f - vig * r * r * (0.6f + 0.4f * r));
+					if (req.fill() > 0.0f) {
+						g *= 1.0f + req.fill() * (float) Math.exp(-r * r * 2.2f);
+					}
+					int i = y * cw + x;
+					float cr = (abgr & 0xFF), cg = ((abgr >> 8) & 0xFF), cb = ((abgr >> 16) & 0xFF);
+					if (req.infrared()) {
+						// 적외선 가색: 빨강·파랑 교환 + 초록 반사 강조
+						float t = cr; cr = cb; cb = t;
+						cr = Math.min(255.0f, cr + cg * 0.35f);
+					}
+					float sat = 1.0f + req.saturation() + (req.infrared() ? 0.25f : 0.0f);
+					if (sat != 1.0f) {
+						float lum = 0.299f * cr + 0.587f * cg + 0.114f * cb;
+						cr = lum + (cr - lum) * sat; cg = lum + (cg - lum) * sat; cb = lum + (cb - lum) * sat;
+					}
+					rr[i] = cr * g; gg[i] = cg * g; bb[i] = cb * g;
+					rad[i] = r;
+				}
+			}
+			if (req.bokeh() > 0.0f) {
+				int br = Math.max(2, cw / 140);
+				float[] r2 = blur(rr, cw, ch, br), g2 = blur(gg, cw, ch, br), b2 = blur(bb, cw, ch, br);
+				for (int i = 0; i < n; i++) {
+					float t = smoothstep(0.22f, 0.62f, rad[i]) * req.bokeh();
+					rr[i] += (r2[i] - rr[i]) * t; gg[i] += (g2[i] - gg[i]) * t; bb[i] += (b2[i] - bb[i]) * t;
+				}
+			}
+			out = new NativeImage(cw, ch, false);
+			for (int y = 0; y < ch; y++) {
+				for (int x = 0; x < cw; x++) {
+					int i = y * cw + x;
+					int r8 = tone(rr[i]), g8 = tone(gg[i]), b8 = tone(bb[i]);
+					out.setColor(x, y, 0xFF000000 | (b8 << 16) | (g8 << 8) | r8);
 				}
 			}
 			shot.close();
@@ -4298,9 +4777,38 @@ public final class PhotoCapture {
 		}
 	}
 
-	/** 부드러운 하이라이트 숄더가 있는 게인 커브. */
-	private static int tone(int c, float gain) {
-		float x = c / 255.0f * gain;
+	private static float smoothstep(float a, float b, float x) {
+		float t = MathHelper.clamp((x - a) / (b - a), 0.0f, 1.0f);
+		return t * t * (3.0f - 2.0f * t);
+	}
+
+	/** 분리형 박스 블러 2회 (가우시안 근사). */
+	private static float[] blur(float[] src, int w, int h, int r) {
+		float[] a = src.clone(), b = new float[src.length];
+		for (int pass = 0; pass < 2; pass++) {
+			for (int y = 0; y < h; y++) {
+				float acc = 0; int row = y * w;
+				for (int x = -r; x <= r; x++) acc += a[row + MathHelper.clamp(x, 0, w - 1)];
+				for (int x = 0; x < w; x++) {
+					b[row + x] = acc / (2 * r + 1);
+					acc += a[row + Math.min(w - 1, x + r + 1)] - a[row + Math.max(0, x - r)];
+				}
+			}
+			for (int x = 0; x < w; x++) {
+				float acc = 0;
+				for (int y = -r; y <= r; y++) acc += b[MathHelper.clamp(y, 0, h - 1) * w + x];
+				for (int y = 0; y < h; y++) {
+					a[y * w + x] = acc / (2 * r + 1);
+					acc += b[Math.min(h - 1, y + r + 1) * w + x] - b[Math.max(0, y - r) * w + x];
+				}
+			}
+		}
+		return a;
+	}
+
+	/** 부드러운 하이라이트 숄더가 있는 톤 커브 (입력은 게인 적용된 0~255+ 값). */
+	private static int tone(float c) {
+		float x = Math.max(0.0f, c) / 255.0f;
 		float y = x <= 0.8f ? x : 0.8f + (1.0f - (float) Math.exp(-(x - 0.8f) * 5.0f)) * 0.2f;
 		return MathHelper.clamp(Math.round(y * 255.0f), 0, 255);
 	}
@@ -7313,7 +7821,7 @@ public abstract class MouseMixin {
   "message.shutter_rig.mode": "Mode: %s",
   "message.shutter_rig.photo_saved": "Photo saved: %s",
   "screen.shutter_rig.configure": "Configurator",
-  "screen.shutter_rig.drag_hint": "drag to rotate · 1-4 select socket",
+  "screen.shutter_rig.drag_hint": "drag to rotate · 1-5 select socket",
   "screen.shutter_rig.mount": "Mount",
   "screen.shutter_rig.empty_socket": "Socket empty",
   "screen.shutter_rig.detach": "Detach",
@@ -7344,7 +7852,38 @@ public abstract class MouseMixin {
   "workbench.shutter_rig.ready": "ready to craft",
   "workbench.shutter_rig.missing": "missing materials",
   "workbench.shutter_rig.materials": "Materials",
-  "workbench.shutter_rig.craft": "Craft"
+  "workbench.shutter_rig.craft": "Craft",
+  "item.shutter_rig.lens_fisheye": "8mm F3.5 Fisheye",
+  "item.shutter_rig.lens_portrait": "56mm F1.4 Portrait Prime",
+  "item.shutter_rig.lens_pancake": "20mm F2.8 Pancake",
+  "item.shutter_rig.lens_superzoom": "200-600mm F5.6-6.3 Super Telephoto",
+  "item.shutter_rig.flash_led": "LED Video Light",
+  "item.shutter_rig.flash_trigger": "Wireless Flash Trigger",
+  "item.shutter_rig.grip_battery": "Vertical Battery Grip",
+  "item.shutter_rig.grip_l_bracket": "Arca L-Bracket",
+  "item.shutter_rig.finder_angle": "Right-Angle Finder",
+  "item.shutter_rig.finder_hood": "LCD Sun Hood",
+  "item.shutter_rig.filter_nd": "ND Filter",
+  "item.shutter_rig.filter_cpl": "Circular Polarizer (CPL)",
+  "item.shutter_rig.filter_star": "Star Filter",
+  "item.shutter_rig.filter_ir": "Infrared Filter",
+  "slot.shutter_rig.filter": "Filter",
+  "socket.shutter_rig.filter_thread": "Filter thread",
+  "workbench.shutter_rig.category.filter": "Filters",
+  "workbench.shutter_rig.catalog": "Optics parts catalog",
+  "workbench.shutter_rig.contents": "Contents",
+  "workbench.shutter_rig.guide1": "Pick a chapter from the bookmarks on top, or click a line in the contents.",
+  "workbench.shutter_rig.guide2": "Turn pages with the corner arrows, the mouse wheel or the left / right keys.",
+  "workbench.shutter_rig.guide3": "Materials are taken straight from your inventory. Shift-click the stamp to craft four.",
+  "workbench.shutter_rig.guide4": "Make parts first (lens elements, shutter units, sensors), then bodies and attachments.",
+  "stat.shutter_rig.bokeh": "Background blur",
+  "stat.shutter_rig.distortion": "Distortion",
+  "stat.shutter_rig.bulb_power": "Bulb power",
+  "stat.shutter_rig.photo_gain": "Photo exposure",
+  "stat.shutter_rig.saturation": "Photo colour",
+  "stat.shutter_rig.fill": "Fill light",
+  "tooltip.shutter_rig.mark": "Marks every target it hits (glowing)",
+  "tooltip.shutter_rig.infrared": "Infrared false-colour photos"
 }
 ```
 
@@ -7404,7 +7943,7 @@ public abstract class MouseMixin {
   "message.shutter_rig.mode": "모드: %s",
   "message.shutter_rig.photo_saved": "사진 저장: %s",
   "screen.shutter_rig.configure": "구성",
-  "screen.shutter_rig.drag_hint": "드래그로 회전 · 1-4 소켓 선택",
+  "screen.shutter_rig.drag_hint": "드래그로 회전 · 1-5 소켓 선택",
   "screen.shutter_rig.mount": "장착",
   "screen.shutter_rig.empty_socket": "소켓이 비어 있음",
   "screen.shutter_rig.detach": "해제",
@@ -7435,7 +7974,38 @@ public abstract class MouseMixin {
   "workbench.shutter_rig.ready": "제작 가능",
   "workbench.shutter_rig.missing": "재료 부족",
   "workbench.shutter_rig.materials": "재료",
-  "workbench.shutter_rig.craft": "제작"
+  "workbench.shutter_rig.craft": "제작",
+  "item.shutter_rig.lens_fisheye": "8mm F3.5 피시아이",
+  "item.shutter_rig.lens_portrait": "56mm F1.4 인물 단렌즈",
+  "item.shutter_rig.lens_pancake": "20mm F2.8 팬케이크",
+  "item.shutter_rig.lens_superzoom": "200-600mm F5.6-6.3 초망원",
+  "item.shutter_rig.flash_led": "LED 비디오 라이트",
+  "item.shutter_rig.flash_trigger": "무선 플래시 트리거",
+  "item.shutter_rig.grip_battery": "세로 배터리 그립",
+  "item.shutter_rig.grip_l_bracket": "아르카 L 브래킷",
+  "item.shutter_rig.finder_angle": "앵글 파인더",
+  "item.shutter_rig.finder_hood": "LCD 차양 후드",
+  "item.shutter_rig.filter_nd": "ND 필터",
+  "item.shutter_rig.filter_cpl": "CPL 편광 필터",
+  "item.shutter_rig.filter_star": "스타 필터",
+  "item.shutter_rig.filter_ir": "적외선 필터",
+  "slot.shutter_rig.filter": "필터",
+  "socket.shutter_rig.filter_thread": "필터 나사산",
+  "workbench.shutter_rig.category.filter": "필터",
+  "workbench.shutter_rig.catalog": "광학 부품 카탈로그",
+  "workbench.shutter_rig.contents": "목차",
+  "workbench.shutter_rig.guide1": "위쪽 책갈피로 장을 고르거나, 목차의 줄을 눌러 바로 펼치세요.",
+  "workbench.shutter_rig.guide2": "아래 모서리 화살표, 마우스 휠, 좌우 방향키로 페이지를 넘깁니다.",
+  "workbench.shutter_rig.guide3": "재료는 인벤토리에서 바로 빠집니다. 도장을 Shift+클릭하면 4개를 만듭니다.",
+  "workbench.shutter_rig.guide4": "먼저 부품(렌즈 엘리먼트·셔터 유닛·센서)을 만들고, 그다음 바디와 부착물을 만드세요.",
+  "stat.shutter_rig.bokeh": "배경 흐림",
+  "stat.shutter_rig.distortion": "왜곡",
+  "stat.shutter_rig.bulb_power": "벌브 위력",
+  "stat.shutter_rig.photo_gain": "사진 노출",
+  "stat.shutter_rig.saturation": "사진 채도",
+  "stat.shutter_rig.fill": "보조광",
+  "tooltip.shutter_rig.mark": "맞힌 대상을 모두 발광 표시",
+  "tooltip.shutter_rig.infrared": "적외선 가색 사진"
 }
 ```
 
@@ -9412,6 +9982,304 @@ if __name__ == "__main__" and "--workbench" in sys.argv:
     out = os.path.join(ROOT, "build/preview"); os.makedirs(out, exist_ok=True)
     render([(wb, (0, 0, 0))], [25, 200, 0], size=360).save(os.path.join(out, "workbench.png"))
     render([(wb, (0, 0, 0))], [35, 135, 0], size=360).save(os.path.join(out, "workbench2.png"))
+
+
+# ==============================================================================================
+# 1.4.0 추가 부착물 (렌즈 4 · 플래시 2 · 그립 2 · 파인더 2 · 필터 4)
+def glass(r, core, rings, rim_r):
+    g = np.clip(1 - r / rim_r, 0, 1)
+    out = [np.full_like(r, core[i]) + g * 8 for i in range(3)]
+    for rr, w, col in rings:
+        mm = np.exp(-((r - rr) / w) ** 2)
+        for i in range(3):
+            out[i] = out[i] + mm * col[i]
+    return out
+
+
+def make_extra_textures():
+    a = solid(32, 32, (226, 222, 210), noise=2.0, seed=301)      # 흰색 망원 (G 렌즈 계열 크림 화이트)
+    save_tex("lens_white", a)
+    a = solid(32, 32, (226, 222, 210))
+    for x in range(32):
+        a[:, x, :3] += [6, 2, -6, -10][x % 4]
+    save_tex("lens_white_rib", a)
+    radial_tex("fisheye_front", 64, lambda r, th: glass(r, (8, 12, 22), [(0.78, 0.05, (60, 40, 90)), (0.55, 0.07, (30, 80, 60)),
+                                                                        (0.3, 0.06, (70, 60, 110)), (0.1, 0.05, (90, 100, 120))], 1.0)
+               + [np.full_like(r, 255)])
+    a = solid(32, 32, (24, 24, 26), noise=1.0, seed=302)          # LED 패널: 6x6 LED + 확산판 테두리
+    for y in range(3, 29, 4):
+        for x in range(3, 29, 4):
+            a[y:y + 2, x:x + 2, :3] = (250, 244, 218)
+            a[y - 1:y + 3, x - 1:x + 3, :3] = np.maximum(a[y - 1:y + 3, x - 1:x + 3, :3], 70)
+            a[y:y + 2, x:x + 2, :3] = (252, 248, 226)
+    save_tex("led_panel", a)
+    a = solid(32, 32, (28, 28, 30), noise=1.0, seed=303)          # 트리거 뒷면 LCD + 버튼
+    a[4:14, 4:28, :3] = (60, 120, 170); draw_text(a, 6, 6, "CH 1", (220, 236, 250, 255))
+    for x in (5, 13, 21):
+        a[18:22, x:x + 6, :3] = (52, 53, 58)
+    a[25:28, 12:20, :3] = (170, 30, 30)
+    save_tex("trigger_panel", a)
+    a = solid(32, 32, (40, 41, 45), noise=2.0, seed=304)          # 배터리 그립 뒷면 (버튼·다이얼)
+    for (x, y) in ((22, 8), (26, 14), (22, 20)):
+        a[y:y + 3, x:x + 3, :3] = (24, 24, 26)
+    yy, xx = np.mgrid[0:32, 0:32]
+    a[np.hypot(xx - 25, yy - 25) < 3.2, :3] = (70, 72, 76)
+    save_tex("battery_panel", a)
+    # 흰 바탕 위 검은 글씨로 다시 그리기
+    a = solid(64, 8, (226, 222, 210))
+    for i, lab in enumerate(["200", "300", "400", "600"]):
+        draw_text(a, i * 16 + (16 - text_width(lab)) // 2, 1, lab, (30, 30, 30, 255))
+        a[7, i * 16 + 7:i * 16 + 9, :3] = 30
+    save_tex("scale_super", a)
+
+    def filt(name, base, rings, alpha=255, rays=False):
+        def fn(r, th):
+            c = glass(r, base, rings, 1.0)
+            if rays:
+                ray = (np.abs(np.sin(th * 8)) < 0.05).astype(np.float32) * band(r, 0.05, 0.95) * 90
+                c = [c[i] + ray for i in range(3)]
+            return c + [np.full_like(r, alpha)]
+        radial_tex(name, 64, fn)
+    filt("filter_nd", (22, 22, 24), [(0.6, 0.12, (20, 20, 22)), (0.25, 0.08, (14, 14, 16))])
+    filt("filter_cpl", (18, 26, 26), [(0.7, 0.06, (40, 70, 60)), (0.35, 0.08, (60, 40, 70))])
+    filt("filter_star", (40, 60, 80), [(0.7, 0.05, (60, 90, 120)), (0.35, 0.05, (50, 70, 110))], rays=True)
+    filt("filter_ir", (40, 4, 8), [(0.6, 0.1, (60, 6, 12)), (0.2, 0.08, (30, 2, 6))])
+
+
+def build_lens_fisheye():
+    m = Model("lens_fisheye")
+    cx, cy, az = LA
+    lens_common(m)
+    seg = lambda d0, d1, rmm, tex, **kw: m.cyl("z", cx, cy, rmm * MM, zc(az, d1), zc(az, d0), tex, **kw)
+    seg(2.5, 10.0, 30.0, "lens_barrel", cap_hi="lens_barrel")
+    seg(10.0, 38.0, 36.0, "lens_rib_fine", cap_hi="lens_barrel", cap_lo="lens_barrel", side_scale=(2.0, 1.0))
+    seg(38.0, 55.0, 37.0, "lens_barrel", cap_lo="lens_barrel")
+    seg(55.0, 60.0, 30.0, "lens_barrel", cap_lo="fisheye_front")       # 볼록 돔 (계단)
+    seg(60.0, 63.5, 25.0, "lens_barrel", cap_lo="fisheye_front")
+    seg(63.5, 65.5, 18.0, "lens_barrel", cap_lo="fisheye_front")
+    hz = lambda d: zc(az, d)
+    petal = {0: 58, 22.5: 60, 45: 66, 67.5: 69.5, 90: 70.5}
+
+    def pf(a):
+        a = a % 180
+        a = 180 - a if a > 90 else a
+        return hz(petal[min(petal, key=lambda k: abs(k - a))])
+    m.tube_z(cx, cy, 38.6 * MM, 1.6 * MM, hz(50), pf, "hood_outer", "hood_inner", "hood_outer")
+    m.box([cx - 0.08, cy + 36 * MM - 0.02, zc(az, 30) - 0.08], [cx + 0.08, cy + 36 * MM + 0.03, zc(az, 30) + 0.08],
+          "accent_orange", skip=("down",))
+    return m
+
+
+def build_lens_portrait():
+    m = Model("lens_portrait")
+    cx, cy, az = LA
+    lens_common(m)
+    seg = lambda d0, d1, rmm, tex, **kw: m.cyl("z", cx, cy, rmm * MM, zc(az, d1), zc(az, d0), tex, **kw)
+    seg(2.5, 8.0, 30.0, "lens_barrel", cap_hi="lens_barrel")
+    seg(8.0, 18.0, 33.0, "lens_barrel", cap_hi="lens_barrel")
+    seg(18.0, 44.0, 33.4, "lens_rib_fine", cap_hi="lens_barrel", cap_lo="lens_barrel", side_scale=(2.0, 1.0))
+    seg(44.0, 59.5, 33.0, "lens_barrel", cap_lo="wide_front")
+    m.tube_z(cx, cy, 35.6 * MM, 1.5 * MM, zc(az, 50), lambda a: zc(az, 70), "hood_outer", "hood_inner", "hood_outer")
+    m.box([cx + 33.0 * MM - 0.02, cy - 0.22, zc(az, 12) - 0.22], [cx + 33.0 * MM + 0.05, cy + 0.22, zc(az, 12) + 0.22],
+          "badge_silver", skip=("west",))
+    return m
+
+
+def build_lens_pancake():
+    m = Model("lens_pancake")
+    cx, cy, az = LA
+    lens_common(m)
+    seg = lambda d0, d1, rmm, tex, **kw: m.cyl("z", cx, cy, rmm * MM, zc(az, d1), zc(az, d0), tex, **kw)
+    seg(2.5, 13.0, 31.3, "macro_silver", cap_hi="macro_silver")
+    seg(13.0, 18.0, 31.0, "lens_rib_fine", cap_hi="macro_silver", side_scale=(2.0, 1.0))
+    seg(18.0, 20.4, 29.5, "macro_silver", cap_lo="lens_front")
+    return m
+
+
+def build_lens_superzoom():
+    """200-600mm F5.6-6.3 급 흰색 초망원 (삼각대 칼라·발). 300mm 까지 (모델 범위 한계)."""
+    m = Model("lens_superzoom")
+    cx, cy, az = LA
+    lens_common(m, mount_r=26.0)
+    seg = lambda d0, d1, rmm, tex, **kw: m.cyl("z", cx, cy, rmm * MM, zc(az, d1), zc(az, d0), tex, **kw)
+    seg(2.5, 14.0, 34.0, "lens_barrel", cap_hi="lens_barrel")
+    seg(14.0, 40.0, 41.0, "lens_white", cap_hi="lens_white")
+    scale = {135.0: ("scale_super", [0, 0, 4, 16]), 112.5: ("scale_super", [4, 0, 8, 16]),
+             90.0: ("scale_super", [8, 0, 12, 16]), 67.5: ("scale_super", [12, 0, 16, 16])}
+    seg(40.0, 46.0, 43.0, "lens_white", side_over=scale, cap_hi="lens_white")
+    seg(46.0, 100.0, 44.0, "lens_rib_coarse", cap_lo="lens_white", side_scale=(2.0, 1.0))
+    seg(100.0, 116.0, 43.0, "lens_white")
+    seg(116.0, 132.0, 46.0, "lens_barrel", cap_hi="lens_white", cap_lo="lens_white")           # 삼각대 칼라
+    zf0, zf1 = zc(az, 130), zc(az, 118)
+    m.box([cx - 0.7, cy - 46 * MM - 2.2, zf0], [cx + 0.7, cy - 46 * MM + 0.2, zf1], "lens_barrel")  # 칼라 다리
+    m.box([cx - 1.5, cy - 46 * MM - 2.9, zc(az, 150)], [cx + 1.5, cy - 46 * MM - 2.2, zc(az, 104)], "cage_rail",
+          over={"down": ("cage", [0, 0, 16, 16])})                                                    # 아르카 발
+    seg(132.0, 170.0, 47.0, "lens_white")
+    seg(170.0, 205.0, 52.0, "lens_rib_fine", cap_hi="lens_white", cap_lo="lens_white", side_scale=(2.0, 1.0))
+    seg(205.0, 262.0, 52.5, "lens_white", cap_hi="lens_white")
+    seg(262.0, 268.0, 53.0, "lens_barrel")
+    seg(268.0, 299.5, 56.0, "lens_white", cap_lo="tele_front", cap_hi="lens_white")
+    r = 47.0 * MM
+    m.box([cx - r - 0.12, cy - 1.2, zc(az, 165)], [cx - r + 0.02, cy + 1.1, zc(az, 140)], "lens_white",
+          over={"west": ("tele_switch", [0, 0, 16, 16])}, skip=("east",))
+    m.cyl("z", cx, cy, 52.8 * MM, zc(az, 207.5), zc(az, 205.5), "accent_orange")
+    return m
+
+
+def build_flash_led():
+    m = Model("flash_led")
+    cx, y0, cz = FA
+    m.box([cx - 1.2, y0, cz - 1.3], [cx + 1.2, y0 + 0.27, cz + 1.3], "flash_foot", over={"down": ("flash_foot", [0, 0, 16, 16])})
+    m.cyl("y", cx, cz, 0.7, y0 + 0.27, y0 + 1.6, "metal_dark", cap_hi="dial_cap", segs=8)
+    m.cyl("x", y0 + 2.0, cz, 0.75, cx - 0.75, cx + 0.75, "metal_silver", cap_lo="dial_cap", cap_hi="dial_cap", segs=8)  # 볼헤드
+    W, H, D = 80 * MM / 2, 55 * MM, 16 * MM
+    py0 = y0 + 2.4
+    m.rbox([cx - W, py0, cz - D / 2], [cx + W, py0 + H, cz + D / 2], 0.3, "flash_body", axis="z",
+           over={"north": ("led_panel", [0, 0, 16, 16]), "south": ("trigger_panel", [0, 0, 16, 16])})
+    return m
+
+
+def build_flash_trigger():
+    m = Model("flash_trigger")
+    cx, y0, cz = FA
+    flash_foot(m)
+    W, D = 60 * MM / 2, 46 * MM / 2
+    yb0, yb1 = y0 + 1.0, y0 + 1.0 + 40 * MM
+    m.rbox([cx - W, yb0, cz - D], [cx + W, yb1, cz + D], 0.35, "flash_body", axis="y",
+           over={"south": ("trigger_panel", [0, 0, 16, 16])})
+    m.box([cx - W + 0.6, yb1, cz - D + 0.4], [cx + W - 0.6, yb1 + 0.9, cz + D - 1.2], "flash_body")       # 윗 혹
+    m.box([cx - 1.6, yb1 - 1.4, cz - D - 0.04], [cx + 1.6, yb1 - 0.4, cz - D], "flash_sensor", faces=("north",),
+          over={"north": ("flash_sensor", [0, 0, 16, 16])})
+    m.cyl("y", cx + W - 0.9, cz + D - 0.7, 0.35, yb1, yb1 + 3.4, "flash_body", cap_hi="dial_cap", segs=8)   # 안테나
+    return m
+
+
+BODY_ANCHOR = CAGE_ANCHOR
+
+
+def build_grip_battery():
+    m = Model("grip_battery")
+    m.rbox([0.3, -2.7, 6.1], [15.7, 4.0, 9.9], 0.35, "body_matte", axis="z",
+           over={"south": ("battery_panel", [0, 0, 16, 16]), "down": ("body_bottom", [0, 0, 16, 16])})
+    m.rbox([12.15, -2.4, 3.45], [15.7, 3.8, 6.1], 0.4, "leather", axis="y")              # 세로 그립
+    m.rbox([12.45, -2.2, 3.04], [15.4, 3.4, 3.45], 0.35, "leather", axis="y", skip=("south",))
+    m.cyl("x", -1.6, 4.6, 0.55, 15.7, 16.05, "metal_silver", cap_hi="dial_cap", segs=8)   # 세로 셔터 버튼 (옆)
+    m.box([0.6, -2.72, 7.2], [3.6, -2.69, 8.8], "metal_dark", faces=("down",))
+    return m
+
+
+def build_grip_l_bracket():
+    m = Model("grip_l_bracket")
+    m.box([-0.2, 3.2, 5.6], [16.2, 4.0, 10.2], "cage", over={"east": ("cage_rail", [0, 0, 16, 2]), "west": ("cage_rail", [0, 0, 16, 2]),
+                                                           "north": ("cage_rail", [0, 0, 16, 2])})
+    m.box([-1.0, 3.2, 5.9], [-0.2, 10.6, 9.9], "cage", over={"west": ("cage_rail", [0, 0, 4, 16], 90)})
+    m.box([-1.0, 10.6, 6.6], [-0.2, 11.4, 9.2], "cage")
+    m.cyl("y", 7.2, 8.0, 0.8, 2.75, 3.2, "knurl", cap_lo="dial_cap")
+    return m
+
+
+def build_finder_angle():
+    m = Model("finder_angle")
+    cx, cy, z0 = 7.4, 8.0, 8.0
+    m.rbox([cx - 1.9, cy - 1.4, z0], [cx + 1.9, cy + 1.4, z0 + 2.2], 0.3, "loupe_body", axis="z")      # 접안부 어댑터
+    m.rbox([cx - 1.6, cy - 1.2, z0 + 2.2], [cx + 1.6, cy + 1.6, z0 + 4.4], 0.4, "loupe_body", axis="z")  # 프리즘 상자
+    m.cyl("y", cx, z0 + 3.3, 1.35, cy + 1.6, cy + 3.4, "loupe_body", cap_hi="loupe_glass")              # 위로 꺾인 접안
+    m.cyl("y", cx, z0 + 3.3, 1.45, cy + 2.2, cy + 2.8, "knurl")
+    m.box([cx - 1.6, cy + 3.4, z0 + 1.9], [cx + 1.6, cy + 3.9, z0 + 4.7], "rubber", skip=("down",))   # 아이컵 테
+    m.box([cx + 1.6, cy - 0.2, z0 + 3.0], [cx + 1.7, cy + 0.6, z0 + 3.6], "accent_orange", faces=("east",))
+    return m
+
+
+def build_finder_hood():
+    m = Model("finder_hood")
+    cx, cy, z0 = 8.0, 8.0, 8.0
+    m.box([cx - 5.0, cy - 3.0, z0], [cx + 5.0, cy + 3.0, z0 + 0.25], "metal_dark", skip=("south",))      # 프레임 (LCD 둘레)
+    m.box([cx - 5.0, cy + 2.75, z0 + 0.25], [cx + 5.0, cy + 3.0, z0 + 4.2], "rubber",
+          over={"down": ("hood_inner", [0, 0, 16, 16])})                                                  # 위 덮개
+    m.box([cx - 5.0, cy - 3.0, z0 + 0.25], [cx - 4.75, cy + 2.75, z0 + 3.4], "rubber", over={"east": ("hood_inner", [0, 0, 16, 16])})
+    m.box([cx + 4.75, cy - 3.0, z0 + 0.25], [cx + 5.0, cy + 2.75, z0 + 3.4], "rubber", over={"west": ("hood_inner", [0, 0, 16, 16])})
+    return m
+
+
+def build_filter(name, tex, cpl=False):
+    m = Model(name)
+    cx, cy, z0 = 8.0, 8.0, 8.0
+    r = 27.5 * MM
+    m.cyl("z", cx, cy, r, z0 - 0.55, z0, "metal_dark", cap_lo=tex, cap_hi=tex)
+    m.cyl("z", cx, cy, r + 0.08, z0 - 0.5, z0 - 0.15, "knurl")
+    if cpl:
+        m.cyl("z", cx, cy, r + 0.2, z0 - 0.95, z0 - 0.55, "knurl", cap_lo="metal_dark")
+        m.box([cx - 0.06, cy + r + 0.18, z0 - 0.9], [cx + 0.06, cy + r + 0.24, z0 - 0.6], "index_white", faces=("up",))
+    return m
+
+
+# 소켓 (미리보기용): 필터는 렌즈 앞 나사산
+EXTRA_LENS_FILTER = {   # 렌즈: (마운트→필터 나사산 거리 px, 필터 크기 배율)
+    "lens_sigma_18_50": (74.5 * MM, 1.0), "lens_telephoto": (142 * MM, 1.31), "lens_wide": (63.5 * MM, 1.13),
+    "lens_macro": (55.5 * MM, 0.89), "lens_fisheye": (70.5 * MM, 1.4), "lens_portrait": (59.5 * MM, 1.0),
+    "lens_pancake": (20.4 * MM, 0.89), "lens_superzoom": (300 * MM, 1.73),
+}
+
+
+def extra_parts():
+    make_extra_textures()
+    return {
+        "lens_fisheye": (build_lens_fisheye(), "lens", LA, "lens"),
+        "lens_portrait": (build_lens_portrait(), "lens", LA, "lens"),
+        "lens_pancake": (build_lens_pancake(), "lens", LA, "lens"),
+        "lens_superzoom": (build_lens_superzoom(), "lens", LA, "lens"),
+        "flash_led": (build_flash_led(), "flash", FA, "flash"),
+        "flash_trigger": (build_flash_trigger(), "flash", FA, "flash"),
+        "grip_battery": (build_grip_battery(), "grip", BODY_ANCHOR, "grip"),
+        "grip_l_bracket": (build_grip_l_bracket(), "grip", BODY_ANCHOR, "grip"),
+        "finder_angle": (build_finder_angle(), "viewfinder", (8.0, 8.0, 8.0), "viewfinder"),
+        "finder_hood": (build_finder_hood(), "viewfinder", (8.0, 8.0, 8.0), "viewfinder_loupe"),
+        "filter_nd": (build_filter("filter_nd", "filter_nd"), "filter", (8.0, 8.0, 8.0), None),
+        "filter_cpl": (build_filter("filter_cpl", "filter_cpl", cpl=True), "filter", (8.0, 8.0, 8.0), None),
+        "filter_star": (build_filter("filter_star", "filter_star"), "filter", (8.0, 8.0, 8.0), None),
+        "filter_ir": (build_filter("filter_ir", "filter_ir"), "filter", (8.0, 8.0, 8.0), None),
+    }
+
+
+def save_extra_parts():
+    parts = extra_parts()
+    for name, (m, slot, anchor, sock) in parts.items():
+        m.save("rig/" + name)
+        gui_rot = {"lens": (25, 155, 0), "viewfinder": (25, 35, 0), "filter": (20, 160, 0)}.get(slot, (25, 215, 0))
+        item = {"parent": f"{NS}:item/rig/{name}", "display": part_display(m, gui_rot=gui_rot)}
+        with open(os.path.join(MODEL_DIR, name + ".json"), "w") as f:
+            json.dump(item, f, indent=2)
+    return parts
+
+
+if __name__ == "__main__" and "--extra" in sys.argv:
+    make_textures()
+    parts = save_extra_parts()
+    out = os.path.join(ROOT, "build/preview"); os.makedirs(out, exist_ok=True)
+    body = build_body()
+    for name, (m, *_r) in parts.items():
+        render([(m, (0, 0, 0))], [25, 155, 0] if "lens" in name or "filter" in name else [25, 215, 0], size=256).save(
+            os.path.join(out, "part_" + name + ".png"))
+    sup = parts["lens_superzoom"][0]
+    render([(body, (0, 0, 0)), (sup, offset("lens", LA), SOCKETS["lens"], 0.8),
+            (parts["grip_battery"][0], (0, 0, 0)), (parts["flash_led"][0], offset("flash", FA), SOCKETS["flash"], 0.7),
+            (parts["finder_angle"][0], offset("viewfinder", (8, 8, 8)), SOCKETS["viewfinder"], 0.9)],
+           [18, 140, 0], size=512).save(os.path.join(out, "rig_extra1.png"))
+    fe = parts["lens_fisheye"][0]
+    dz, fs = EXTRA_LENS_FILTER["lens_portrait"]
+    lens_p = parts["lens_portrait"][0]
+    lpiv = SOCKETS["lens"]
+    fpiv = (lpiv[0], lpiv[1], lpiv[2] - dz * 0.9)
+    render([(body, (0, 0, 0)), (lens_p, offset("lens", LA), lpiv, 0.9),
+            (parts["filter_cpl"][0], tuple(np.array(fpiv) - np.array((8, 8, 8))), fpiv, fs * 0.9),
+            (parts["flash_trigger"][0], offset("flash", FA), SOCKETS["flash"], 0.8),
+            (parts["grip_l_bracket"][0], (0, 0, 0)),
+            (parts["finder_hood"][0], offset("viewfinder_loupe", (8, 8, 8)), SOCKETS["viewfinder_loupe"], 1.0)],
+           [20, 150, 0], size=512).save(os.path.join(out, "rig_extra2.png"))
+    render([(body, (0, 0, 0)), (fe, offset("lens", LA), lpiv, 0.9)], [20, 150, 0], size=512).save(os.path.join(out, "rig_extra3.png"))
+    render([(body, (0, 0, 0)), (parts["lens_pancake"][0], offset("lens", LA), lpiv, 0.95),
+            (parts["finder_hood"][0], offset("viewfinder_loupe", (8, 8, 8)), SOCKETS["viewfinder_loupe"], 1.0)],
+           [18, -35, 0], size=512).save(os.path.join(out, "rig_extra4.png"))
 ```
 
 ## `tools/gen_sounds.py`

@@ -46,12 +46,14 @@ public final class PhotoCapture {
 	private PhotoCapture() {
 	}
 
-	private record Request(float focal, float magnification, float vignette, boolean flash, float longExposure, int frameNo) {
+	private record Request(float focal, float magnification, float vignette, float fill, float longExposure, int frameNo,
+			float gain, float saturation, boolean infrared, float bokeh, float distortion) {
 	}
 
 	public static void request(RigState.Stats stats, float focal, float longExposureSeconds, int frameNo) {
-		pending = new Request(focal, ClientRigState.aim > 0.5f ? stats.aimMagnification : 1.0f, stats.vignette, stats.hasFlash,
-				longExposureSeconds, frameNo);
+		pending = new Request(focal, ClientRigState.aim > 0.5f ? stats.aimMagnification : 1.0f, stats.vignette,
+				stats.hasFlash ? Math.max(stats.photoFill, 0.2f) : 0.0f, longExposureSeconds, frameNo,
+				stats.photoGain, stats.photoSaturation, stats.photoIR, stats.photoBokeh, stats.photoDistortion);
 		if (stats.hasFlash) {
 			ClientRigState.flash(0.7f, 90);
 		}
@@ -98,25 +100,60 @@ public final class PhotoCapture {
 			int x0 = (w - cw) / 2;
 			int y0 = (h - ch) / 2;
 
-			float gain = (float) Math.min(6.0, Math.pow(2.0, req.longExposure() * 1.2));
+			float gain = (float) Math.min(6.0, Math.pow(2.0, req.longExposure() * 1.2)) * req.gain();
 			float vig = req.vignette();
-			out = new NativeImage(cw, ch, false);
 			float hx = cw * 0.5f, hy = ch * 0.5f;
 			float invDiag = 1.0f / (float) Math.sqrt(hx * hx + hy * hy);
+			float k = req.distortion();
+			int n = cw * ch;
+			float[] rr = new float[n], gg = new float[n], bb = new float[n], rad = new float[n];
 			for (int y = 0; y < ch; y++) {
-				float dy = (y - hy);
+				float dy = y - hy;
 				for (int x = 0; x < cw; x++) {
-					float dx = (x - hx);
+					float dx = x - hx;
 					float r = (float) Math.sqrt(dx * dx + dy * dy) * invDiag;   // 0 중심 ~ 1 모서리
-					float g = gain * (1.0f - vig * r * r * (0.6f + 0.4f * r));
-					if (req.flash()) {
-						g *= 1.0f + 0.55f * (float) Math.exp(-r * r * 2.2f);
+					int sx = x0 + x, sy = y0 + y;
+					if (k > 0.0f) {
+						// 배럴 왜곡: 바깥으로 갈수록 더 넓은 범위를 끌어옴 (피시아이)
+						float f = (1.0f + k * r * r) / (1.0f + k);
+						sx = MathHelper.clamp(Math.round(x0 + hx + dx * f), 0, w - 1);
+						sy = MathHelper.clamp(Math.round(y0 + hy + dy * f), 0, h - 1);
 					}
-					int abgr = shot.getColor(x0 + x, y0 + y);
-					int rr = tone((abgr) & 0xFF, g);
-					int gg = tone((abgr >> 8) & 0xFF, g);
-					int bb = tone((abgr >> 16) & 0xFF, g);
-					out.setColor(x, y, 0xFF000000 | (bb << 16) | (gg << 8) | rr);
+					int abgr = shot.getColor(sx, sy);
+					float g = gain * (1.0f - vig * r * r * (0.6f + 0.4f * r));
+					if (req.fill() > 0.0f) {
+						g *= 1.0f + req.fill() * (float) Math.exp(-r * r * 2.2f);
+					}
+					int i = y * cw + x;
+					float cr = (abgr & 0xFF), cg = ((abgr >> 8) & 0xFF), cb = ((abgr >> 16) & 0xFF);
+					if (req.infrared()) {
+						// 적외선 가색: 빨강·파랑 교환 + 초록 반사 강조
+						float t = cr; cr = cb; cb = t;
+						cr = Math.min(255.0f, cr + cg * 0.35f);
+					}
+					float sat = 1.0f + req.saturation() + (req.infrared() ? 0.25f : 0.0f);
+					if (sat != 1.0f) {
+						float lum = 0.299f * cr + 0.587f * cg + 0.114f * cb;
+						cr = lum + (cr - lum) * sat; cg = lum + (cg - lum) * sat; cb = lum + (cb - lum) * sat;
+					}
+					rr[i] = cr * g; gg[i] = cg * g; bb[i] = cb * g;
+					rad[i] = r;
+				}
+			}
+			if (req.bokeh() > 0.0f) {
+				int br = Math.max(2, cw / 140);
+				float[] r2 = blur(rr, cw, ch, br), g2 = blur(gg, cw, ch, br), b2 = blur(bb, cw, ch, br);
+				for (int i = 0; i < n; i++) {
+					float t = smoothstep(0.22f, 0.62f, rad[i]) * req.bokeh();
+					rr[i] += (r2[i] - rr[i]) * t; gg[i] += (g2[i] - gg[i]) * t; bb[i] += (b2[i] - bb[i]) * t;
+				}
+			}
+			out = new NativeImage(cw, ch, false);
+			for (int y = 0; y < ch; y++) {
+				for (int x = 0; x < cw; x++) {
+					int i = y * cw + x;
+					int r8 = tone(rr[i]), g8 = tone(gg[i]), b8 = tone(bb[i]);
+					out.setColor(x, y, 0xFF000000 | (b8 << 16) | (g8 << 8) | r8);
 				}
 			}
 			shot.close();
@@ -154,9 +191,38 @@ public final class PhotoCapture {
 		}
 	}
 
-	/** 부드러운 하이라이트 숄더가 있는 게인 커브. */
-	private static int tone(int c, float gain) {
-		float x = c / 255.0f * gain;
+	private static float smoothstep(float a, float b, float x) {
+		float t = MathHelper.clamp((x - a) / (b - a), 0.0f, 1.0f);
+		return t * t * (3.0f - 2.0f * t);
+	}
+
+	/** 분리형 박스 블러 2회 (가우시안 근사). */
+	private static float[] blur(float[] src, int w, int h, int r) {
+		float[] a = src.clone(), b = new float[src.length];
+		for (int pass = 0; pass < 2; pass++) {
+			for (int y = 0; y < h; y++) {
+				float acc = 0; int row = y * w;
+				for (int x = -r; x <= r; x++) acc += a[row + MathHelper.clamp(x, 0, w - 1)];
+				for (int x = 0; x < w; x++) {
+					b[row + x] = acc / (2 * r + 1);
+					acc += a[row + Math.min(w - 1, x + r + 1)] - a[row + Math.max(0, x - r)];
+				}
+			}
+			for (int x = 0; x < w; x++) {
+				float acc = 0;
+				for (int y = -r; y <= r; y++) acc += b[MathHelper.clamp(y, 0, h - 1) * w + x];
+				for (int y = 0; y < h; y++) {
+					a[y * w + x] = acc / (2 * r + 1);
+					acc += b[Math.min(h - 1, y + r + 1) * w + x] - b[Math.max(0, y - r) * w + x];
+				}
+			}
+		}
+		return a;
+	}
+
+	/** 부드러운 하이라이트 숄더가 있는 톤 커브 (입력은 게인 적용된 0~255+ 값). */
+	private static int tone(float c) {
+		float x = Math.max(0.0f, c) / 255.0f;
 		float y = x <= 0.8f ? x : 0.8f + (1.0f - (float) Math.exp(-(x - 0.8f) * 5.0f)) * 0.2f;
 		return MathHelper.clamp(Math.round(y * 255.0f), 0, 255);
 	}

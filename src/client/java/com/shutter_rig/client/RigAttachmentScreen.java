@@ -32,6 +32,7 @@ import com.shutter_rig.AttachmentSlot;
 import com.shutter_rig.FrameMath;
 import com.shutter_rig.ModPackets;
 import com.shutter_rig.ModSounds;
+import com.shutter_rig.PartPlacement;
 import com.shutter_rig.RigState;
 
 /**
@@ -198,8 +199,8 @@ public class RigAttachmentScreen extends Screen {
 		CameraBodyRenderer.Fit fit = CameraBodyRenderer.fit(mc, cam);
 		TextRenderer tr = this.textRenderer;
 		int lx = this.x0 + 8;
-		int rowY = this.bodyTop + 10;
-		int rowStep = Math.max(30, (this.bodyBottom - this.bodyTop - 20) / 4);
+		int rowY = this.bodyTop + 8;
+		int rowStep = Math.max(24, (this.bodyBottom - this.bodyTop - 16) / AttachmentSlot.VALUES.length);
 		for (AttachmentSlot slot : AttachmentSlot.VALUES) {
 			boolean sel = slot == this.selected;
 			boolean hover = mouseX >= lx - 2 && mouseX < lx + 84 && mouseY >= rowY - 2 && mouseY < rowY + 20;
@@ -232,11 +233,17 @@ public class RigAttachmentScreen extends Screen {
 	/** 소켓 노드: 장착된 파츠는 파츠 경계 중심, 비어 있으면 소켓 좌표 (모델 픽셀). */
 	private static float[] nodePoint(MinecraftClient mc, ItemStack cam, AttachmentSlot slot) {
 		AttachmentItem att = RigState.attachment(cam, slot);
-		if (att == null) {
+		PartPlacement s = att == null ? null : PartPlacement.of(cam, slot, att);
+		if (s == null) {
+			if (slot == AttachmentSlot.FILTER) {
+				float[] f = PartPlacement.filterPivot(cam);
+				if (f != null) {
+					return f;
+				}
+			}
 			return new float[] {slot.socketX, slot.socketY, slot.socketZ};
 		}
 		float[] b = CameraBodyRenderer.bounds(mc.getBakedModelManager().getModel(att.getPartModel()));
-		AttachmentItem.Spec s = att.getSpec();
 		return new float[] {s.placeX((b[0] + b[3]) * 0.5f), s.placeY((b[1] + b[4]) * 0.5f), s.placeZ((b[2] + b[5]) * 0.5f)};
 	}
 
@@ -409,8 +416,8 @@ public class RigAttachmentScreen extends Screen {
 		this.lastInteract = System.currentTimeMillis();
 		// 소켓 라벨
 		int lx = this.x0 + 8;
-		int rowY = this.bodyTop + 10;
-		int rowStep = Math.max(30, (this.bodyBottom - this.bodyTop - 20) / 4);
+		int rowY = this.bodyTop + 8;
+		int rowStep = Math.max(24, (this.bodyBottom - this.bodyTop - 16) / AttachmentSlot.VALUES.length);
 		for (AttachmentSlot slot : AttachmentSlot.VALUES) {
 			if (mouseX >= lx - 2 && mouseX < lx + 84 && mouseY >= rowY - 2 && mouseY < rowY + 20) {
 				select(slot);
@@ -466,7 +473,7 @@ public class RigAttachmentScreen extends Screen {
 			this.close();
 			return true;
 		}
-		if (keyCode >= 49 && keyCode <= 52) {   // 1~4: 소켓 선택
+		if (keyCode >= 49 && keyCode < 49 + AttachmentSlot.VALUES.length) {   // 1~5: 소켓 선택
 			select(AttachmentSlot.byIndex(keyCode - 49));
 			return true;
 		}
